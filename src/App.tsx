@@ -19,6 +19,7 @@ import {
 import { PosRecentTransactions } from "@/components/pos-recent-transactions";
 import { SectionCards } from "@/components/section-cards";
 import { SiteHeader } from "@/components/site-header";
+import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { Toaster } from "@/components/ui/sonner";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -173,7 +174,7 @@ export function App() {
           <SiteHeader activeId={activeMenu} />
           <div className="flex flex-1 flex-col">
             <div className="@container/main flex flex-1 flex-col gap-2">
-              <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
+              <div className="flex flex-col gap-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6">
                 {activeMenu === "dashboard" ? (
                   <>
                     <PosShiftBanner onNavigate={setActiveMenu} />
@@ -248,6 +249,7 @@ export function App() {
             </div>
           </div>
         </SidebarInset>
+        <MobileBottomNav activeId={activeMenu} onSelect={setActiveMenu} />
       </SidebarProvider>
       <Toaster position="top-right" />
     </TooltipProvider>

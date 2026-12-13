@@ -12,6 +12,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import { type PosMenuId } from "@/lib/pos-menu"
 import {
@@ -106,6 +107,18 @@ export function AppSidebar({
   activeId: PosMenuId
   onSelect: (id: PosMenuId) => void
 }) {
+  const { isMobile, setOpenMobile } = useSidebar()
+
+  const handleSelect = React.useCallback(
+    (id: PosMenuId) => {
+      onSelect(id)
+      if (isMobile) {
+        setOpenMobile(false)
+      }
+    },
+    [isMobile, onSelect, setOpenMobile]
+  )
+
   return (
     <Sidebar collapsible="offcanvas" {...props}>
       <SidebarHeader>
@@ -113,7 +126,7 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton
               className="data-[slot=sidebar-menu-button]:p-1.5!"
-              onClick={() => onSelect("dashboard")}
+              onClick={() => handleSelect("dashboard")}
             >
               <StoreIcon className="size-5!" />
               <div className="flex flex-col text-left leading-tight">
@@ -130,24 +143,24 @@ export function AppSidebar({
         <NavMain
           items={posMenuData.navMain}
           activeId={activeId}
-          onSelect={onSelect}
+          onSelect={handleSelect}
         />
         <NavDocuments
           label="Operasional & Laporan"
           items={posMenuData.operasional}
           activeId={activeId}
-          onSelect={onSelect}
+          onSelect={handleSelect}
         />
         <NavSecondary
           label="Sistem & Perangkat"
           items={posMenuData.navSecondary}
           activeId={activeId}
-          onSelect={onSelect}
+          onSelect={handleSelect}
           className="mt-auto"
         />
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={posMenuData.user} onSelect={onSelect} />
+        <NavUser user={posMenuData.user} onSelect={handleSelect} />
       </SidebarFooter>
     </Sidebar>
   )

@@ -17,20 +17,23 @@ export function SiteHeader({ activeId }: { activeId: PosMenuId }) {
   const { setTheme } = useTheme()
 
   return (
-    <header className="flex h-(--header-height) shrink-0 items-center gap-2 border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)">
-      <div className="flex w-full items-center justify-between gap-2 px-4 lg:px-6">
-        <div className="flex items-center gap-1 lg:gap-2">
-          <SidebarTrigger className="-ml-1" />
+    <header className="sticky top-0 z-30 flex min-h-(--header-height) shrink-0 items-center gap-2 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-background/80 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:min-h-(--header-height)">
+      <div className="flex w-full items-center justify-between gap-2 px-3 sm:px-4 lg:px-6">
+        <div className="flex min-w-0 items-center gap-1.5 lg:gap-2">
+          <SidebarTrigger className="-ml-1 size-9 md:size-7" />
           <Separator
             orientation="vertical"
-            className="mx-2 h-4 data-vertical:self-auto"
+            className="mx-1 h-4 data-vertical:self-auto sm:mx-2"
           />
-          <h1 className="text-base font-medium">{meta.title}</h1>
+          <h1 className="truncate text-sm font-semibold sm:text-base sm:font-medium">
+            {meta.title}
+          </h1>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="gap-1.5 text-xs font-normal">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <Badge variant="outline" className="gap-1.5 px-2 py-0.5 text-xs font-normal">
             <WifiOffIcon className="size-3.5" />
-            <span>Mode Offline</span>
+            <span className="hidden sm:inline">Mode Offline</span>
+            <span className="sm:hidden">Offline</span>
           </Badge>
 
           <DropdownMenu>
