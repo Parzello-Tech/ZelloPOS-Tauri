@@ -2,7 +2,11 @@ import { useState } from "react";
 import "./App.css";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ChartAreaInteractive } from "@/components/chart-area-interactive";
-import { DataTable } from "@/components/data-table";
+import {
+  PosPaymentAndStockPanels,
+  PosShiftBanner,
+} from "@/components/pos-quick-panels";
+import { PosRecentTransactions } from "@/components/pos-recent-transactions";
 import { SectionCards } from "@/components/section-cards";
 import { SiteHeader } from "@/components/site-header";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +20,6 @@ import {
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu";
-import data from "@/app/dashboard/data.json";
 import { CheckCircle2Icon } from "lucide-react";
 
 function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
@@ -77,11 +80,13 @@ export function App() {
               <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
                 {activeMenu === "dashboard" ? (
                   <>
+                    <PosShiftBanner onNavigate={setActiveMenu} />
                     <SectionCards />
                     <div className="px-4 lg:px-6">
                       <ChartAreaInteractive />
                     </div>
-                    <DataTable data={data} />
+                    <PosPaymentAndStockPanels onNavigate={setActiveMenu} />
+                    <PosRecentTransactions onNavigate={setActiveMenu} />
                   </>
                 ) : (
                   <PosModulePlaceholder menuId={activeMenu} />
