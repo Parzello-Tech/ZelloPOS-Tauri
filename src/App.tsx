@@ -3,6 +3,7 @@ import "./App.css";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ChartAreaInteractive } from "@/components/chart-area-interactive";
 import { PosCashierView } from "@/components/pos-cashier-view";
+import { PosCatalogView } from "@/components/pos-catalog-view";
 import {
   PosPaymentAndStockPanels,
   PosShiftBanner,
@@ -22,6 +23,7 @@ import {
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu";
+import { INITIAL_POS_PRODUCTS, type PosProduct } from "@/lib/pos-catalog";
 import { CheckCircle2Icon } from "lucide-react";
 
 function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
@@ -59,6 +61,7 @@ function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
 
 export function App() {
   const [activeMenu, setActiveMenu] = useState<PosMenuId>("dashboard");
+  const [products, setProducts] = useState<PosProduct[]>(INITIAL_POS_PRODUCTS);
 
   return (
     <TooltipProvider>
@@ -91,7 +94,15 @@ export function App() {
                     <PosRecentTransactions onNavigate={setActiveMenu} />
                   </>
                 ) : activeMenu === "kasir" ? (
-                  <PosCashierView />
+                  <PosCashierView
+                    products={products}
+                    setProducts={setProducts}
+                  />
+                ) : activeMenu === "katalog" ? (
+                  <PosCatalogView
+                    products={products}
+                    setProducts={setProducts}
+                  />
                 ) : (
                   <PosModulePlaceholder menuId={activeMenu} />
                 )}

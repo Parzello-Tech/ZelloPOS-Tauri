@@ -1,3 +1,25 @@
+export type PosCategory = "Minuman" | "Makanan" | "Snack" | "Paket"
+
+export const POS_CATEGORIES: PosCategory[] = [
+  "Minuman",
+  "Makanan",
+  "Snack",
+  "Paket",
+]
+
+export const PRODUCT_IMAGE_PRESETS = [
+  { label: "Kopi Susu", path: "/products/kopi-susu.svg" },
+  { label: "Americano", path: "/products/americano.svg" },
+  { label: "Matcha Latte", path: "/products/matcha-latte.svg" },
+  { label: "Teh Tarik", path: "/products/teh-tarik.svg" },
+  { label: "Nasi Goreng", path: "/products/nasi-goreng.svg" },
+  { label: "Rice Bowl", path: "/products/rice-bowl.svg" },
+  { label: "Croissant", path: "/products/croissant.svg" },
+  { label: "Kentang Goreng", path: "/products/kentang-goreng.svg" },
+  { label: "Paket Sarapan", path: "/products/paket-sarapan.svg" },
+  { label: "Air Mineral", path: "/products/air-mineral.svg" },
+]
+
 export interface PosProductVariant {
   id: string
   name: string
@@ -10,13 +32,15 @@ export interface PosProductVariant {
 export interface PosProduct {
   id: string
   name: string
-  category: "Minuman" | "Makanan" | "Snack" | "Paket"
+  category: PosCategory
   sku: string
   barcode: string
   price: number
+  costPrice?: number
   stock: number
   minStock: number
   image?: string
+  archived?: boolean
   variants?: PosProductVariant[]
 }
 

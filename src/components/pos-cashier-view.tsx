@@ -33,7 +33,6 @@ import {
 } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
-  INITIAL_POS_PRODUCTS,
   calcItemNetTotal,
   formatRupiah,
   type PaymentMethodType,
@@ -63,10 +62,13 @@ import {
 
 const CATEGORIES = ["Semua", "Minuman", "Makanan", "Snack", "Paket"] as const
 
-export function PosCashierView() {
-  const [products, setProducts] = React.useState<PosProduct[]>(
-    INITIAL_POS_PRODUCTS
-  )
+export function PosCashierView({
+  products,
+  setProducts,
+}: {
+  products: PosProduct[]
+  setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
+}) {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [activeCategory, setActiveCategory] = React.useState<string>("Semua")
   const [cart, setCart] = React.useState<PosCartItem[]>([])
@@ -140,6 +142,7 @@ export function PosCashierView() {
   const filteredProducts = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return products.filter((p) => {
+      if (p.archived) return false
       if (activeCategory !== "Semua" && p.category !== activeCategory) {
         return false
       }
