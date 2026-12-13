@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ChartAreaInteractive } from "@/components/chart-area-interactive";
 import { PosCashierView } from "@/components/pos-cashier-view";
 import { PosCatalogView } from "@/components/pos-catalog-view";
+import { PosStockView } from "@/components/pos-stock-view";
 import {
   PosPaymentAndStockPanels,
   PosShiftBanner,
@@ -23,7 +24,12 @@ import {
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu";
-import { INITIAL_POS_PRODUCTS, type PosProduct } from "@/lib/pos-catalog";
+import {
+  INITIAL_POS_PRODUCTS,
+  INITIAL_STOCK_MOVEMENTS,
+  type PosProduct,
+  type PosStockMovement,
+} from "@/lib/pos-catalog";
 import { CheckCircle2Icon } from "lucide-react";
 
 function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
@@ -62,6 +68,9 @@ function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
 export function App() {
   const [activeMenu, setActiveMenu] = useState<PosMenuId>("dashboard");
   const [products, setProducts] = useState<PosProduct[]>(INITIAL_POS_PRODUCTS);
+  const [stockMovements, setStockMovements] = useState<PosStockMovement[]>(
+    INITIAL_STOCK_MOVEMENTS
+  );
 
   return (
     <TooltipProvider>
@@ -97,11 +106,21 @@ export function App() {
                   <PosCashierView
                     products={products}
                     setProducts={setProducts}
+                    onStockSale={(movements) =>
+                      setStockMovements((prev) => [...movements, ...prev])
+                    }
                   />
                 ) : activeMenu === "katalog" ? (
                   <PosCatalogView
                     products={products}
                     setProducts={setProducts}
+                  />
+                ) : activeMenu === "stok" ? (
+                  <PosStockView
+                    products={products}
+                    setProducts={setProducts}
+                    stockMovements={stockMovements}
+                    setStockMovements={setStockMovements}
                   />
                 ) : (
                   <PosModulePlaceholder menuId={activeMenu} />

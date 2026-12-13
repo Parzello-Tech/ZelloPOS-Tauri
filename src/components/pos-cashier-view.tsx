@@ -40,6 +40,7 @@ import {
   type PosHoldBill,
   type PosProduct,
   type PosProductVariant,
+  type PosStockMovement,
   type SplitPaymentLine,
 } from "@/lib/pos-catalog"
 import {
@@ -65,9 +66,11 @@ const CATEGORIES = ["Semua", "Minuman", "Makanan", "Snack", "Paket"] as const
 export function PosCashierView({
   products,
   setProducts,
+  onStockSale,
 }: {
   products: PosProduct[]
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
+  onStockSale?: (movements: PosStockMovement[]) => void
 }) {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [activeCategory, setActiveCategory] = React.useState<string>("Semua")
@@ -380,6 +383,37 @@ export function PosCashierView({
     if (!isPaymentValid) {
       toast.error("Nominal pembayaran belum mencukupi grand total")
       return
+    }
+
+    // Catat mutasi stok penjualan
+    if (onStockSale) {
+      const now = new Date()
+      const timestamp = now.toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+      const saleMovements: PosStockMovement[] = cart.map((item, idx) => {
+        const prod = products.find((p) => p.id === item.productId)
+        const variant = item.variantId
+          ? prod?.variants?.find((v) => v.id === item.variantId)
+          : undefined
+        const beforeStock = variant ? variant.stock : (prod?.stock ?? 0)
+        return {
+          id: `MOV-${Date.now()}-${idx}`,
+          timestamp,
+          productId: item.productId,
+          variantId: item.variantId,
+          productName: item.name,
+          variantName: item.variantName,
+          sku: item.sku,
+          type: "Penjualan",
+          delta: -item.qty,
+          beforeStock,
+          afterStock: beforeStock - item.qty,
+          note: "Penjualan kasir (POS)",
+        }
+      })
+      onStockSale(saleMovements)
     }
 
     // Potong stok lokal

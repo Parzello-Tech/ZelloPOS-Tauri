@@ -227,6 +227,64 @@ export const INITIAL_POS_PRODUCTS: PosProduct[] = [
   },
 ]
 
+export type StockMovementType = "Restock" | "Opname" | "Penjualan" | "Retur"
+
+export interface PosStockMovement {
+  id: string
+  timestamp: string
+  productId: string
+  variantId?: string
+  productName: string
+  variantName?: string
+  sku: string
+  type: StockMovementType
+  delta: number
+  beforeStock: number
+  afterStock: number
+  note: string
+}
+
+export const INITIAL_STOCK_MOVEMENTS: PosStockMovement[] = [
+  {
+    id: "MOV-001",
+    timestamp: "09:15",
+    productId: "prod-1",
+    variantId: "var-1a",
+    productName: "Kopi Susu Gula Aren",
+    variantName: "Regular (Ice)",
+    sku: "KOP-001-R",
+    type: "Restock",
+    delta: 20,
+    beforeStock: 0,
+    afterStock: 20,
+    note: "Stok awal shift pagi",
+  },
+  {
+    id: "MOV-002",
+    timestamp: "13:40",
+    productId: "prod-4",
+    productName: "Teh Tarik Botol 330ml",
+    sku: "TEH-002",
+    type: "Penjualan",
+    delta: -10,
+    beforeStock: 15,
+    afterStock: 5,
+    note: "Penjualan harian kasir",
+  },
+  {
+    id: "MOV-003",
+    timestamp: "17:05",
+    productId: "prod-7",
+    productName: "Croissant Butter",
+    sku: "SNK-001",
+    type: "Opname",
+    delta: -1,
+    beforeStock: 10,
+    afterStock: 9,
+    note: "Opname sore (1 produk rusak)",
+  },
+]
+
 export function formatRupiah(amount: number): string {
   return `Rp ${Math.round(amount).toLocaleString("id-ID")}`
 }
