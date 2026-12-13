@@ -32,8 +32,10 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu";
 import {
+  INITIAL_POS_CATEGORIES,
   INITIAL_POS_PRODUCTS,
   INITIAL_STOCK_MOVEMENTS,
+  type PosCategory,
   type PosProduct,
   type PosStockMovement,
 } from "@/lib/pos-catalog";
@@ -90,6 +92,9 @@ function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
 export function App() {
   const [activeMenu, setActiveMenu] = useState<PosMenuId>("dashboard");
   const [products, setProducts] = useState<PosProduct[]>(INITIAL_POS_PRODUCTS);
+  const [categories, setCategories] = useState<PosCategory[]>(
+    INITIAL_POS_CATEGORIES
+  );
   const [stockMovements, setStockMovements] = useState<PosStockMovement[]>(
     INITIAL_STOCK_MOVEMENTS
   );
@@ -183,6 +188,7 @@ export function App() {
                   <PosCashierView
                     products={products}
                     setProducts={setProducts}
+                    categories={categories}
                     onStockSale={(movements) =>
                       setStockMovements((prev) => [...movements, ...prev])
                     }
@@ -191,6 +197,8 @@ export function App() {
                   <PosCatalogView
                     products={products}
                     setProducts={setProducts}
+                    categories={categories}
+                    setCategories={setCategories}
                   />
                 ) : activeMenu === "stok" ? (
                   <PosStockView

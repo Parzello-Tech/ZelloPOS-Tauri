@@ -10,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -39,17 +40,23 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
 import {
-  POS_CATEGORIES,
   PRODUCT_IMAGE_PRESETS,
+  UNCATEGORIZED_CATEGORY,
   formatRupiah,
   type PosCategory,
   type PosProduct,
   type PosProductVariant,
 } from "@/lib/pos-catalog"
 import {
+  AlertTriangleIcon,
   ArchiveIcon,
   ArchiveRestoreIcon,
   CameraIcon,
+  CheckIcon,
+  FilterIcon,
+  FolderCogIcon,
+  LayersIcon,
+  PackageCheckIcon,
   PackageIcon,
   PencilIcon,
   PlusIcon,
@@ -89,9 +96,13 @@ const EMPTY_FORM: ProductFormState = {
 export function PosCatalogView({
   products,
   setProducts,
+  categories,
+  setCategories,
 }: {
   products: PosProduct[]
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
+  categories: PosCategory[]
+  setCategories: React.Dispatch<React.SetStateAction<PosCategory[]>>
 }) {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [categoryFilter, setCategoryFilter] = React.useState<string>("Semua")
@@ -101,6 +112,16 @@ export function PosCatalogView({
 
   const [formOpen, setFormOpen] = React.useState(false)
   const [form, setForm] = React.useState<ProductFormState>(EMPTY_FORM)
+  const [categorySheetOpen, setCategorySheetOpen] = React.useState(false)
+  const [newCategoryName, setNewCategoryName] = React.useState("")
+  const [editingCategory, setEditingCategory] = React.useState<string | null>(
+    null
+  )
+  const [editingCategoryValue, setEditingCategoryValue] = React.useState("")
+  const [selectedIds, setSelectedIds] = React.useState<string[]>([])
+  const [bulkCategory, setBulkCategory] = React.useState<string>(
+    categories[0] ?? UNCATEGORIZED_CATEGORY
+  )
   const [cameraMode, setCameraMode] = React.useState<
     "search" | "form-barcode" | null
   >(null)
@@ -362,10 +383,35 @@ export function PosCatalogView({
               Kelola produk, varian, harga jual, HPP, SKU, dan barcode
             </CardDescription>
           </div>
-          <Button onClick={openCreateForm}>
-            <PlusIcon className="size-4" />
-            Tambah Produk
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant={statusFilter === "archived" ? "default" : "outline"}
+              onClick={() =>
+                setStatusFilter((prev) =>
+                  prev === "archived" ? "active" : "archived"
+                )
+              }
+            >
+              <ArchiveIcon className="size-4" />
+              <span>
+                Diarsipkan
+                {stats.archivedCount > 0 ? ` (${stats.archivedCount})` : ""}
+              </span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCategorySheetOpen(true)}
+            >
+              <FolderCogIcon className="size-4" />
+              Kelola Kategori
+            </Button>
+            <Button onClick={openCreateForm}>
+              <PlusIcon className="size-4" />
+              Tambah Produk
+            </Button>
+          </div>
         </CardHeader>
 
         <CardContent className="space-y-4">
@@ -393,26 +439,36 @@ export function PosCatalogView({
 
             <div className="flex flex-wrap items-center gap-2">
               <Select
-                value={statusFilter}
+                value={statusFilter === "archived" ? "" : statusFilter}
                 onValueChange={(val) => {
-                  if (
-                    val === "active" ||
-                    val === "low" ||
-                    val === "archived" ||
-                    val === "all"
-                  ) {
+                  if (val === "active" || val === "low" || val === "all") {
                     setStatusFilter(val)
                   }
                 }}
               >
-                <SelectTrigger className="w-44">
-                  <SelectValue />
+                <SelectTrigger className="w-52 gap-2">
+                  <FilterIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                  <SelectValue placeholder="Filter status..." />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="active">Produk Aktif</SelectItem>
-                  <SelectItem value="low">Stok Menipis / Minus</SelectItem>
-                  <SelectItem value="archived">Diarsipkan</SelectItem>
-                  <SelectItem value="all">Semua Status</SelectItem>
+                  <SelectItem value="active">
+                    <span className="flex items-center gap-2">
+                      <PackageCheckIcon className="size-3.5 text-muted-foreground" />
+                      Produk Aktif
+                    </span>
+                  </SelectItem>
+                  <SelectItem value="low">
+                    <span className="flex items-center gap-2">
+                      <AlertTriangleIcon className="size-3.5 text-amber-500" />
+                      Stok Menipis / Minus
+                    </span>
+                  </SelectItem>
+                  <SelectItem value="all">
+                    <span className="flex items-center gap-2">
+                      <LayersIcon className="size-3.5 text-muted-foreground" />
+                      Semua Status
+                    </span>
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -421,7 +477,7 @@ export function PosCatalogView({
           <Tabs value={categoryFilter} onValueChange={setCategoryFilter}>
             <TabsList className="flex-wrap">
               <TabsTrigger value="Semua">Semua</TabsTrigger>
-              {POS_CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <TabsTrigger key={cat} value={cat}>
                   {cat}
                 </TabsTrigger>
@@ -429,10 +485,85 @@ export function PosCatalogView({
             </TabsList>
           </Tabs>
 
+          {selectedIds.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/50 px-3 py-2.5">
+              <div className="flex items-center gap-2 text-sm">
+                <Badge variant="secondary">{selectedIds.length} dipilih</Badge>
+                <span className="text-muted-foreground">
+                  Pindahkan ke kategori:
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={bulkCategory}
+                  onValueChange={(val) => {
+                    if (val) setBulkCategory(val)
+                  }}
+                >
+                  <SelectTrigger className="h-8 w-44 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((cat) => (
+                      <SelectItem key={cat} value={cat}>
+                        {cat}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setProducts((prev) =>
+                      prev.map((p) =>
+                        selectedIds.includes(p.id)
+                          ? { ...p, category: bulkCategory }
+                          : p
+                      )
+                    )
+                    toast.success(
+                      `${selectedIds.length} produk dipindahkan ke kategori "${bulkCategory}"`
+                    )
+                    setSelectedIds([])
+                  }}
+                >
+                  Terapkan Kategori
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSelectedIds([])}
+                >
+                  Batal
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="overflow-hidden rounded-lg border">
             <Table>
               <TableHeader className="bg-muted/50">
                 <TableRow>
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={
+                        filteredProducts.length > 0 &&
+                        filteredProducts.every((p) =>
+                          selectedIds.includes(p.id)
+                        )
+                      }
+                      onCheckedChange={(checked) => {
+                        if (checked) {
+                          setSelectedIds(filteredProducts.map((p) => p.id))
+                        } else {
+                          setSelectedIds([])
+                        }
+                      }}
+                      aria-label="Pilih semua produk"
+                    />
+                  </TableHead>
                   <TableHead>Produk</TableHead>
                   <TableHead>Kategori</TableHead>
                   <TableHead>SKU / Barcode</TableHead>
@@ -446,7 +577,7 @@ export function PosCatalogView({
                 {filteredProducts.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={7}
+                      colSpan={8}
                       className="h-24 text-center text-muted-foreground"
                     >
                       Tidak ada produk yang cocok dengan filter saat ini.
@@ -458,9 +589,23 @@ export function PosCatalogView({
                     const isLow =
                       product.stock > 0 && product.stock <= product.minStock
                     const variantCount = product.variants?.length ?? 0
+                    const isSelected = selectedIds.includes(product.id)
 
                     return (
                       <TableRow key={product.id}>
+                        <TableCell>
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={(checked) => {
+                              setSelectedIds((prev) =>
+                                checked
+                                  ? [...prev, product.id]
+                                  : prev.filter((id) => id !== product.id)
+                              )
+                            }}
+                            aria-label={`Pilih ${product.name}`}
+                          />
+                        </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-3">
                             <div className="size-10 shrink-0 overflow-hidden rounded-md border bg-muted/40">
@@ -490,7 +635,35 @@ export function PosCatalogView({
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant="secondary">{product.category}</Badge>
+                          <Select
+                            value={product.category}
+                            onValueChange={(nextCat) => {
+                              if (!nextCat || nextCat === product.category) {
+                                return
+                              }
+                              setProducts((prev) =>
+                                prev.map((p) =>
+                                  p.id === product.id
+                                    ? { ...p, category: nextCat }
+                                    : p
+                                )
+                              )
+                              toast.success(
+                                `"${product.name}" dipindahkan ke "${nextCat}"`
+                              )
+                            }}
+                          >
+                            <SelectTrigger className="h-7 w-36 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {categories.map((cat) => (
+                                <SelectItem key={cat} value={cat}>
+                                  {cat}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </TableCell>
                         <TableCell>
                           <div className="font-mono text-xs">{product.sku}</div>
@@ -604,10 +777,10 @@ export function PosCatalogView({
                 <Select
                   value={form.category}
                   onValueChange={(val) => {
-                    if (POS_CATEGORIES.includes(val as PosCategory)) {
+                    if (val) {
                       setForm((prev) => ({
                         ...prev,
-                        category: val as PosCategory,
+                        category: val,
                       }))
                     }
                   }}
@@ -616,7 +789,7 @@ export function PosCatalogView({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {POS_CATEGORIES.map((cat) => (
+                    {categories.map((cat) => (
                       <SelectItem key={cat} value={cat}>
                         {cat}
                       </SelectItem>
@@ -921,6 +1094,239 @@ export function PosCatalogView({
               {form.id ? "Simpan Perubahan" : "Simpan Produk"}
             </Button>
           </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={categorySheetOpen} onOpenChange={setCategorySheetOpen}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Kelola Kategori Produk</SheetTitle>
+            <SheetDescription>
+              Tambah atau ubah nama kategori. Perubahan otomatis diterapkan ke
+              Katalog dan Kasir (POS).
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="space-y-4 px-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="new-category-input">Tambah Kategori Baru</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="new-category-input"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      const trimmed = newCategoryName.trim()
+                      if (!trimmed) {
+                        toast.error("Nama kategori tidak boleh kosong")
+                        return
+                      }
+                      if (
+                        categories.some(
+                          (c) => c.toLowerCase() === trimmed.toLowerCase()
+                        )
+                      ) {
+                        toast.error(`Kategori "${trimmed}" sudah ada`)
+                        return
+                      }
+                      setCategories((prev) => [...prev, trimmed])
+                      setNewCategoryName("")
+                      toast.success(`Kategori "${trimmed}" ditambahkan`)
+                    }
+                  }}
+                  placeholder="Contoh: Dessert / Merchandise"
+                />
+                <Button
+                  type="button"
+                  onClick={() => {
+                    const trimmed = newCategoryName.trim()
+                    if (!trimmed) {
+                      toast.error("Nama kategori tidak boleh kosong")
+                      return
+                    }
+                    if (
+                      categories.some(
+                        (c) => c.toLowerCase() === trimmed.toLowerCase()
+                      )
+                    ) {
+                      toast.error(`Kategori "${trimmed}" sudah ada`)
+                      return
+                    }
+                    setCategories((prev) => [...prev, trimmed])
+                    setNewCategoryName("")
+                    toast.success(`Kategori "${trimmed}" ditambahkan`)
+                  }}
+                >
+                  <PlusIcon className="size-4" />
+                  Tambah
+                </Button>
+              </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-2">
+              <div className="text-sm font-medium">
+                Daftar Kategori ({categories.length})
+              </div>
+              <div className="space-y-2">
+                {categories.map((cat) => {
+                  const usedCount = products.filter(
+                    (p) => p.category === cat
+                  ).length
+                  const isEditing = editingCategory === cat
+                  const isDefault = cat === UNCATEGORIZED_CATEGORY
+
+                  return (
+                    <div
+                      key={cat}
+                      className="flex items-center justify-between gap-2 rounded-lg border p-2.5"
+                    >
+                      {isEditing ? (
+                        <div className="flex flex-1 items-center gap-1.5">
+                          <Input
+                            value={editingCategoryValue}
+                            onChange={(e) =>
+                              setEditingCategoryValue(e.target.value)
+                            }
+                            className="h-8 text-sm"
+                          />
+                          <Button
+                            type="button"
+                            size="icon"
+                            className="size-8 shrink-0"
+                            onClick={() => {
+                              const nextName = editingCategoryValue.trim()
+                              if (!nextName) {
+                                toast.error("Nama kategori wajib diisi")
+                                return
+                              }
+                              if (
+                                nextName.toLowerCase() !== cat.toLowerCase() &&
+                                categories.some(
+                                  (c) =>
+                                    c.toLowerCase() === nextName.toLowerCase()
+                                )
+                              ) {
+                                toast.error(`Kategori "${nextName}" sudah ada`)
+                                return
+                              }
+                              setCategories((prev) =>
+                                prev.map((c) => (c === cat ? nextName : c))
+                              )
+                              setProducts((prev) =>
+                                prev.map((p) =>
+                                  p.category === cat
+                                    ? { ...p, category: nextName }
+                                    : p
+                                )
+                              )
+                              if (categoryFilter === cat) {
+                                setCategoryFilter(nextName)
+                              }
+                              setEditingCategory(null)
+                              toast.success(
+                                `Kategori "${cat}" diubah menjadi "${nextName}"`
+                              )
+                            }}
+                          >
+                            <CheckIcon className="size-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-8 shrink-0"
+                            onClick={() => setEditingCategory(null)}
+                          >
+                            <XIcon className="size-4" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <>
+                          <div>
+                            <div className="flex items-center gap-2 text-sm font-medium">
+                              <span>{cat}</span>
+                              {isDefault && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px]"
+                                >
+                                  Default
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {usedCount} produk
+                            </div>
+                          </div>
+                          {!isDefault && (
+                            <div className="flex items-center gap-1">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="size-8"
+                                title="Edit nama kategori"
+                                onClick={() => {
+                                  setEditingCategory(cat)
+                                  setEditingCategoryValue(cat)
+                                }}
+                              >
+                                <PencilIcon className="size-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="size-8 text-destructive"
+                                title="Hapus kategori"
+                                onClick={() => {
+                                  setCategories((prev) => {
+                                    const filtered = prev.filter(
+                                      (c) => c !== cat
+                                    )
+                                    return filtered.includes(
+                                      UNCATEGORIZED_CATEGORY
+                                    )
+                                      ? filtered
+                                      : [...filtered, UNCATEGORIZED_CATEGORY]
+                                  })
+                                  if (usedCount > 0) {
+                                    setProducts((prev) =>
+                                      prev.map((p) =>
+                                        p.category === cat
+                                          ? {
+                                              ...p,
+                                              category: UNCATEGORIZED_CATEGORY,
+                                            }
+                                          : p
+                                      )
+                                    )
+                                  }
+                                  if (categoryFilter === cat) {
+                                    setCategoryFilter("Semua")
+                                  }
+                                  toast.info(
+                                    usedCount > 0
+                                      ? `Kategori "${cat}" dihapus. ${usedCount} produk dipindahkan ke "${UNCATEGORIZED_CATEGORY}".`
+                                      : `Kategori "${cat}" dihapus`
+                                  )
+                                }}
+                              >
+                                <Trash2Icon className="size-3.5" />
+                              </Button>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
         </SheetContent>
       </Sheet>
 

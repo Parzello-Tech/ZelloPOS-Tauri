@@ -1,10 +1,13 @@
-export type PosCategory = "Minuman" | "Makanan" | "Snack" | "Paket"
+export type PosCategory = string
 
-export const POS_CATEGORIES: PosCategory[] = [
+export const UNCATEGORIZED_CATEGORY: PosCategory = "uncategorized"
+
+export const INITIAL_POS_CATEGORIES: PosCategory[] = [
   "Minuman",
   "Makanan",
   "Snack",
   "Paket",
+  UNCATEGORIZED_CATEGORY,
 ]
 
 export const PRODUCT_IMAGE_PRESETS = [

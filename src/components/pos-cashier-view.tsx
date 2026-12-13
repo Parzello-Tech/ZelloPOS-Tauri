@@ -65,15 +65,15 @@ import {
   Trash2Icon,
 } from "lucide-react"
 
-const CATEGORIES = ["Semua", "Minuman", "Makanan", "Snack", "Paket"] as const
-
 export function PosCashierView({
   products,
   setProducts,
+  categories,
   onStockSale,
 }: {
   products: PosProduct[]
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
+  categories: string[]
   onStockSale?: (movements: PosStockMovement[]) => void
 }) {
   const [searchQuery, setSearchQuery] = React.useState("")
@@ -532,7 +532,7 @@ export function PosCashierView({
           <CardContent className="space-y-4">
             <Tabs value={activeCategory} onValueChange={setActiveCategory}>
               <TabsList className="flex-wrap">
-                {CATEGORIES.map((cat) => (
+                {["Semua", ...categories].map((cat) => (
                   <TabsTrigger key={cat} value={cat}>
                     {cat}
                   </TabsTrigger>
