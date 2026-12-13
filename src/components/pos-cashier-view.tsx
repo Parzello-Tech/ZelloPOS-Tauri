@@ -48,6 +48,10 @@ import {
   BarcodeIcon,
   CameraIcon,
   CheckCircle2Icon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
   CreditCardIcon,
   MinusIcon,
   PackageIcon,
@@ -133,6 +137,9 @@ export function PosCashierView({
   // Checkout / Payment sheet
   const [checkoutOpen, setCheckoutOpen] = React.useState(false)
   const [cameraScannerOpen, setCameraScannerOpen] = React.useState(false)
+  const [expandCartItems, setExpandCartItems] = React.useState(false)
+  const [currentPage, setCurrentPage] = React.useState(1)
+  const [pageSize, setPageSize] = React.useState(6)
   const [paymentMode, setPaymentMode] = React.useState<
     "tunai" | "qris" | "kartu" | "split"
   >("tunai")
@@ -163,6 +170,20 @@ export function PosCashierView({
       return matchProduct || Boolean(matchVariant)
     })
   }, [products, activeCategory, searchQuery])
+
+  React.useEffect(() => {
+    setCurrentPage(1)
+  }, [activeCategory, searchQuery, pageSize])
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedProducts = React.useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return filteredProducts.slice(start, start + pageSize)
+  }, [filteredProducts, safePage, pageSize])
+  const startItem =
+    filteredProducts.length === 0 ? 0 : (safePage - 1) * pageSize + 1
+  const endItem = Math.min(safePage * pageSize, filteredProducts.length)
 
   // Kalkulasi keranjang
   const subtotal = React.useMemo(
@@ -520,12 +541,12 @@ export function PosCashierView({
             </Tabs>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {filteredProducts.length === 0 ? (
+              {paginatedProducts.length === 0 ? (
                 <div className="col-span-full rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
                   Produk tidak ditemukan. Coba kata kunci atau SKU lain.
                 </div>
               ) : (
-                filteredProducts.map((product) => {
+                paginatedProducts.map((product) => {
                   const isOut = product.stock <= 0
                   const isLow =
                     product.stock > 0 && product.stock <= product.minStock
@@ -596,13 +617,80 @@ export function PosCashierView({
                 })
               )}
             </div>
+
+            {filteredProducts.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <span>
+                    Menampilkan {startItem}–{endItem} dari{" "}
+                    {filteredProducts.length} produk
+                  </span>
+                  <Select
+                    value={String(pageSize)}
+                    onValueChange={(val) => {
+                      if (val) setPageSize(Number(val))
+                    }}
+                  >
+                    <SelectTrigger className="h-7 w-20 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="6">6 / hal</SelectItem>
+                      <SelectItem value="9">9 / hal</SelectItem>
+                      <SelectItem value="12">12 / hal</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-7"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    aria-label="Halaman sebelumnya"
+                  >
+                    <ChevronLeftIcon className="size-3.5" />
+                  </Button>
+                  {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+                    (page) => (
+                      <Button
+                        key={page}
+                        type="button"
+                        variant={page === safePage ? "default" : "outline"}
+                        size="icon"
+                        className="size-7 text-xs tabular-nums"
+                        onClick={() => setCurrentPage(page)}
+                      >
+                        {page}
+                      </Button>
+                    )
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-7"
+                    disabled={safePage >= totalPages}
+                    onClick={() =>
+                      setCurrentPage((p) => Math.min(totalPages, p + 1))
+                    }
+                    aria-label="Halaman berikutnya"
+                  >
+                    <ChevronRightIcon className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
 
       {/* Panel Kanan: Keranjang & Hitung Transaksi */}
-      <div className="flex flex-col gap-4 lg:col-span-5">
-        <Card className="flex h-full flex-col">
+      <div className="flex flex-col gap-4 lg:col-span-5 lg:sticky lg:top-4 lg:self-start">
+        <Card className="flex flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -628,7 +716,7 @@ export function PosCashierView({
             </div>
           </CardHeader>
 
-          <CardContent className="flex-1 space-y-3">
+          <CardContent className="space-y-3">
             {cart.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12 text-center">
                 <ShoppingCartIcon className="mb-2 size-8 text-muted-foreground/60" />
@@ -638,7 +726,13 @@ export function PosCashierView({
                 </p>
               </div>
             ) : (
-              <div className="max-h-[340px] space-y-2.5 overflow-y-auto pr-1">
+              <div
+                className={
+                  expandCartItems
+                    ? "space-y-2.5"
+                    : "max-h-[340px] space-y-2.5 overflow-y-auto pr-1"
+                }
+              >
                 {cart.map((item) => (
                   <div
                     key={item.key}
@@ -763,7 +857,34 @@ export function PosCashierView({
               </div>
             )}
 
-            <Separator />
+            <div className="relative flex items-center justify-center py-1.5">
+              <Separator />
+              {cart.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="absolute size-7 rounded-full bg-card shadow-xs"
+                  title={
+                    expandCartItems
+                      ? "Ringkas daftar item"
+                      : "Tampilkan semua item"
+                  }
+                  aria-label={
+                    expandCartItems
+                      ? "Ringkas daftar item"
+                      : "Tampilkan semua item"
+                  }
+                  onClick={() => setExpandCartItems((prev) => !prev)}
+                >
+                  {expandCartItems ? (
+                    <ChevronsDownUpIcon className="size-3.5" />
+                  ) : (
+                    <ChevronsUpDownIcon className="size-3.5" />
+                  )}
+                </Button>
+              )}
+            </div>
 
             {/* Diskon Global & Pajak */}
             <div className="space-y-2.5 text-sm">
