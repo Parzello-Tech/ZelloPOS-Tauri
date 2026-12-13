@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ThemeProvider } from "next-themes";
 import "./App.css";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ChartAreaInteractive } from "@/components/chart-area-interactive";
@@ -10,6 +11,7 @@ import { PosSettingsView } from "@/components/pos-settings-view";
 import { PosStockMutationView } from "@/components/pos-stock-mutation-view";
 import { PosStockView } from "@/components/pos-stock-view";
 import { PosSyncView } from "@/components/pos-sync-view";
+import { PosUsersView } from "@/components/pos-users-view";
 import {
   PosPaymentAndStockPanels,
   PosShiftBanner,
@@ -44,6 +46,12 @@ import {
   DEFAULT_HARDWARE_SETTINGS,
   type PosHardwareSettings,
 } from "@/lib/pos-hardware";
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  INITIAL_POS_USERS,
+  type PosUser,
+  type RolePermissionsMap,
+} from "@/lib/pos-users";
 import { CheckCircle2Icon } from "lucide-react";
 
 function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
@@ -118,6 +126,10 @@ export function App() {
       }
       return DEFAULT_HARDWARE_SETTINGS;
     });
+  const [users, setUsers] = useState<PosUser[]>(INITIAL_POS_USERS);
+  const [rolePermissions, setRolePermissions] = useState<RolePermissionsMap>(
+    DEFAULT_ROLE_PERMISSIONS
+  );
 
   const handleSaveHardwareSettings = (next: PosHardwareSettings) => {
     setHardwareSettings(next);
@@ -132,7 +144,13 @@ export function App() {
   };
 
   return (
-    <TooltipProvider>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="system"
+      enableSystem
+      disableTransitionOnChange
+    >
+      <TooltipProvider>
       <SidebarProvider
         style={
           {
@@ -203,6 +221,13 @@ export function App() {
                     hardware={hardwareSettings}
                     onSaveHardware={handleSaveHardwareSettings}
                   />
+                ) : activeMenu === "pengguna" ? (
+                  <PosUsersView
+                    users={users}
+                    setUsers={setUsers}
+                    permissions={rolePermissions}
+                    setPermissions={setRolePermissions}
+                  />
                 ) : activeMenu === "pengaturan" ? (
                   <PosSettingsView
                     settings={storeSettings}
@@ -218,6 +243,7 @@ export function App() {
       </SidebarProvider>
       <Toaster position="top-right" />
     </TooltipProvider>
+    </ThemeProvider>
   );
 }
 
