@@ -5,6 +5,7 @@ import { ChartAreaInteractive } from "@/components/chart-area-interactive";
 import { PosCashierView } from "@/components/pos-cashier-view";
 import { PosCatalogView } from "@/components/pos-catalog-view";
 import { PosReportsView } from "@/components/pos-reports-view";
+import { PosSettingsView } from "@/components/pos-settings-view";
 import { PosStockMutationView } from "@/components/pos-stock-mutation-view";
 import { PosStockView } from "@/components/pos-stock-view";
 import { PosSyncView } from "@/components/pos-sync-view";
@@ -34,6 +35,10 @@ import {
   type PosStockMovement,
 } from "@/lib/pos-catalog";
 import { INITIAL_SYNC_QUEUE, type PosSyncItem } from "@/lib/pos-sync";
+import {
+  DEFAULT_STORE_SETTINGS,
+  type PosStoreSettings,
+} from "@/lib/pos-settings";
 import { CheckCircle2Icon } from "lucide-react";
 
 function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
@@ -76,6 +81,26 @@ export function App() {
     INITIAL_STOCK_MOVEMENTS
   );
   const [syncQueue, setSyncQueue] = useState<PosSyncItem[]>(INITIAL_SYNC_QUEUE);
+  const [storeSettings, setStoreSettings] = useState<PosStoreSettings>(() => {
+    try {
+      const saved = localStorage.getItem("tauri-pos-store-settings");
+      if (saved) {
+        return { ...DEFAULT_STORE_SETTINGS, ...JSON.parse(saved) };
+      }
+    } catch {
+      // Abaikan error pembacaan localStorage
+    }
+    return DEFAULT_STORE_SETTINGS;
+  });
+
+  const handleSaveStoreSettings = (next: PosStoreSettings) => {
+    setStoreSettings(next);
+    try {
+      localStorage.setItem("tauri-pos-store-settings", JSON.stringify(next));
+    } catch {
+      // Abaikan error penyimpanan localStorage
+    }
+  };
 
   return (
     <TooltipProvider>
@@ -143,6 +168,11 @@ export function App() {
                   <PosSyncView
                     syncQueue={syncQueue}
                     setSyncQueue={setSyncQueue}
+                  />
+                ) : activeMenu === "pengaturan" ? (
+                  <PosSettingsView
+                    settings={storeSettings}
+                    onSaveSettings={handleSaveStoreSettings}
                   />
                 ) : (
                   <PosModulePlaceholder menuId={activeMenu} />
