@@ -1,5 +1,7 @@
 import * as React from "react"
 import { toast } from "sonner"
+import { BarcodeCameraSheet } from "@/components/barcode-camera-sheet"
+import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -44,6 +46,7 @@ import {
 import {
   BanknoteIcon,
   BarcodeIcon,
+  CameraIcon,
   CheckCircle2Icon,
   CreditCardIcon,
   MinusIcon,
@@ -124,6 +127,7 @@ export function PosCashierView() {
 
   // Checkout / Payment sheet
   const [checkoutOpen, setCheckoutOpen] = React.useState(false)
+  const [cameraScannerOpen, setCameraScannerOpen] = React.useState(false)
   const [paymentMode, setPaymentMode] = React.useState<
     "tunai" | "qris" | "kartu" | "split"
   >("tunai")
@@ -205,36 +209,62 @@ export function PosCashierView() {
     []
   )
 
-  const handleProductClick = (product: PosProduct) => {
-    if (product.variants && product.variants.length > 0) {
-      setVariantProduct(product)
-      return
-    }
-    addToCart(product)
-  }
+  const handleProductClick = React.useCallback(
+    (product: PosProduct) => {
+      if (product.variants && product.variants.length > 0) {
+        setVariantProduct(product)
+        return
+      }
+      addToCart(product)
+    },
+    [addToCart]
+  )
+
+  const processScannedCode = React.useCallback(
+    (rawCode: string): boolean => {
+      const q = rawCode.trim().toLowerCase()
+      if (!q) return false
+
+      for (const product of products) {
+        if (
+          product.barcode.toLowerCase() === q ||
+          product.sku.toLowerCase() === q
+        ) {
+          handleProductClick(product)
+          toast.success(`Scan berhasil: ${product.name}`)
+          return true
+        }
+        const matchedVariant = product.variants?.find(
+          (v) => v.barcode.toLowerCase() === q || v.sku.toLowerCase() === q
+        )
+        if (matchedVariant) {
+          addToCart(product, matchedVariant)
+          toast.success(
+            `Scan berhasil: ${product.name} (${matchedVariant.name})`
+          )
+          return true
+        }
+      }
+
+      toast.error(`Barcode / SKU "${rawCode}" tidak ditemukan`)
+      return false
+    },
+    [products, addToCart, handleProductClick]
+  )
+
+  useBarcodeScanner({
+    enabled:
+      !checkoutOpen &&
+      !holdSheetOpen &&
+      !cameraScannerOpen &&
+      !variantProduct,
+    onScan: processScannedCode,
+  })
 
   const handleBarcodeEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return
-    const q = searchQuery.trim().toLowerCase()
-    if (!q) return
-
-    for (const product of products) {
-      if (
-        product.barcode.toLowerCase() === q ||
-        product.sku.toLowerCase() === q
-      ) {
-        handleProductClick(product)
-        setSearchQuery("")
-        return
-      }
-      const matchedVariant = product.variants?.find(
-        (v) => v.barcode.toLowerCase() === q || v.sku.toLowerCase() === q
-      )
-      if (matchedVariant) {
-        addToCart(product, matchedVariant)
-        setSearchQuery("")
-        return
-      }
+    if (processScannedCode(searchQuery)) {
+      setSearchQuery("")
     }
   }
 
@@ -416,18 +446,29 @@ export function PosCashierView() {
               </div>
               <Badge variant="outline" className="w-fit gap-1.5">
                 <BarcodeIcon className="size-3.5" />
-                <span>Scanner Siap</span>
+                <span>Scanner HID Aktif</span>
               </Badge>
             </div>
-            <div className="relative pt-2">
-              <SearchIcon className="pointer-events-none absolute top-5 left-3 size-4 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={handleBarcodeEnter}
-                placeholder="Cari nama produk, SKU, atau pindai barcode lalu tekan Enter..."
-                className="pl-9"
-              />
+            <div className="flex items-center gap-2 pt-2">
+              <div className="relative flex-1">
+                <SearchIcon className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={handleBarcodeEnter}
+                  placeholder="Cari nama produk, SKU, atau pindai barcode lalu tekan Enter..."
+                  className="pl-9"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCameraScannerOpen(true)}
+                className="shrink-0 gap-1.5"
+              >
+                <CameraIcon className="size-4" />
+                <span>Scan Kamera</span>
+              </Button>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -1152,6 +1193,12 @@ export function PosCashierView() {
           </SheetFooter>
         </SheetContent>
       </Sheet>
+
+      <BarcodeCameraSheet
+        open={cameraScannerOpen}
+        onOpenChange={setCameraScannerOpen}
+        onDetected={processScannedCode}
+      />
     </div>
   )
 }
