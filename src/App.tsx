@@ -7,6 +7,7 @@ import { PosCatalogView } from "@/components/pos-catalog-view";
 import { PosReportsView } from "@/components/pos-reports-view";
 import { PosStockMutationView } from "@/components/pos-stock-mutation-view";
 import { PosStockView } from "@/components/pos-stock-view";
+import { PosSyncView } from "@/components/pos-sync-view";
 import {
   PosPaymentAndStockPanels,
   PosShiftBanner,
@@ -32,6 +33,7 @@ import {
   type PosProduct,
   type PosStockMovement,
 } from "@/lib/pos-catalog";
+import { INITIAL_SYNC_QUEUE, type PosSyncItem } from "@/lib/pos-sync";
 import { CheckCircle2Icon } from "lucide-react";
 
 function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
@@ -73,6 +75,7 @@ export function App() {
   const [stockMovements, setStockMovements] = useState<PosStockMovement[]>(
     INITIAL_STOCK_MOVEMENTS
   );
+  const [syncQueue, setSyncQueue] = useState<PosSyncItem[]>(INITIAL_SYNC_QUEUE);
 
   return (
     <TooltipProvider>
@@ -135,6 +138,11 @@ export function App() {
                   <PosReportsView
                     products={products}
                     stockMovements={stockMovements}
+                  />
+                ) : activeMenu === "sync" ? (
+                  <PosSyncView
+                    syncQueue={syncQueue}
+                    setSyncQueue={setSyncQueue}
                   />
                 ) : (
                   <PosModulePlaceholder menuId={activeMenu} />
