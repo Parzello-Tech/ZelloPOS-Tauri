@@ -1,14 +1,60 @@
+import { useState } from "react";
 import "./App.css";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ChartAreaInteractive } from "@/components/chart-area-interactive";
 import { DataTable } from "@/components/data-table";
 import { SectionCards } from "@/components/section-cards";
 import { SiteHeader } from "@/components/site-header";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu";
 import data from "@/app/dashboard/data.json";
+import { CheckCircle2Icon } from "lucide-react";
+
+function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
+  const meta = POS_MENU_META[menuId];
+
+  return (
+    <div className="px-4 lg:px-6">
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-xl">{meta.title}</CardTitle>
+            <Badge variant="secondary">{meta.milestone}</Badge>
+          </div>
+          <CardDescription>{meta.subtitle}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-muted-foreground">
+              Cakupan fitur pada modul ini:
+            </p>
+            <ul className="space-y-2">
+              {meta.capabilities.map((item) => (
+                <li key={item} className="flex items-start gap-2 text-sm">
+                  <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
 
 export function App() {
+  const [activeMenu, setActiveMenu] = useState<PosMenuId>("dashboard");
+
   return (
     <TooltipProvider>
       <SidebarProvider
@@ -19,17 +65,27 @@ export function App() {
           } as React.CSSProperties
         }
       >
-        <AppSidebar variant="inset" />
+        <AppSidebar
+          variant="inset"
+          activeId={activeMenu}
+          onSelect={setActiveMenu}
+        />
         <SidebarInset>
-          <SiteHeader />
+          <SiteHeader activeId={activeMenu} />
           <div className="flex flex-1 flex-col">
             <div className="@container/main flex flex-1 flex-col gap-2">
               <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
-                <SectionCards />
-                <div className="px-4 lg:px-6">
-                  <ChartAreaInteractive />
-                </div>
-                <DataTable data={data} />
+                {activeMenu === "dashboard" ? (
+                  <>
+                    <SectionCards />
+                    <div className="px-4 lg:px-6">
+                      <ChartAreaInteractive />
+                    </div>
+                    <DataTable data={data} />
+                  </>
+                ) : (
+                  <PosModulePlaceholder menuId={activeMenu} />
+                )}
               </div>
             </div>
           </div>

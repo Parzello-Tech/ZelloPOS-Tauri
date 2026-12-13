@@ -13,167 +13,99 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { LayoutDashboardIcon, ListIcon, ChartBarIcon, FolderIcon, UsersIcon, CameraIcon, FileTextIcon, Settings2Icon, CircleHelpIcon, SearchIcon, DatabaseIcon, FileChartColumnIcon, FileIcon, CommandIcon } from "lucide-react"
+import { type PosMenuId } from "@/lib/pos-menu"
+import {
+  BoxesIcon,
+  ClockIcon,
+  FileChartColumnIcon,
+  LayoutDashboardIcon,
+  PackageIcon,
+  PrinterIcon,
+  ReceiptTextIcon,
+  RefreshCwIcon,
+  Settings2Icon,
+  ShieldCheckIcon,
+  ShoppingCartIcon,
+  StoreIcon,
+} from "lucide-react"
 
-const data = {
+const posMenuData = {
   user: {
-    name: "shadcn",
-    email: "m@example.com",
-    avatar: "/avatars/shadcn.jpg",
+    name: "Kasir Utama",
+    role: "Admin • Shift Belum Dibuka",
+    avatar: "",
   },
   navMain: [
     {
+      id: "dashboard" as PosMenuId,
       title: "Dashboard",
-      url: "#",
-      icon: (
-        <LayoutDashboardIcon
-        />
-      ),
+      icon: <LayoutDashboardIcon />,
     },
     {
-      title: "Lifecycle",
-      url: "#",
-      icon: (
-        <ListIcon
-        />
-      ),
+      id: "kasir" as PosMenuId,
+      title: "Kasir (POS)",
+      icon: <ShoppingCartIcon />,
     },
     {
-      title: "Analytics",
-      url: "#",
-      icon: (
-        <ChartBarIcon
-        />
-      ),
+      id: "transaksi" as PosMenuId,
+      title: "Hold Bill & Retur",
+      icon: <ReceiptTextIcon />,
     },
     {
-      title: "Projects",
-      url: "#",
-      icon: (
-        <FolderIcon
-        />
-      ),
+      id: "katalog" as PosMenuId,
+      title: "Katalog Produk",
+      icon: <PackageIcon />,
     },
     {
-      title: "Team",
-      url: "#",
-      icon: (
-        <UsersIcon
-        />
-      ),
+      id: "stok" as PosMenuId,
+      title: "Stok Lokal",
+      icon: <BoxesIcon />,
     },
   ],
-  navClouds: [
+  operasional: [
     {
-      title: "Capture",
-      icon: (
-        <CameraIcon
-        />
-      ),
-      isActive: true,
-      url: "#",
-      items: [
-        {
-          title: "Active Proposals",
-          url: "#",
-        },
-        {
-          title: "Archived",
-          url: "#",
-        },
-      ],
+      id: "shift" as PosMenuId,
+      name: "Shift Kasir",
+      icon: <ClockIcon />,
     },
     {
-      title: "Proposal",
-      icon: (
-        <FileTextIcon
-        />
-      ),
-      url: "#",
-      items: [
-        {
-          title: "Active Proposals",
-          url: "#",
-        },
-        {
-          title: "Archived",
-          url: "#",
-        },
-      ],
+      id: "laporan" as PosMenuId,
+      name: "Laporan & Ekspor",
+      icon: <FileChartColumnIcon />,
     },
     {
-      title: "Prompts",
-      icon: (
-        <FileTextIcon
-        />
-      ),
-      url: "#",
-      items: [
-        {
-          title: "Active Proposals",
-          url: "#",
-        },
-        {
-          title: "Archived",
-          url: "#",
-        },
-      ],
+      id: "sync" as PosMenuId,
+      name: "Antrean Sync",
+      icon: <RefreshCwIcon />,
     },
   ],
   navSecondary: [
     {
-      title: "Settings",
-      url: "#",
-      icon: (
-        <Settings2Icon
-        />
-      ),
+      id: "perangkat" as PosMenuId,
+      title: "Perangkat Keras",
+      icon: <PrinterIcon />,
     },
     {
-      title: "Get Help",
-      url: "#",
-      icon: (
-        <CircleHelpIcon
-        />
-      ),
+      id: "pengguna" as PosMenuId,
+      title: "Hak Akses & Pengguna",
+      icon: <ShieldCheckIcon />,
     },
     {
-      title: "Search",
-      url: "#",
-      icon: (
-        <SearchIcon
-        />
-      ),
-    },
-  ],
-  documents: [
-    {
-      name: "Data Library",
-      url: "#",
-      icon: (
-        <DatabaseIcon
-        />
-      ),
-    },
-    {
-      name: "Reports",
-      url: "#",
-      icon: (
-        <FileChartColumnIcon
-        />
-      ),
-    },
-    {
-      name: "Word Assistant",
-      url: "#",
-      icon: (
-        <FileIcon
-        />
-      ),
+      id: "pengaturan" as PosMenuId,
+      title: "Pengaturan Toko",
+      icon: <Settings2Icon />,
     },
   ],
 }
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+
+export function AppSidebar({
+  activeId,
+  onSelect,
+  ...props
+}: Omit<React.ComponentProps<typeof Sidebar>, "onSelect"> & {
+  activeId: PosMenuId
+  onSelect: (id: PosMenuId) => void
+}) {
   return (
     <Sidebar collapsible="offcanvas" {...props}>
       <SidebarHeader>
@@ -181,21 +113,41 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <SidebarMenuItem>
             <SidebarMenuButton
               className="data-[slot=sidebar-menu-button]:p-1.5!"
-              render={<a href="#" />}
+              onClick={() => onSelect("dashboard")}
             >
-              <CommandIcon className="size-5!" />
-              <span className="text-base font-semibold">Acme Inc.</span>
+              <StoreIcon className="size-5!" />
+              <div className="flex flex-col text-left leading-tight">
+                <span className="text-base font-semibold">Tauri POS</span>
+                <span className="text-[11px] text-muted-foreground">
+                  Offline-First Point of Sale
+                </span>
+              </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} />
-        <NavDocuments items={data.documents} />
-        <NavSecondary items={data.navSecondary} className="mt-auto" />
+        <NavMain
+          items={posMenuData.navMain}
+          activeId={activeId}
+          onSelect={onSelect}
+        />
+        <NavDocuments
+          label="Operasional & Laporan"
+          items={posMenuData.operasional}
+          activeId={activeId}
+          onSelect={onSelect}
+        />
+        <NavSecondary
+          label="Sistem & Perangkat"
+          items={posMenuData.navSecondary}
+          activeId={activeId}
+          onSelect={onSelect}
+          className="mt-auto"
+        />
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={data.user} />
+        <NavUser user={posMenuData.user} onSelect={onSelect} />
       </SidebarFooter>
     </Sidebar>
   )

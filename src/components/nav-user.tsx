@@ -18,18 +18,34 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { EllipsisVerticalIcon, CircleUserRoundIcon, CreditCardIcon, BellIcon, LogOutIcon } from "lucide-react"
+import { type PosMenuId } from "@/lib/pos-menu"
+import {
+  ClockIcon,
+  EllipsisVerticalIcon,
+  LogOutIcon,
+  Settings2Icon,
+  ShieldCheckIcon,
+} from "lucide-react"
 
 export function NavUser({
   user,
+  onSelect,
 }: {
   user: {
     name: string
-    email: string
+    role: string
     avatar: string
   }
+  onSelect?: (id: PosMenuId) => void
 }) {
   const { isMobile } = useSidebar()
+  const initials = user.name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase()
+
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -39,14 +55,14 @@ export function NavUser({
               <SidebarMenuButton size="lg" className="aria-expanded:bg-muted" />
             }
           >
-            <Avatar className="size-8 rounded-lg grayscale">
+            <Avatar className="size-8 rounded-lg">
               <AvatarImage src={user.avatar} alt={user.name} />
-              <AvatarFallback className="rounded-lg">CN</AvatarFallback>
+              <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{user.name}</span>
               <span className="truncate text-xs text-foreground/70">
-                {user.email}
+                {user.role}
               </span>
             </div>
             <EllipsisVerticalIcon className="ml-auto size-4" />
@@ -62,12 +78,14 @@ export function NavUser({
                 <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                   <Avatar className="size-8">
                     <AvatarImage src={user.avatar} alt={user.name} />
-                    <AvatarFallback className="rounded-lg">CN</AvatarFallback>
+                    <AvatarFallback className="rounded-lg">
+                      {initials}
+                    </AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{user.name}</span>
                     <span className="truncate text-xs text-muted-foreground">
-                      {user.email}
+                      {user.role}
                     </span>
                   </div>
                 </div>
@@ -75,27 +93,23 @@ export function NavUser({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <CircleUserRoundIcon
-                />
-                Account
+              <DropdownMenuItem onClick={() => onSelect?.("shift")}>
+                <ClockIcon />
+                Shift Kasir
               </DropdownMenuItem>
-              <DropdownMenuItem>
-                <CreditCardIcon
-                />
-                Billing
+              <DropdownMenuItem onClick={() => onSelect?.("pengguna")}>
+                <ShieldCheckIcon />
+                Hak Akses & PIN
               </DropdownMenuItem>
-              <DropdownMenuItem>
-                <BellIcon
-                />
-                Notifications
+              <DropdownMenuItem onClick={() => onSelect?.("pengaturan")}>
+                <Settings2Icon />
+                Pengaturan Toko
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem>
-              <LogOutIcon
-              />
-              Log out
+              <LogOutIcon />
+              Kunci / Keluar
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
