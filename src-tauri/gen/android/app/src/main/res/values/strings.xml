@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">"tauri-pos"</string>
+    <string name="main_activity_title">"tauri-pos"</string>
+</resources>
