@@ -2,6 +2,7 @@ import { useState } from "react";
 import "./App.css";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ChartAreaInteractive } from "@/components/chart-area-interactive";
+import { PosCashierView } from "@/components/pos-cashier-view";
 import {
   PosPaymentAndStockPanels,
   PosShiftBanner,
@@ -9,6 +10,7 @@ import {
 import { PosRecentTransactions } from "@/components/pos-recent-transactions";
 import { SectionCards } from "@/components/section-cards";
 import { SiteHeader } from "@/components/site-header";
+import { Toaster } from "@/components/ui/sonner";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -88,6 +90,8 @@ export function App() {
                     <PosPaymentAndStockPanels onNavigate={setActiveMenu} />
                     <PosRecentTransactions onNavigate={setActiveMenu} />
                   </>
+                ) : activeMenu === "kasir" ? (
+                  <PosCashierView />
                 ) : (
                   <PosModulePlaceholder menuId={activeMenu} />
                 )}
@@ -96,6 +100,7 @@ export function App() {
           </div>
         </SidebarInset>
       </SidebarProvider>
+      <Toaster position="top-right" />
     </TooltipProvider>
   );
 }
