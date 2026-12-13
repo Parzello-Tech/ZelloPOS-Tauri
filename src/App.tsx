@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ChartAreaInteractive } from "@/components/chart-area-interactive";
 import { PosCashierView } from "@/components/pos-cashier-view";
 import { PosCatalogView } from "@/components/pos-catalog-view";
+import { PosHardwareView } from "@/components/pos-hardware-view";
 import { PosReportsView } from "@/components/pos-reports-view";
 import { PosSettingsView } from "@/components/pos-settings-view";
 import { PosStockMutationView } from "@/components/pos-stock-mutation-view";
@@ -39,6 +40,10 @@ import {
   DEFAULT_STORE_SETTINGS,
   type PosStoreSettings,
 } from "@/lib/pos-settings";
+import {
+  DEFAULT_HARDWARE_SETTINGS,
+  type PosHardwareSettings,
+} from "@/lib/pos-hardware";
 import { CheckCircle2Icon } from "lucide-react";
 
 function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
@@ -97,6 +102,30 @@ export function App() {
     setStoreSettings(next);
     try {
       localStorage.setItem("tauri-pos-store-settings", JSON.stringify(next));
+    } catch {
+      // Abaikan error penyimpanan localStorage
+    }
+  };
+  const [hardwareSettings, setHardwareSettings] =
+    useState<PosHardwareSettings>(() => {
+      try {
+        const saved = localStorage.getItem("tauri-pos-hardware-settings");
+        if (saved) {
+          return { ...DEFAULT_HARDWARE_SETTINGS, ...JSON.parse(saved) };
+        }
+      } catch {
+        // Abaikan error pembacaan localStorage
+      }
+      return DEFAULT_HARDWARE_SETTINGS;
+    });
+
+  const handleSaveHardwareSettings = (next: PosHardwareSettings) => {
+    setHardwareSettings(next);
+    try {
+      localStorage.setItem(
+        "tauri-pos-hardware-settings",
+        JSON.stringify(next)
+      );
     } catch {
       // Abaikan error penyimpanan localStorage
     }
@@ -168,6 +197,11 @@ export function App() {
                   <PosSyncView
                     syncQueue={syncQueue}
                     setSyncQueue={setSyncQueue}
+                  />
+                ) : activeMenu === "perangkat" ? (
+                  <PosHardwareView
+                    hardware={hardwareSettings}
+                    onSaveHardware={handleSaveHardwareSettings}
                   />
                 ) : activeMenu === "pengaturan" ? (
                   <PosSettingsView
