@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/sidebar"
 import { type PosMenuId } from "@/lib/pos-menu"
 import {
-  ClockIcon,
   EllipsisVerticalIcon,
   LogOutIcon,
   Settings2Icon,
@@ -93,10 +92,6 @@ export function NavUser({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => onSelect?.("shift")}>
-                <ClockIcon />
-                Shift Kasir
-              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onSelect?.("pengguna")}>
                 <ShieldCheckIcon />
                 Hak Akses & PIN

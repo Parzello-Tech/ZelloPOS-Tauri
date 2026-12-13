@@ -12,13 +12,13 @@ import {
   AlertTriangleIcon,
   ArrowRightIcon,
   BanknoteIcon,
-  ClockIcon,
   CreditCardIcon,
   PauseCircleIcon,
   QrCodeIcon,
   RefreshCwIcon,
   ShoppingCartIcon,
   SplitIcon,
+  StoreIcon,
 } from "lucide-react"
 
 const paymentBreakdown = [
@@ -70,20 +70,19 @@ export function PosShiftBanner({
         <CardContent className="flex flex-col justify-between gap-4 py-4 md:flex-row md:items-center">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <ClockIcon className="size-5" />
+              <StoreIcon className="size-5" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold">Shift Malam • Kasir Utama</span>
-                <Badge variant="secondary">Shift Aktif</Badge>
+                <span className="font-semibold">Kasir Utama • Operasional Toko</span>
+                <Badge variant="secondary">Aktif</Badge>
                 <Badge variant="outline" className="gap-1">
                   <RefreshCwIcon className="size-3" />
                   3 Antrean Sync
                 </Badge>
               </div>
               <p className="text-sm text-muted-foreground">
-                Dibuka pukul 14:00 • Modal awal Rp 500.000 • Kas laci estimasi Rp
-                2.650.000
+                Mode Offline-First aktif • Estimasi kas laci Rp 2.650.000
               </p>
             </div>
           </div>
@@ -95,13 +94,6 @@ export function PosShiftBanner({
             >
               <PauseCircleIcon className="size-4" />
               Hold Bill (3)
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onNavigate("shift")}
-            >
-              Tutup Shift
             </Button>
             <Button size="sm" onClick={() => onNavigate("kasir")}>
               <ShoppingCartIcon className="size-4" />

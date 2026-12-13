@@ -5,7 +5,6 @@ export type PosMenuId =
   | "katalog"
   | "stok"
   | "mutasi"
-  | "shift"
   | "laporan"
   | "sync"
   | "perangkat"
@@ -90,18 +89,6 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
       "Catat mutasi stok manual per produk atau varian dengan catatan alasan",
       "Ringkasan total barang masuk, barang keluar, dan selisih bersih",
       "Ekspor riwayat mutasi stok ke CSV untuk audit",
-    ],
-  },
-  shift: {
-    id: "shift",
-    title: "Shift Kasir",
-    subtitle: "Catat buka/tutup kasir, modal awal, kas masuk/keluar, dan selisih kas.",
-    milestone: "Milestone 6 — Manajemen Shift",
-    capabilities: [
-      "Buka shift dengan pencatatan modal awal kasir (opening cash)",
-      "Catat transaksi kas masuk/keluar non-penjualan (petty cash)",
-      "Tutup shift (closing) dengan perbandingan kas sistem vs fisik",
-      "Cetak ringkasan laporan tutup shift",
     ],
   },
   laporan: {

@@ -17,7 +17,6 @@ import { type PosMenuId } from "@/lib/pos-menu"
 import {
   ArrowLeftRightIcon,
   BoxesIcon,
-  ClockIcon,
   FileChartColumnIcon,
   LayoutDashboardIcon,
   PackageIcon,
@@ -33,7 +32,7 @@ import {
 const posMenuData = {
   user: {
     name: "Kasir Utama",
-    role: "Admin • Shift Belum Dibuka",
+    role: "Admin • Kasir",
     avatar: "",
   },
   navMain: [
@@ -69,11 +68,6 @@ const posMenuData = {
     },
   ],
   operasional: [
-    {
-      id: "shift" as PosMenuId,
-      name: "Shift Kasir",
-      icon: <ClockIcon />,
-    },
     {
       id: "laporan" as PosMenuId,
       name: "Laporan & Ekspor",

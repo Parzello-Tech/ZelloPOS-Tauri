@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ChartAreaInteractive } from "@/components/chart-area-interactive";
 import { PosCashierView } from "@/components/pos-cashier-view";
 import { PosCatalogView } from "@/components/pos-catalog-view";
+import { PosReportsView } from "@/components/pos-reports-view";
 import { PosStockMutationView } from "@/components/pos-stock-mutation-view";
 import { PosStockView } from "@/components/pos-stock-view";
 import {
@@ -129,6 +130,11 @@ export function App() {
                     setProducts={setProducts}
                     stockMovements={stockMovements}
                     setStockMovements={setStockMovements}
+                  />
+                ) : activeMenu === "laporan" ? (
+                  <PosReportsView
+                    products={products}
+                    stockMovements={stockMovements}
                   />
                 ) : (
                   <PosModulePlaceholder menuId={activeMenu} />

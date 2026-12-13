@@ -61,7 +61,7 @@ export function SectionCards() {
             Rata-rata Rp 71.324 / struk
           </div>
           <div className="text-muted-foreground">
-            1 void • 1 refund pada shift ini
+            1 void • 1 refund hari ini
           </div>
         </CardFooter>
       </Card>
