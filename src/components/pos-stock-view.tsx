@@ -266,6 +266,8 @@ export function PosStockView({
       case "Opname":
         return "outline"
       case "Penjualan":
+      case "Rusak / Hilang":
+      case "Transfer":
         return "destructive"
     }
   }
@@ -510,6 +512,8 @@ export function PosStockView({
                     <SelectItem value="Opname">Opname</SelectItem>
                     <SelectItem value="Penjualan">Penjualan</SelectItem>
                     <SelectItem value="Retur">Retur</SelectItem>
+                    <SelectItem value="Rusak / Hilang">Rusak / Hilang</SelectItem>
+                    <SelectItem value="Transfer">Transfer</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

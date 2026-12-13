@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ChartAreaInteractive } from "@/components/chart-area-interactive";
 import { PosCashierView } from "@/components/pos-cashier-view";
 import { PosCatalogView } from "@/components/pos-catalog-view";
+import { PosStockMutationView } from "@/components/pos-stock-mutation-view";
 import { PosStockView } from "@/components/pos-stock-view";
 import {
   PosPaymentAndStockPanels,
@@ -117,6 +118,13 @@ export function App() {
                   />
                 ) : activeMenu === "stok" ? (
                   <PosStockView
+                    products={products}
+                    setProducts={setProducts}
+                    stockMovements={stockMovements}
+                    setStockMovements={setStockMovements}
+                  />
+                ) : activeMenu === "mutasi" ? (
+                  <PosStockMutationView
                     products={products}
                     setProducts={setProducts}
                     stockMovements={stockMovements}

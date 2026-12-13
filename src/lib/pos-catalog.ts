@@ -227,7 +227,13 @@ export const INITIAL_POS_PRODUCTS: PosProduct[] = [
   },
 ]
 
-export type StockMovementType = "Restock" | "Opname" | "Penjualan" | "Retur"
+export type StockMovementType =
+  | "Restock"
+  | "Opname"
+  | "Penjualan"
+  | "Retur"
+  | "Rusak / Hilang"
+  | "Transfer"
 
 export interface PosStockMovement {
   id: string

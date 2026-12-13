@@ -4,6 +4,7 @@ export type PosMenuId =
   | "transaksi"
   | "katalog"
   | "stok"
+  | "mutasi"
   | "shift"
   | "laporan"
   | "sync"
@@ -77,6 +78,18 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
       "Pencatatan barang masuk (Restock) dan penyesuaian (Stock Opname)",
       "Riwayat mutasi kartu stok lengkap dengan catatan perubahan",
       "Peringatan otomatis untuk produk dengan stok menipis",
+    ],
+  },
+  mutasi: {
+    id: "mutasi",
+    title: "Mutasi Stok",
+    subtitle: "Pantau seluruh arus keluar-masuk stok, catat mutasi manual, dan ekspor kartu stok.",
+    milestone: "Milestone 2 — Manajemen Stok Lokal",
+    capabilities: [
+      "Riwayat lengkap mutasi stok (Penjualan, Restock, Opname, Retur, Rusak/Hilang, Transfer)",
+      "Catat mutasi stok manual per produk atau varian dengan catatan alasan",
+      "Ringkasan total barang masuk, barang keluar, dan selisih bersih",
+      "Ekspor riwayat mutasi stok ke CSV untuk audit",
     ],
   },
   shift: {

@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/sidebar"
 import { type PosMenuId } from "@/lib/pos-menu"
 import {
+  ArrowLeftRightIcon,
   BoxesIcon,
   ClockIcon,
   FileChartColumnIcon,
@@ -60,6 +61,11 @@ const posMenuData = {
       id: "stok" as PosMenuId,
       title: "Stok Lokal",
       icon: <BoxesIcon />,
+    },
+    {
+      id: "mutasi" as PosMenuId,
+      title: "Mutasi Stok",
+      icon: <ArrowLeftRightIcon />,
     },
   ],
   operasional: [
