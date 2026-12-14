@@ -24,13 +24,14 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   calcItemNetTotal,
@@ -63,6 +64,7 @@ import {
   ShoppingCartIcon,
   SplitIcon,
   Trash2Icon,
+  XIcon,
 } from "lucide-react"
 
 export function PosCashierView({
@@ -973,21 +975,34 @@ export function PosCashierView({
         </Card>
       </div>
 
-      {/* Sheet Pilih Varian */}
-      <Sheet
+      {/* Drawer Pilih Varian (Bottom) */}
+      <Drawer
+        showSwipeHandle
         open={Boolean(variantProduct)}
         onOpenChange={(open) => {
           if (!open) setVariantProduct(null)
         }}
       >
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>Pilih Varian — {variantProduct?.name}</SheetTitle>
-            <SheetDescription>
+        <DrawerContent className="sm:mx-auto sm:max-w-lg sm:border-x">
+          <DrawerHeader className="relative pr-10 text-left">
+            <DrawerTitle>Pilih Varian — {variantProduct?.name}</DrawerTitle>
+            <DrawerDescription>
               Pilih varian produk untuk ditambahkan ke keranjang.
-            </SheetDescription>
-          </SheetHeader>
-          <div className="space-y-2 px-4">
+            </DrawerDescription>
+            <DrawerClose
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="absolute top-3 right-3"
+                />
+              }
+            >
+              <XIcon />
+              <span className="sr-only">Tutup</span>
+            </DrawerClose>
+          </DrawerHeader>
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
             {variantProduct?.variants?.map((variant) => (
               <button
                 key={variant.id}
@@ -1010,19 +1025,35 @@ export function PosCashierView({
               </button>
             ))}
           </div>
-        </SheetContent>
-      </Sheet>
+        </DrawerContent>
+      </Drawer>
 
-      {/* Sheet Hold Bill */}
-      <Sheet open={holdSheetOpen} onOpenChange={setHoldSheetOpen}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>Hold Bill (Tagihan Sementara)</SheetTitle>
-            <SheetDescription>
+      {/* Drawer Hold Bill (Bottom) */}
+      <Drawer
+        showSwipeHandle
+        open={holdSheetOpen}
+        onOpenChange={setHoldSheetOpen}
+      >
+        <DrawerContent className="sm:mx-auto sm:max-w-lg sm:border-x">
+          <DrawerHeader className="relative pr-10 text-left">
+            <DrawerTitle>Hold Bill (Tagihan Sementara)</DrawerTitle>
+            <DrawerDescription>
               Simpan keranjang aktif atau panggil kembali tagihan yang tertahan.
-            </SheetDescription>
-          </SheetHeader>
-          <div className="space-y-5 px-4">
+            </DrawerDescription>
+            <DrawerClose
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="absolute top-3 right-3"
+                />
+              }
+            >
+              <XIcon />
+              <span className="sr-only">Tutup</span>
+            </DrawerClose>
+          </DrawerHeader>
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
             {cart.length > 0 && (
               <div className="space-y-2 rounded-lg border p-3">
                 <Label htmlFor="hold-label">Simpan Keranjang Saat Ini</Label>
@@ -1091,23 +1122,39 @@ export function PosCashierView({
               )}
             </div>
           </div>
-        </SheetContent>
-      </Sheet>
+        </DrawerContent>
+      </Drawer>
 
-      {/* Sheet Multi-Metode Pembayaran */}
-      <Sheet open={checkoutOpen} onOpenChange={setCheckoutOpen}>
-        <SheetContent className="sm:max-w-md overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>Pembayaran Transaksi</SheetTitle>
-            <SheetDescription>
+      {/* Drawer Multi-Metode Pembayaran (Bottom) */}
+      <Drawer
+        showSwipeHandle
+        open={checkoutOpen}
+        onOpenChange={setCheckoutOpen}
+      >
+        <DrawerContent className="sm:mx-auto sm:max-w-lg sm:border-x">
+          <DrawerHeader className="relative pr-10 text-left">
+            <DrawerTitle>Pembayaran Transaksi</DrawerTitle>
+            <DrawerDescription>
               Total tagihan:{" "}
               <span className="font-semibold text-foreground">
                 {formatRupiah(grandTotal)}
               </span>
-            </SheetDescription>
-          </SheetHeader>
+            </DrawerDescription>
+            <DrawerClose
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="absolute top-3 right-3"
+                />
+              }
+            >
+              <XIcon />
+              <span className="sr-only">Tutup</span>
+            </DrawerClose>
+          </DrawerHeader>
 
-          <div className="space-y-4 px-4">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
             <Tabs
               value={paymentMode}
               onValueChange={(v) =>
@@ -1339,7 +1386,7 @@ export function PosCashierView({
             </div>
           </div>
 
-          <SheetFooter className="pt-2">
+          <DrawerFooter className="border-t pt-3">
             <Button
               className="w-full"
               disabled={!isPaymentValid}
@@ -1348,9 +1395,9 @@ export function PosCashierView({
               <CheckCircle2Icon className="size-4" />
               Selesaikan Transaksi ({formatRupiah(grandTotal)})
             </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
 
       <BarcodeCameraSheet
         open={cameraScannerOpen}

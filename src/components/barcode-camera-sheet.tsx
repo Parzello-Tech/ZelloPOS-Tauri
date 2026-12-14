@@ -12,16 +12,18 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import {
   AlertTriangleIcon,
   CameraIcon,
   ScanBarcodeIcon,
+  XIcon,
 } from "lucide-react"
 
 interface DetectedBarcode {
@@ -199,20 +201,32 @@ export function BarcodeCameraSheet({
   }, [open, selectedDeviceId, stopCamera, triggerCode])
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="sm:max-w-md overflow-y-auto">
-        <SheetHeader>
-          <SheetTitle className="flex items-center gap-2">
+    <Drawer showSwipeHandle open={open} onOpenChange={onOpenChange}>
+      <DrawerContent className="sm:mx-auto sm:max-w-lg sm:border-x">
+        <DrawerHeader className="relative pr-10 text-left">
+          <DrawerTitle className="flex items-center gap-2">
             <CameraIcon className="size-5 text-primary" />
             <span>Scanner Kamera</span>
-          </SheetTitle>
-          <SheetDescription>
+          </DrawerTitle>
+          <DrawerDescription>
             Arahkan barcode atau QR produk ke kamera untuk menambah ke
             keranjang.
-          </SheetDescription>
-        </SheetHeader>
+          </DrawerDescription>
+          <DrawerClose
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="absolute top-3 right-3"
+              />
+            }
+          >
+            <XIcon />
+            <span className="sr-only">Tutup</span>
+          </DrawerClose>
+        </DrawerHeader>
 
-        <div className="space-y-4 px-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {cameras.length > 1 && (
             <div className="space-y-1.5">
               <Label>Pilih Kamera</Label>
@@ -312,7 +326,7 @@ export function BarcodeCameraSheet({
             </div>
           </div>
         </div>
-      </SheetContent>
-    </Sheet>
+      </DrawerContent>
+    </Drawer>
   )
 }
