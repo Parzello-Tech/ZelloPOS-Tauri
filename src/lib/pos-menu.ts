@@ -10,6 +10,7 @@ export type PosMenuId =
   | "perangkat"
   | "pengguna"
   | "pengaturan"
+  | "menu"
 
 export interface PosMenuMeta {
   id: PosMenuId
@@ -147,6 +148,17 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
       "Informasi nama toko, alamat, dan kontak untuk header struk",
       "Pengaturan tarif pajak (PPN) inklusif/eksklusif dan pembulatan",
       "Preferensi mode offline dan perilaku cetak struk otomatis",
+    ],
+  },
+  menu: {
+    id: "menu",
+    title: "Pengaturan",
+    subtitle: "Profil akun, toko aktif, operasional, dan perangkat.",
+    milestone: "Milestone 1 — Konfigurasi Aplikasi",
+    capabilities: [
+      "Akses cepat pengaturan akun, aplikasi, dan sinkronisasi",
+      "Pengelolaan informasi toko, karyawan, dan laba/HPP",
+      "Koneksi printer, kustomisasi struk, dan notifikasi",
     ],
   },
 }

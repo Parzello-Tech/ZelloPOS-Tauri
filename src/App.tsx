@@ -6,6 +6,7 @@ import { PosCashierView } from "@/components/pos-cashier-view";
 import { PosCatalogView } from "@/components/pos-catalog-view";
 import { PosDashboardView } from "@/components/pos-dashboard-view";
 import { PosHistoryView } from "@/components/pos-history-view";
+import { PosMenuView } from "@/components/pos-menu-view";
 import { PosHardwareView } from "@/components/pos-hardware-view";
 import { PosReportsView } from "@/components/pos-reports-view";
 import { PosSettingsView } from "@/components/pos-settings-view";
@@ -241,6 +242,11 @@ export function App() {
                     setUsers={setUsers}
                     permissions={rolePermissions}
                     setPermissions={setRolePermissions}
+                  />
+                ) : activeMenu === "menu" ? (
+                  <PosMenuView
+                    storeName={storeSettings.storeName}
+                    onNavigate={setActiveMenu}
                   />
                 ) : activeMenu === "pengaturan" ? (
                   <PosSettingsView
