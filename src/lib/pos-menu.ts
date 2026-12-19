@@ -45,7 +45,7 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
   },
   transaksi: {
     id: "transaksi",
-    title: "Hold Bill & Retur",
+    title: "Riwayat & Analitik",
     subtitle: "Kelola tagihan tertahan, pembatalan (void), dan pengembalian (refund).",
     milestone: "Milestone 4 — Hold Bill, Void & Retur",
     capabilities: [

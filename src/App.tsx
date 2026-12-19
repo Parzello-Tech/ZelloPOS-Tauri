@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { PosCashierView } from "@/components/pos-cashier-view";
 import { PosCatalogView } from "@/components/pos-catalog-view";
 import { PosDashboardView } from "@/components/pos-dashboard-view";
+import { PosHistoryView } from "@/components/pos-history-view";
 import { PosHardwareView } from "@/components/pos-hardware-view";
 import { PosReportsView } from "@/components/pos-reports-view";
 import { PosSettingsView } from "@/components/pos-settings-view";
@@ -196,6 +197,8 @@ export function App() {
                       setStockMovements((prev) => [...movements, ...prev])
                     }
                   />
+                ) : activeMenu === "transaksi" ? (
+                  <PosHistoryView products={products} />
                 ) : activeMenu === "katalog" ? (
                   <PosCatalogView
                     products={products}
