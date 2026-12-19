@@ -170,6 +170,7 @@ export function App() {
           variant="inset"
           activeId={activeMenu}
           onSelect={setActiveMenu}
+          storeName={storeSettings.storeName}
         />
         <SidebarInset>
           <SiteHeader

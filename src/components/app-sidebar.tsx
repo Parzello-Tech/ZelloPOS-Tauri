@@ -1,113 +1,231 @@
 import * as React from "react"
+import { toast } from "sonner"
 
-import { NavDocuments } from "@/components/nav-documents"
-import { NavMain } from "@/components/nav-main"
-import { NavSecondary } from "@/components/nav-secondary"
-import { NavUser } from "@/components/nav-user"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
 import { type PosMenuId } from "@/lib/pos-menu"
+import { cn } from "@/lib/utils"
 import {
-  ArrowLeftRightIcon,
   BoxesIcon,
-  FileChartColumnIcon,
-  LayoutDashboardIcon,
-  PackageIcon,
+  BoxIcon,
+  CalculatorIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CrownIcon,
+  HistoryIcon,
+  LayoutGridIcon,
+  LogOutIcon,
+  PlusIcon,
   PrinterIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
   Settings2Icon,
-  ShieldCheckIcon,
-  ShoppingCartIcon,
   StoreIcon,
+  UsersIcon,
 } from "lucide-react"
 
-const posMenuData = {
-  user: {
-    name: "Kasir Utama",
-    role: "Admin • Kasir",
-    avatar: "",
+interface DrawerNavItem {
+  id: string
+  target: PosMenuId
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  matchActive?: boolean
+}
+
+interface DrawerNavGroup {
+  title: string
+  items: DrawerNavItem[]
+}
+
+const DRAWER_GROUPS: DrawerNavGroup[] = [
+  {
+    title: "Katalog & Stok",
+    items: [
+      {
+        id: "daftar-produk",
+        target: "katalog",
+        label: "Daftar Produk",
+        icon: BoxIcon,
+        matchActive: true,
+      },
+      {
+        id: "kategori",
+        target: "katalog",
+        label: "Kategori",
+        icon: LayoutGridIcon,
+      },
+      {
+        id: "kelola-stok",
+        target: "stok",
+        label: "Kelola Stok",
+        icon: BoxesIcon,
+        matchActive: true,
+      },
+      {
+        id: "riwayat-stok",
+        target: "mutasi",
+        label: "Riwayat Stok",
+        icon: HistoryIcon,
+        matchActive: true,
+      },
+    ],
   },
-  navMain: [
-    {
-      id: "dashboard" as PosMenuId,
-      title: "Dashboard",
-      icon: <LayoutDashboardIcon />,
-    },
-    {
-      id: "kasir" as PosMenuId,
-      title: "Kasir (POS)",
-      icon: <ShoppingCartIcon />,
-    },
-    {
-      id: "transaksi" as PosMenuId,
-      title: "Hold Bill & Retur",
-      icon: <ReceiptTextIcon />,
-    },
-    {
-      id: "katalog" as PosMenuId,
-      title: "Katalog Produk",
-      icon: <PackageIcon />,
-    },
-    {
-      id: "stok" as PosMenuId,
-      title: "Stok Lokal",
-      icon: <BoxesIcon />,
-    },
-    {
-      id: "mutasi" as PosMenuId,
-      title: "Mutasi Stok",
-      icon: <ArrowLeftRightIcon />,
-    },
-  ],
-  operasional: [
-    {
-      id: "laporan" as PosMenuId,
-      name: "Laporan & Ekspor",
-      icon: <FileChartColumnIcon />,
-    },
-    {
-      id: "sync" as PosMenuId,
-      name: "Antrean Sync",
-      icon: <RefreshCwIcon />,
-    },
-  ],
-  navSecondary: [
-    {
-      id: "perangkat" as PosMenuId,
-      title: "Perangkat Keras",
-      icon: <PrinterIcon />,
-    },
-    {
-      id: "pengguna" as PosMenuId,
-      title: "Hak Akses & Pengguna",
-      icon: <ShieldCheckIcon />,
-    },
-    {
-      id: "pengaturan" as PosMenuId,
-      title: "Pengaturan Toko",
-      icon: <Settings2Icon />,
-    },
-  ],
+  {
+    title: "Analitik & Keuangan",
+    items: [
+      {
+        id: "laba-hpp",
+        target: "laporan",
+        label: "Laba & HPP Toko",
+        icon: CalculatorIcon,
+        matchActive: true,
+      },
+    ],
+  },
+  {
+    title: "Operasional & Perangkat",
+    items: [
+      {
+        id: "cetak-struk",
+        target: "perangkat",
+        label: "Cetak & Struk",
+        icon: PrinterIcon,
+        matchActive: true,
+      },
+      {
+        id: "kustomisasi-struk",
+        target: "pengaturan",
+        label: "Kustomisasi Struk",
+        icon: ReceiptTextIcon,
+        matchActive: true,
+      },
+      {
+        id: "manajemen-karyawan",
+        target: "pengguna",
+        label: "Manajemen Karyawan",
+        icon: UsersIcon,
+        matchActive: true,
+      },
+      {
+        id: "antrean-sync",
+        target: "sync",
+        label: "Antrean Sync",
+        icon: RefreshCwIcon,
+        matchActive: true,
+      },
+    ],
+  },
+]
+
+function OutletLogoMark() {
+  return (
+    <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-[#090B0E] shadow-sm">
+      <svg
+        viewBox="0 0 36 36"
+        fill="none"
+        className="size-7"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="posBrandGrad" x1="4" y1="4" x2="32" y2="32">
+            <stop offset="0%" stopColor="#E879F9" />
+            <stop offset="50%" stopColor="#A855F7" />
+            <stop offset="100%" stopColor="#6366F1" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M9 17.5C9 12.25 13.25 8 18.5 8H24.5C26.43 8 28 9.57 28 11.5C28 13.43 26.43 15 24.5 15H17.5C15.57 15 14 16.57 14 18.5"
+          stroke="url(#posBrandGrad)"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M27 18.5C27 23.75 22.75 28 17.5 28H11.5C9.57 28 8 26.43 8 24.5C8 22.57 9.57 21 11.5 21H18.5C20.43 21 22 19.43 22 17.5"
+          stroke="url(#posBrandGrad)"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+      </svg>
+    </div>
+  )
 }
 
 export function AppSidebar({
   activeId,
   onSelect,
+  storeName,
   ...props
 }: Omit<React.ComponentProps<typeof Sidebar>, "onSelect"> & {
   activeId: PosMenuId
   onSelect: (id: PosMenuId) => void
+  storeName?: string
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
+  const primaryOutlet = storeName?.trim() || "Tauri POS"
+  const [selectedOutlet, setSelectedOutlet] = React.useState(() => {
+    try {
+      const saved = localStorage.getItem("tauri-pos-active-outlet")
+      if (saved) return saved
+    } catch {
+      // Abaikan error pembacaan localStorage
+    }
+    return primaryOutlet
+  })
+
+  const outlets = React.useMemo(
+    () => [
+      {
+        id: "main",
+        name: primaryOutlet,
+        subtitle: "Outlet Utama • Aktif",
+        isMain: true,
+      },
+      {
+        id: "branch-1",
+        name: "Cabang Selatan",
+        subtitle: "Cabang • Offline-First",
+        isMain: false,
+      },
+    ],
+    [primaryOutlet]
+  )
+
+  React.useEffect(() => {
+    if (!outlets.some((outlet) => outlet.name === selectedOutlet)) {
+      setSelectedOutlet(primaryOutlet)
+    }
+  }, [outlets, primaryOutlet, selectedOutlet])
+
+  const handleSelectOutlet = React.useCallback(
+    (name: string) => {
+      setSelectedOutlet(name)
+      try {
+        localStorage.setItem("tauri-pos-active-outlet", name)
+      } catch {
+        // Abaikan error penyimpanan localStorage
+      }
+      toast.success(`Beralih ke outlet ${name}`)
+      if (isMobile) {
+        setOpenMobile(false)
+      }
+    },
+    [isMobile, setOpenMobile]
+  )
 
   const handleSelect = React.useCallback(
     (id: PosMenuId) => {
@@ -120,47 +238,217 @@ export function AppSidebar({
   )
 
   return (
-    <Sidebar collapsible="offcanvas" {...props}>
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              className="data-[slot=sidebar-menu-button]:p-1.5!"
-              onClick={() => handleSelect("dashboard")}
+    <Sidebar
+      collapsible="offcanvas"
+      className="[&_[data-slot=sidebar-inner]]:bg-white dark:[&_[data-slot=sidebar-inner]]:bg-sidebar"
+      {...props}
+    >
+      {/* Header Outlet Switcher */}
+      <SidebarHeader className="border-b border-neutral-100 bg-white px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-3.5 dark:border-border dark:bg-sidebar">
+        <DropdownMenu>
+          <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-2xl p-1 text-left outline-none transition-colors hover:bg-neutral-50 active:scale-[0.99] dark:hover:bg-accent">
+            <OutletLogoMark />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[16px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
+                {selectedOutlet}
+              </p>
+              <p className="mt-0.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                Tap untuk ganti outlet
+              </p>
+            </div>
+            <ChevronDownIcon className="size-4 shrink-0 text-neutral-400" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            sideOffset={8}
+            className="w-[256px] rounded-2xl border border-neutral-100 p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.12)] dark:border-border"
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="flex items-center justify-between px-2.5 py-1.5 text-[11px] font-bold tracking-[0.1em] text-neutral-400 uppercase dark:text-muted-foreground">
+                <span>Pilih Outlet</span>
+                <span className="rounded-full bg-[#EEF9CE] px-1.5 py-0.5 text-[10px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
+                  {outlets.length}
+                </span>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <div className="space-y-0.5 py-0.5">
+                {outlets.map((outlet) => {
+                  const isSelected = selectedOutlet === outlet.name
+                  return (
+                    <DropdownMenuItem
+                      key={outlet.id}
+                      onClick={() => handleSelectOutlet(outlet.name)}
+                      className={cn(
+                        "flex items-center gap-2.5 rounded-xl px-2.5 py-2.5 transition-colors",
+                        isSelected &&
+                          "bg-[#F2F9E4] text-neutral-950 focus:bg-[#ECF7D7] dark:bg-primary/15 dark:text-foreground"
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          "flex size-8 shrink-0 items-center justify-center rounded-xl",
+                          isSelected
+                            ? "bg-[#9DE100] text-[#0E141B]"
+                            : "bg-neutral-100 text-neutral-500 dark:bg-muted dark:text-muted-foreground"
+                        )}
+                      >
+                        <StoreIcon className="size-4 stroke-[2]" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[13.5px] font-bold leading-tight">
+                          {outlet.name}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-neutral-500 dark:text-muted-foreground">
+                          <span
+                            className={cn(
+                              "size-1.5 shrink-0 rounded-full",
+                              isSelected ? "bg-[#7BC100]" : "bg-neutral-300"
+                            )}
+                          />
+                          <span className="truncate">{outlet.subtitle}</span>
+                        </div>
+                      </div>
+                      {isSelected && (
+                        <CheckIcon className="size-4 shrink-0 text-[#6FA800] stroke-[2.5]" />
+                      )}
+                    </DropdownMenuItem>
+                  )
+                })}
+              </div>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => handleSelect("pengaturan")}
+              className="rounded-xl px-2.5 py-2 text-[13px] font-semibold text-neutral-700 dark:text-foreground"
             >
-              <StoreIcon className="size-5!" />
-              <div className="flex flex-col text-left leading-tight">
-                <span className="text-base font-semibold">Tauri POS</span>
-                <span className="text-[11px] text-muted-foreground">
-                  Offline-First Point of Sale
+              <Settings2Icon className="size-4 text-neutral-400" />
+              <span>Kelola Outlet &amp; Toko</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() =>
+                toast.info("Fitur tambah outlet baru akan terhubung ke backend.")
+              }
+              className="rounded-xl px-2.5 py-2 text-[13px] font-semibold text-[#6FA800] dark:text-lime-400"
+            >
+              <PlusIcon className="size-4" />
+              <span>Tambah Outlet Baru</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarHeader>
+
+      {/* Content */}
+      <SidebarContent className="bg-white px-4 py-4 dark:bg-sidebar">
+        {/* Subscription Promo Banner */}
+        <button
+          type="button"
+          onClick={() => handleSelect("pengaturan")}
+          className="group mb-6 flex w-full items-center gap-3 rounded-[20px] bg-[#131C26] p-3.5 text-left shadow-[0_8px_22px_rgba(19,28,38,0.16)] ring-1 ring-[#9DE100]/45 transition-all hover:bg-[#182330] active:scale-[0.985]"
+        >
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-[#9DE100]/35 bg-[#1B2734]">
+            <CrownIcon className="size-5 text-[#9DE100] stroke-[2]" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[14px] font-bold leading-tight text-white">
+                Bisnis Skalabel
+              </span>
+              <span className="rounded-full bg-[#9DE100] px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-[#0D141C] uppercase">
+                Aktif
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-[11.5px] text-neutral-300/80">
+              Kelola paket &amp; fitur langganan
+            </p>
+          </div>
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 transition-transform group-hover:translate-x-0.5">
+            <ChevronRightIcon className="size-4 stroke-[2.2]" />
+          </span>
+        </button>
+
+        {/* Grouped Navigation */}
+        <div className="flex flex-col gap-6 pb-4">
+          {DRAWER_GROUPS.map((group) => (
+            <div key={group.title} className="space-y-1.5">
+              <h3 className="px-2 pb-1 text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
+                {group.title}
+              </h3>
+              <ul className="flex flex-col gap-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon
+                  const isActive =
+                    Boolean(item.matchActive) && activeId === item.target
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelect(item.target)}
+                        aria-current={isActive ? "page" : undefined}
+                        className={cn(
+                          "flex w-full items-center gap-3.5 rounded-2xl px-2 py-2.5 text-left transition-colors active:scale-[0.985]",
+                          isActive
+                            ? "bg-[#F2F9E4] text-neutral-950 dark:bg-primary/15 dark:text-foreground"
+                            : "text-neutral-900 hover:bg-neutral-50 dark:text-foreground dark:hover:bg-accent"
+                        )}
+                      >
+                        <Icon
+                          className={cn(
+                            "size-[20px] shrink-0 stroke-[1.8]",
+                            isActive
+                              ? "text-[#78B700]"
+                              : "text-neutral-400 dark:text-muted-foreground"
+                          )}
+                        />
+                        <span className="truncate text-[15px] font-bold tracking-tight">
+                          {item.label}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </SidebarContent>
+
+      {/* Footer User Profile */}
+      <SidebarFooter className="border-t border-neutral-100 bg-white px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] dark:border-border dark:bg-sidebar">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => handleSelect("pengguna")}
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-0.5 text-left outline-none transition-colors hover:bg-neutral-50 dark:hover:bg-accent"
+          >
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-xs font-bold text-white ring-2 ring-neutral-100 dark:bg-neutral-200 dark:text-neutral-950 dark:ring-white/10">
+              KU
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-[14px] font-bold text-neutral-950 dark:text-foreground">
+                  Kasir Utama
+                </span>
+                <span className="shrink-0 rounded-full bg-[#EEF9CE] px-2 py-0.5 text-[10.5px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
+                  Owner
                 </span>
               </div>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
-      <SidebarContent>
-        <NavMain
-          items={posMenuData.navMain}
-          activeId={activeId}
-          onSelect={handleSelect}
-        />
-        <NavDocuments
-          label="Operasional & Laporan"
-          items={posMenuData.operasional}
-          activeId={activeId}
-          onSelect={handleSelect}
-        />
-        <NavSecondary
-          label="Sistem & Perangkat"
-          items={posMenuData.navSecondary}
-          activeId={activeId}
-          onSelect={handleSelect}
-          className="mt-auto"
-        />
-      </SidebarContent>
-      <SidebarFooter>
-        <NavUser user={posMenuData.user} onSelect={handleSelect} />
+              <p className="truncate text-[11.5px] text-neutral-500 dark:text-muted-foreground">
+                owner@tauripos.local
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              toast.info("Keluar akun belum dihubungkan ke autentikasi.")
+            }
+            aria-label="Keluar akun"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
+          >
+            <LogOutIcon className="size-5 stroke-[1.9]" />
+          </button>
+        </div>
       </SidebarFooter>
     </Sidebar>
   )
