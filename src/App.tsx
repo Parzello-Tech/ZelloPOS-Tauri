@@ -2,9 +2,9 @@ import { useState } from "react";
 import { ThemeProvider } from "next-themes";
 import "./App.css";
 import { AppSidebar } from "@/components/app-sidebar";
-import { ChartAreaInteractive } from "@/components/chart-area-interactive";
 import { PosCashierView } from "@/components/pos-cashier-view";
 import { PosCatalogView } from "@/components/pos-catalog-view";
+import { PosDashboardView } from "@/components/pos-dashboard-view";
 import { PosHardwareView } from "@/components/pos-hardware-view";
 import { PosReportsView } from "@/components/pos-reports-view";
 import { PosSettingsView } from "@/components/pos-settings-view";
@@ -12,12 +12,6 @@ import { PosStockMutationView } from "@/components/pos-stock-mutation-view";
 import { PosStockView } from "@/components/pos-stock-view";
 import { PosSyncView } from "@/components/pos-sync-view";
 import { PosUsersView } from "@/components/pos-users-view";
-import {
-  PosPaymentAndStockPanels,
-  PosShiftBanner,
-} from "@/components/pos-quick-panels";
-import { PosRecentTransactions } from "@/components/pos-recent-transactions";
-import { SectionCards } from "@/components/section-cards";
 import { SiteHeader } from "@/components/site-header";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { Toaster } from "@/components/ui/sonner";
@@ -149,6 +143,13 @@ export function App() {
     }
   };
 
+  const lowStockCount = products.filter(
+    (product) => !product.archived && product.stock <= product.minStock
+  ).length;
+  const pendingSyncCount = syncQueue.filter(
+    (item) => item.status !== "Tersinkron"
+  ).length;
+
   return (
     <ThemeProvider
       attribute="class"
@@ -171,20 +172,20 @@ export function App() {
           onSelect={setActiveMenu}
         />
         <SidebarInset>
-          <SiteHeader activeId={activeMenu} />
+          <SiteHeader
+            activeId={activeMenu}
+            lowStockCount={lowStockCount}
+            pendingSyncCount={pendingSyncCount}
+            onNavigate={setActiveMenu}
+          />
           <div className="flex flex-1 flex-col">
             <div className="@container/main flex flex-1 flex-col gap-2">
-              <div className="flex flex-col gap-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6">
+              <div className="flex flex-col gap-4 pt-2 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6">
                 {activeMenu === "dashboard" ? (
-                  <>
-                    <PosShiftBanner onNavigate={setActiveMenu} />
-                    <SectionCards />
-                    <div className="px-4 lg:px-6">
-                      <ChartAreaInteractive />
-                    </div>
-                    <PosPaymentAndStockPanels onNavigate={setActiveMenu} />
-                    <PosRecentTransactions onNavigate={setActiveMenu} />
-                  </>
+                  <PosDashboardView
+                    products={products}
+                    onNavigate={setActiveMenu}
+                  />
                 ) : activeMenu === "kasir" ? (
                   <PosCashierView
                     products={products}
