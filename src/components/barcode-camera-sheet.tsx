@@ -1,9 +1,5 @@
 import * as React from "react"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
@@ -15,14 +11,13 @@ import {
   Drawer,
   DrawerClose,
   DrawerContent,
-  DrawerDescription,
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
 import {
   AlertTriangleIcon,
-  CameraIcon,
   ScanBarcodeIcon,
+  SwitchCameraIcon,
   XIcon,
 } from "lucide-react"
 
@@ -65,7 +60,6 @@ export function BarcodeCameraSheet({
   const [selectedDeviceId, setSelectedDeviceId] = React.useState<string>("")
   const [cameraError, setCameraError] = React.useState<string | null>(null)
   const [isDetectorSupported, setIsDetectorSupported] = React.useState(true)
-  const [closeOnScan, setCloseOnScan] = React.useState(false)
   const [lastCode, setLastCode] = React.useState<string | null>(null)
   const [manualCode, setManualCode] = React.useState("")
 
@@ -97,11 +91,8 @@ export function BarcodeCameraSheet({
       lastScanRef.current = { code: trimmed, time: now }
       setLastCode(trimmed)
       onDetectedRef.current(trimmed)
-      if (closeOnScan) {
-        onOpenChange(false)
-      }
     },
-    [closeOnScan, onOpenChange]
+    []
   )
 
   React.useEffect(() => {
@@ -117,7 +108,7 @@ export function BarcodeCameraSheet({
     async function startCamera() {
       setCameraError(null)
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError("Browser / WebView tidak mendukung akses kamera.")
+        setCameraError("Kamera tidak didukung.")
         return
       }
 
@@ -180,11 +171,9 @@ export function BarcodeCameraSheet({
         }, 250)
       } catch (err) {
         if (!cancelled) {
-          const message =
-            err instanceof Error
-              ? err.message
-              : "Gagal mengakses kamera. Pastikan izin kamera aktif."
-          setCameraError(message)
+          setCameraError(
+            err instanceof Error ? err.message : "Akses kamera ditolak."
+          )
         }
       }
     }
@@ -202,58 +191,26 @@ export function BarcodeCameraSheet({
 
   return (
     <Drawer showSwipeHandle open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="sm:mx-auto sm:max-w-lg sm:border-x">
-        <DrawerHeader className="relative pr-10 text-left">
-          <DrawerTitle className="flex items-center gap-2">
-            <CameraIcon className="size-5 text-primary" />
-            <span>Scanner Kamera</span>
+      <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+        <DrawerHeader className="flex flex-row items-center justify-between px-4 pt-3 pb-2">
+          <DrawerTitle className="flex items-center gap-2 text-[17px] font-extrabold tracking-tight">
+            <ScanBarcodeIcon className="size-5 text-[#8CD600]" />
+            <span>Scan Barcode</span>
           </DrawerTitle>
-          <DrawerDescription>
-            Arahkan barcode atau QR produk ke kamera untuk menambah ke
-            keranjang.
-          </DrawerDescription>
           <DrawerClose
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="absolute top-3 right-3"
-              />
-            }
+            aria-label="Tutup"
+            className="flex size-8 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
           >
-            <XIcon />
-            <span className="sr-only">Tutup</span>
+            <XIcon className="size-4" />
           </DrawerClose>
         </DrawerHeader>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-          {cameras.length > 1 && (
-            <div className="space-y-1.5">
-              <Label>Pilih Kamera</Label>
-              <Select
-                value={selectedDeviceId}
-                onValueChange={(val) => {
-                  if (val) setSelectedDeviceId(val)
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Pilih perangkat kamera" />
-                </SelectTrigger>
-                <SelectContent>
-                  {cameras.map((cam, idx) => (
-                    <SelectItem key={cam.deviceId} value={cam.deviceId}>
-                      {cam.label || `Kamera ${idx + 1}`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          <div className="relative aspect-video w-full overflow-hidden rounded-xl border bg-black">
+        <div className="space-y-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          {/* Viewport Kamera */}
+          <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[22px] bg-neutral-950">
             {cameraError ? (
-              <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-sm text-white/80">
-                <AlertTriangleIcon className="size-8 text-amber-400" />
+              <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-xs text-white/75">
+                <AlertTriangleIcon className="size-7 text-amber-400" />
                 <p>{cameraError}</p>
               </div>
             ) : (
@@ -264,66 +221,73 @@ export function BarcodeCameraSheet({
                   playsInline
                   className="h-full w-full object-cover"
                 />
+                {/* Bingkai Scan Minimalis */}
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="h-28 w-56 rounded-lg border-2 border-primary/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                  <div className="relative h-32 w-56 rounded-2xl border-2 border-[#A3E60D]/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]">
+                    <span className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 bg-[#A3E60D]/80 shadow-[0_0_8px_#A3E60D]" />
+                  </div>
                 </div>
+                {lastCode && (
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 font-mono text-[11px] font-semibold text-[#B8F226] backdrop-blur-sm">
+                    {lastCode}
+                  </div>
+                )}
               </>
             )}
           </div>
 
           {!isDetectorSupported && !cameraError && (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-              WebView ini belum mendukung API <code>BarcodeDetector</code> secara
-              native. Gunakan perangkat Barcode Scanner USB/Bluetooth atau input
-              manual di bawah.
-            </div>
+            <p className="text-center text-[11.5px] text-amber-600 dark:text-amber-400">
+              Auto-scan tidak didukung — ketik kode di bawah.
+            </p>
           )}
 
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <label className="flex cursor-pointer items-center gap-2">
-              <Checkbox
-                checked={closeOnScan}
-                onCheckedChange={(c) => setCloseOnScan(Boolean(c))}
-              />
-              <span>Tutup otomatis setelah scan</span>
-            </label>
-            {lastCode && (
-              <Badge variant="secondary" className="font-mono text-xs">
-                Terakhir: {lastCode}
-              </Badge>
-            )}
-          </div>
+          {cameras.length > 1 && (
+            <Select
+              value={selectedDeviceId}
+              onValueChange={(val) => {
+                if (val) setSelectedDeviceId(val)
+              }}
+            >
+              <SelectTrigger className="h-10 rounded-full px-3.5 text-xs">
+                <SwitchCameraIcon className="mr-1.5 size-3.5 text-muted-foreground" />
+                <SelectValue placeholder="Pilih kamera" />
+              </SelectTrigger>
+              <SelectContent>
+                {cameras.map((cam, idx) => (
+                  <SelectItem key={cam.deviceId} value={cam.deviceId}>
+                    {cam.label || `Kamera ${idx + 1}`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
 
-          <div className="space-y-2 rounded-lg border p-3">
-            <Label htmlFor="manual-barcode-input" className="text-xs">
-              Input / Uji Barcode Manual
-            </Label>
-            <div className="flex gap-2">
-              <Input
-                id="manual-barcode-input"
-                value={manualCode}
-                onChange={(e) => setManualCode(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    triggerCode(manualCode)
-                    setManualCode("")
-                  }
-                }}
-                placeholder="Contoh: 8991001000011"
-                className="font-mono text-sm"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
+          {/* Input Manual Ringkas */}
+          <div className="flex items-center gap-2">
+            <Input
+              value={manualCode}
+              onChange={(e) => setManualCode(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
                   triggerCode(manualCode)
                   setManualCode("")
-                }}
-              >
-                <ScanBarcodeIcon className="size-4" />
-                Scan
-              </Button>
-            </div>
+                }
+              }}
+              placeholder="Ketik barcode..."
+              className="h-11 flex-1 rounded-full px-4 font-mono text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                triggerCode(manualCode)
+                setManualCode("")
+              }}
+              aria-label="Proses kode"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
+            >
+              <ScanBarcodeIcon className="size-5 stroke-[2]" />
+            </button>
           </div>
         </div>
       </DrawerContent>

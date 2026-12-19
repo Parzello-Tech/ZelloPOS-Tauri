@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -45,9 +44,8 @@ import {
   type SplitPaymentLine,
 } from "@/lib/pos-catalog"
 import {
+  ArrowUpDownIcon,
   BanknoteIcon,
-  BarcodeIcon,
-  CameraIcon,
   CheckCircle2Icon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -60,12 +58,14 @@ import {
   PlusIcon,
   PrinterIcon,
   QrCodeIcon,
+  ScanBarcodeIcon,
   SearchIcon,
   ShoppingCartIcon,
   SplitIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react"
+import { cn } from "@/lib/utils"
 
 export function PosCashierView({
   products,
@@ -80,7 +80,15 @@ export function PosCashierView({
 }) {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [activeCategory, setActiveCategory] = React.useState<string>("Semua")
+  const [sortOrder, setSortOrder] = React.useState<
+    "default" | "name_asc" | "price_asc" | "price_desc"
+  >("default")
   const [cart, setCart] = React.useState<PosCartItem[]>([])
+  const [mobileCartOpen, setMobileCartOpen] = React.useState(false)
+  const [customItemOpen, setCustomItemOpen] = React.useState(false)
+  const [customName, setCustomName] = React.useState("")
+  const [customPrice, setCustomPrice] = React.useState("")
+  const [customQty, setCustomQty] = React.useState(1)
 
   // Diskon global & pajak
   const [globalDiscountType, setGlobalDiscountType] = React.useState<
@@ -141,7 +149,7 @@ export function PosCashierView({
   const [cameraScannerOpen, setCameraScannerOpen] = React.useState(false)
   const [expandCartItems, setExpandCartItems] = React.useState(false)
   const [currentPage, setCurrentPage] = React.useState(1)
-  const [pageSize, setPageSize] = React.useState(6)
+  const [pageSize, setPageSize] = React.useState(12)
   const [paymentMode, setPaymentMode] = React.useState<
     "tunai" | "qris" | "kartu" | "split"
   >("tunai")
@@ -153,7 +161,7 @@ export function PosCashierView({
 
   const filteredProducts = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       if (p.archived) return false
       if (activeCategory !== "Semua" && p.category !== activeCategory) {
         return false
@@ -171,7 +179,78 @@ export function PosCashierView({
       )
       return matchProduct || Boolean(matchVariant)
     })
-  }, [products, activeCategory, searchQuery])
+
+    if (sortOrder === "name_asc") {
+      return [...list].sort((a, b) => a.name.localeCompare(b.name, "id"))
+    }
+    if (sortOrder === "price_asc") {
+      return [...list].sort((a, b) => a.price - b.price)
+    }
+    if (sortOrder === "price_desc") {
+      return [...list].sort((a, b) => b.price - a.price)
+    }
+    return list
+  }, [products, activeCategory, searchQuery, sortOrder])
+
+  const cartQtyByProduct = React.useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const item of cart) {
+      map[item.productId] = (map[item.productId] ?? 0) + item.qty
+    }
+    return map
+  }, [cart])
+
+  const cycleSortOrder = () => {
+    const nextMap: Record<typeof sortOrder, typeof sortOrder> = {
+      default: "name_asc",
+      name_asc: "price_asc",
+      price_asc: "price_desc",
+      price_desc: "default",
+    }
+    const labelMap: Record<typeof sortOrder, string> = {
+      default: "Urutan default",
+      name_asc: "Urutkan: Nama A–Z",
+      price_asc: "Urutkan: Harga terendah",
+      price_desc: "Urutkan: Harga tertinggi",
+    }
+    const next = nextMap[sortOrder]
+    setSortOrder(next)
+    toast.info(labelMap[next])
+  }
+
+  const handleAddCustomItem = () => {
+    const name = customName.trim()
+    const price = Number(customPrice)
+    const qty = Math.max(1, Number(customQty) || 1)
+    if (!name) {
+      toast.error("Masukkan nama produk kustom")
+      return
+    }
+    if (!Number.isFinite(price) || price <= 0) {
+      toast.error("Masukkan harga produk kustom yang valid")
+      return
+    }
+    const customId = `custom-${Date.now()}`
+    setCart((prev) => [
+      ...prev,
+      {
+        key: customId,
+        productId: customId,
+        name,
+        sku: "KUSTOM",
+        unitPrice: price,
+        qty,
+        discountType: "nominal",
+        discountValue: 0,
+        maxStock: 9999,
+      },
+    ])
+    setCustomName("")
+    setCustomPrice("")
+    setCustomQty(1)
+    setCustomItemOpen(false)
+    toast.success(`${name} ditambahkan ke keranjang`)
+  }
 
   React.useEffect(() => {
     setCurrentPage(1)
@@ -286,6 +365,8 @@ export function PosCashierView({
       !checkoutOpen &&
       !holdSheetOpen &&
       !cameraScannerOpen &&
+      !mobileCartOpen &&
+      !customItemOpen &&
       !variantProduct,
     onScan: processScannedCode,
   })
@@ -492,206 +573,245 @@ export function PosCashierView({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 px-4 lg:grid-cols-12 lg:px-6">
+    <div
+      className={cn(
+        "grid grid-cols-1 gap-4 px-4 lg:grid-cols-12 lg:px-6",
+        cart.length > 0 && "pb-24 lg:pb-0"
+      )}
+    >
       {/* Panel Kiri: Katalog & Pencarian Cepat */}
       <div className="flex flex-col gap-4 lg:col-span-7">
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <CardTitle className="text-base">Katalog Produk</CardTitle>
-                <CardDescription>
-                  Klik produk atau pindai barcode untuk menambah ke keranjang
-                </CardDescription>
+        {/* Baris Pencarian + Scan + Tambah Kustom */}
+        <div className="flex items-center gap-2.5">
+          <div className="relative flex-1">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-neutral-900 dark:text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={handleBarcodeEnter}
+              placeholder="Cari produk..."
+              className="h-12 rounded-full border border-neutral-200/80 bg-white pr-4 pl-11 text-[15px] shadow-[0_2px_10px_rgba(0,0,0,0.02)] placeholder:text-neutral-500 focus-visible:border-[#A3E60D] focus-visible:ring-[#A3E60D]/30 dark:border-border dark:bg-card"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setCameraScannerOpen(true)}
+            aria-label="Scan barcode dengan kamera"
+            title="Scan Barcode"
+            className="flex size-12 shrink-0 items-center justify-center rounded-full border border-[#CBEF78] bg-white text-neutral-900 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all hover:bg-[#F5FDE6] active:scale-95 dark:border-lime-500/40 dark:bg-card dark:text-foreground"
+          >
+            <ScanBarcodeIcon className="size-5 stroke-[1.9]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCustomItemOpen(true)}
+            aria-label="Tambah produk kustom"
+            title="Produk Kustom"
+            className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_4px_14px_rgba(163,230,13,0.32)] transition-all hover:bg-[#95D60A] active:scale-95"
+          >
+            <PlusIcon className="size-6 stroke-[2]" />
+          </button>
+        </div>
+
+        {/* Baris Sortir & Chip Kategori */}
+        <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 lg:mx-0 lg:px-0">
+          <button
+            type="button"
+            onClick={cycleSortOrder}
+            aria-label="Urutkan produk"
+            title="Urutkan produk"
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-full border transition-all active:scale-95",
+              sortOrder !== "default"
+                ? "border-[#A3E60D] bg-[#F2FBE0] text-neutral-950 dark:bg-lime-500/20 dark:text-lime-300"
+                : "border-neutral-200/70 bg-[#F5F6F5] text-neutral-800 hover:bg-neutral-200/70 dark:border-border dark:bg-muted dark:text-foreground"
+            )}
+          >
+            <ArrowUpDownIcon className="size-4 stroke-[2]" />
+          </button>
+          {["Semua", ...categories].map((cat) => {
+            const isActive = activeCategory === cat
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setActiveCategory(cat)}
+                className={cn(
+                  "h-10 shrink-0 rounded-full px-5 text-[13.5px] whitespace-nowrap transition-all active:scale-95",
+                  isActive
+                    ? "bg-[#A3E60D] font-bold text-neutral-950 shadow-[0_3px_10px_rgba(163,230,13,0.28)]"
+                    : "border border-neutral-200/60 bg-[#F5F6F5] font-semibold text-neutral-800 hover:bg-neutral-200/60 dark:border-border dark:bg-muted dark:text-foreground"
+                )}
+              >
+                {cat}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Grid Produk 2 Kolom (3 di desktop/tablet) */}
+        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3">
+          {/* Kartu Produk Kustom */}
+          <button
+            type="button"
+            onClick={() => setCustomItemOpen(true)}
+            className="group flex flex-col overflow-hidden rounded-[22px] border-[1.5px] border-[#C6EC74] bg-white text-left shadow-[0_2px_12px_rgba(0,0,0,0.025)] transition-all hover:border-[#A3E60D] active:scale-[0.985] dark:border-lime-500/40 dark:bg-card"
+          >
+            <div className="flex aspect-square w-full items-center justify-center bg-[#F6FDEA] dark:bg-lime-500/10">
+              <div className="flex size-16 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_6px_18px_rgba(163,230,13,0.35)] transition-transform group-hover:scale-105">
+                <PlusIcon className="size-8 stroke-[1.9]" />
               </div>
-              <Badge variant="outline" className="w-fit gap-1.5">
-                <BarcodeIcon className="size-3.5" />
-                <span>Scanner HID Aktif</span>
-              </Badge>
             </div>
-            <div className="flex items-center gap-2 pt-2">
-              <div className="relative flex-1">
-                <SearchIcon className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={handleBarcodeEnter}
-                  placeholder="Cari nama produk, SKU, atau pindai barcode lalu tekan Enter..."
-                  className="pl-9"
-                />
-              </div>
+            <div className="flex flex-1 flex-col justify-center px-3.5 py-3">
+              <p className="truncate text-[14px] font-extrabold leading-tight text-neutral-950 dark:text-foreground">
+                Produk Kustom
+              </p>
+              <p className="mt-1 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                Tambah Produk Kustom
+              </p>
+            </div>
+          </button>
+
+          {paginatedProducts.length === 0 ? (
+            <div className="col-span-full rounded-[22px] border border-dashed py-10 text-center text-sm text-muted-foreground">
+              Produk tidak ditemukan. Coba kata kunci atau SKU lain.
+            </div>
+          ) : (
+            paginatedProducts.map((product) => {
+              const isOut = product.stock <= 0
+              const qtyInCart = cartQtyByProduct[product.id] ?? 0
+              const hasVariants =
+                Boolean(product.variants) &&
+                (product.variants?.length ?? 0) > 0
+
+              return (
+                <button
+                  key={product.id}
+                  type="button"
+                  onClick={() => handleProductClick(product)}
+                  className={cn(
+                    "group flex flex-col overflow-hidden rounded-[22px] border bg-white text-left shadow-[0_3px_14px_rgba(0,0,0,0.03)] transition-all active:scale-[0.985] dark:bg-card",
+                    qtyInCart > 0
+                      ? "border-[#CBEF78] dark:border-lime-500/50"
+                      : "border-neutral-100 hover:border-[#CBEF78] dark:border-border"
+                  )}
+                >
+                  <div className="relative aspect-square w-full overflow-hidden bg-neutral-100 dark:bg-muted">
+                    {product.image ? (
+                      <img
+                        src={product.image}
+                        alt={product.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-neutral-400">
+                        <PackageIcon className="size-10" />
+                      </div>
+                    )}
+                    {qtyInCart > 0 && (
+                      <span className="absolute top-2.5 right-2.5 flex size-8 items-center justify-center rounded-full bg-[#A3E60D] text-[13px] font-extrabold text-neutral-950 shadow-[0_3px_10px_rgba(0,0,0,0.16)] tabular-nums">
+                        {qtyInCart}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col justify-between px-3.5 py-3">
+                    <p className="line-clamp-1 text-[14px] font-bold leading-snug text-neutral-950 dark:text-foreground">
+                      {product.name}
+                    </p>
+                    <div className="mt-2 flex items-center justify-between gap-1.5">
+                      <span className="truncate text-[14.5px] font-extrabold tracking-tight text-[#96D600] tabular-nums">
+                        {hasVariants
+                          ? `${formatRupiah(product.price)}`
+                          : formatRupiah(product.price)}
+                      </span>
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
+                          isOut
+                            ? "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400"
+                            : "bg-[#F2F3F2] text-neutral-700 dark:bg-muted dark:text-muted-foreground"
+                        )}
+                      >
+                        {product.stock} pcs
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              )
+            })
+          )}
+        </div>
+
+        {filteredProducts.length > pageSize && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <span>
+                {startItem}–{endItem} dari {filteredProducts.length} produk
+              </span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(val) => {
+                  if (val) setPageSize(Number(val))
+                }}
+              >
+                <SelectTrigger className="h-7 w-20 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="6">6 / hal</SelectItem>
+                  <SelectItem value="9">9 / hal</SelectItem>
+                  <SelectItem value="12">12 / hal</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-1">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setCameraScannerOpen(true)}
-                className="shrink-0 gap-1.5"
+                size="icon"
+                className="size-7 rounded-full"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                aria-label="Halaman sebelumnya"
               >
-                <CameraIcon className="size-4" />
-                <span>Scan Kamera</span>
+                <ChevronLeftIcon className="size-3.5" />
+              </Button>
+              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+                (page) => (
+                  <Button
+                    key={page}
+                    type="button"
+                    variant={page === safePage ? "default" : "outline"}
+                    size="icon"
+                    className="size-7 rounded-full text-xs tabular-nums"
+                    onClick={() => setCurrentPage(page)}
+                  >
+                    {page}
+                  </Button>
+                )
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="size-7 rounded-full"
+                disabled={safePage >= totalPages}
+                onClick={() =>
+                  setCurrentPage((p) => Math.min(totalPages, p + 1))
+                }
+                aria-label="Halaman berikutnya"
+              >
+                <ChevronRightIcon className="size-3.5" />
               </Button>
             </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Tabs value={activeCategory} onValueChange={setActiveCategory}>
-              <TabsList className="flex-wrap">
-                {["Semua", ...categories].map((cat) => (
-                  <TabsTrigger key={cat} value={cat}>
-                    {cat}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {paginatedProducts.length === 0 ? (
-                <div className="col-span-full rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
-                  Produk tidak ditemukan. Coba kata kunci atau SKU lain.
-                </div>
-              ) : (
-                paginatedProducts.map((product) => {
-                  const isOut = product.stock <= 0
-                  const isLow =
-                    product.stock > 0 && product.stock <= product.minStock
-                  const hasVariants =
-                    Boolean(product.variants) &&
-                    (product.variants?.length ?? 0) > 0
-
-                  return (
-                    <button
-                      key={product.id}
-                      type="button"
-                      onClick={() => handleProductClick(product)}
-                      className="flex flex-col justify-between rounded-xl border bg-card p-3 text-left transition-colors hover:border-primary hover:bg-accent/40"
-                    >
-                      <div className="space-y-2">
-                        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-muted/40">
-                          {product.image ? (
-                            <img
-                              src={product.image}
-                              alt={product.name}
-                              loading="lazy"
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-                              <PackageIcon className="size-8" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex items-center justify-between gap-1">
-                          <Badge variant="secondary" className="text-[10px]">
-                            {product.category}
-                          </Badge>
-                          <Badge
-                            variant={
-                              isOut
-                                ? "destructive"
-                                : isLow
-                                  ? "outline"
-                                  : "secondary"
-                            }
-                            className="text-[10px] tabular-nums"
-                          >
-                            {`Stok ${product.stock}`}
-                          </Badge>
-                        </div>
-                        <div className="line-clamp-2 text-sm font-medium leading-snug">
-                          {product.name}
-                        </div>
-                        <div className="font-mono text-[11px] text-muted-foreground">
-                          {product.sku}
-                        </div>
-                      </div>
-                      <div className="mt-3 flex items-center justify-between pt-2 border-t">
-                        <span className="text-sm font-semibold tabular-nums">
-                          {hasVariants
-                            ? `${formatRupiah(product.price)}+`
-                            : formatRupiah(product.price)}
-                        </span>
-                        {hasVariants && (
-                          <span className="text-[11px] text-muted-foreground">
-                            {product.variants?.length} varian
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  )
-                })
-              )}
-            </div>
-
-            {filteredProducts.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
-                <div className="flex items-center gap-2">
-                  <span>
-                    Menampilkan {startItem}–{endItem} dari{" "}
-                    {filteredProducts.length} produk
-                  </span>
-                  <Select
-                    value={String(pageSize)}
-                    onValueChange={(val) => {
-                      if (val) setPageSize(Number(val))
-                    }}
-                  >
-                    <SelectTrigger className="h-7 w-20 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="6">6 / hal</SelectItem>
-                      <SelectItem value="9">9 / hal</SelectItem>
-                      <SelectItem value="12">12 / hal</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    className="size-7"
-                    disabled={safePage <= 1}
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    aria-label="Halaman sebelumnya"
-                  >
-                    <ChevronLeftIcon className="size-3.5" />
-                  </Button>
-                  {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
-                    (page) => (
-                      <Button
-                        key={page}
-                        type="button"
-                        variant={page === safePage ? "default" : "outline"}
-                        size="icon"
-                        className="size-7 text-xs tabular-nums"
-                        onClick={() => setCurrentPage(page)}
-                      >
-                        {page}
-                      </Button>
-                    )
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    className="size-7"
-                    disabled={safePage >= totalPages}
-                    onClick={() =>
-                      setCurrentPage((p) => Math.min(totalPages, p + 1))
-                    }
-                    aria-label="Halaman berikutnya"
-                  >
-                    <ChevronRightIcon className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          </div>
+        )}
       </div>
 
-      {/* Panel Kanan: Keranjang & Hitung Transaksi */}
-      <div className="flex flex-col gap-4 lg:col-span-5 lg:sticky lg:top-4 lg:self-start">
+      {/* Panel Kanan: Keranjang & Hitung Transaksi (Desktop) */}
+      <div className="hidden flex-col gap-4 lg:sticky lg:top-4 lg:col-span-5 lg:flex lg:self-start">
         <Card className="flex flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
@@ -1394,6 +1514,231 @@ export function PosCashierView({
             >
               <CheckCircle2Icon className="size-4" />
               Selesaikan Transaksi ({formatRupiah(grandTotal)})
+            </Button>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
+
+      {/* Floating Cart Summary Bar (Mobile) */}
+      {cart.length > 0 && (
+        <div className="fixed inset-x-3 bottom-[calc(5.85rem+env(safe-area-inset-bottom))] z-20 lg:hidden">
+          <div className="flex items-center justify-between gap-3 rounded-[24px] border border-neutral-100 bg-white px-4 py-3 shadow-[0_8px_30px_rgba(0,0,0,0.12)] dark:border-border dark:bg-card">
+            <div className="min-w-0">
+              <p className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                Total Belanja
+              </p>
+              <p className="truncate text-[20px] font-extrabold leading-tight tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
+                {formatRupiah(grandTotal)}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2.5">
+              <button
+                type="button"
+                onClick={clearCart}
+                aria-label="Kosongkan keranjang"
+                className="flex size-11 items-center justify-center rounded-[14px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
+              >
+                <Trash2Icon className="size-5 stroke-[1.9]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileCartOpen(true)}
+                className="h-11 rounded-[14px] bg-[#A3E60D] px-5 text-[14px] font-bold text-neutral-950 shadow-[0_4px_12px_rgba(163,230,13,0.3)] transition-colors hover:bg-[#95D60A] active:scale-95"
+              >
+                Cek Detail
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Drawer Produk Kustom */}
+      <Drawer open={customItemOpen} onOpenChange={setCustomItemOpen}>
+        <DrawerContent>
+          <DrawerHeader>
+            <DrawerTitle>Tambah Produk Kustom</DrawerTitle>
+            <DrawerDescription>
+              Masukkan item manual yang belum terdaftar di katalog produk.
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="space-y-4 px-4 pb-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="custom-product-name">Nama Produk</Label>
+              <Input
+                id="custom-product-name"
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                placeholder="Contoh: Biaya Kemasan / Topping Ekstra"
+                className="h-11 rounded-xl"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="custom-product-price">Harga (Rp)</Label>
+                <Input
+                  id="custom-product-price"
+                  type="number"
+                  min={0}
+                  value={customPrice}
+                  onChange={(e) => setCustomPrice(e.target.value)}
+                  placeholder="10000"
+                  className="h-11 rounded-xl tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="custom-product-qty">Jumlah</Label>
+                <div className="flex h-11 items-center justify-between rounded-xl border px-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    onClick={() => setCustomQty((q) => Math.max(1, q - 1))}
+                  >
+                    <MinusIcon className="size-4" />
+                  </Button>
+                  <span className="font-bold tabular-nums">{customQty}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    onClick={() => setCustomQty((q) => q + 1)}
+                  >
+                    <PlusIcon className="size-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <DrawerFooter>
+            <Button
+              type="button"
+              onClick={handleAddCustomItem}
+              className="h-11 w-full rounded-xl bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
+            >
+              <PlusIcon className="size-4" />
+              Tambah ke Keranjang
+            </Button>
+            <DrawerClose
+              render={
+                <Button variant="outline" className="h-10 w-full rounded-xl" />
+              }
+            >
+              Batal
+            </DrawerClose>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
+
+      {/* Drawer Detail Keranjang (Mobile) */}
+      <Drawer open={mobileCartOpen} onOpenChange={setMobileCartOpen}>
+        <DrawerContent className="max-h-[85svh]">
+          <DrawerHeader className="border-b pb-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-left">
+                <DrawerTitle>Detail Keranjang</DrawerTitle>
+                <DrawerDescription>
+                  {cart.reduce((sum, i) => sum + i.qty, 0)} item siap dibayar
+                </DrawerDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() => {
+                  setMobileCartOpen(false)
+                  setHoldSheetOpen(true)
+                }}
+              >
+                <PauseCircleIcon className="size-4" />
+                Hold ({holdBills.length})
+              </Button>
+            </div>
+          </DrawerHeader>
+
+          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+            {cart.map((item) => (
+              <div
+                key={item.key}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-neutral-100 p-3 dark:border-border"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold">
+                    {item.name}
+                    {item.variantName ? ` (${item.variantName})` : ""}
+                  </p>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {formatRupiah(item.unitPrice)}
+                  </p>
+                  <p className="mt-1 text-sm font-extrabold text-[#86C900] tabular-nums">
+                    {formatRupiah(calcItemNetTotal(item))}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-8 rounded-full"
+                    onClick={() => updateCartQty(item.key, -1)}
+                  >
+                    <MinusIcon className="size-3.5" />
+                  </Button>
+                  <span className="w-7 text-center text-sm font-bold tabular-nums">
+                    {item.qty}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-8 rounded-full"
+                    onClick={() => updateCartQty(item.key, 1)}
+                  >
+                    <PlusIcon className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+
+            <Separator />
+
+            <div className="space-y-2 text-sm">
+              <div className="flex items-center justify-between">
+                <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
+                  <Checkbox
+                    checked={taxEnabled}
+                    onCheckedChange={(checked) =>
+                      setTaxEnabled(Boolean(checked))
+                    }
+                  />
+                  <span>Pajak PPN (11%)</span>
+                </label>
+                <span className="tabular-nums">{formatRupiah(taxAmount)}</span>
+              </div>
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span>Subtotal</span>
+                <span className="tabular-nums">{formatRupiah(subtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between pt-1 text-base font-extrabold">
+                <span>Total Belanja</span>
+                <span className="tabular-nums">{formatRupiah(grandTotal)}</span>
+              </div>
+            </div>
+          </div>
+
+          <DrawerFooter className="border-t pt-3">
+            <Button
+              type="button"
+              onClick={() => {
+                setMobileCartOpen(false)
+                openCheckout()
+              }}
+              className="h-12 w-full rounded-2xl bg-[#A3E60D] text-[15px] font-bold text-neutral-950 hover:bg-[#95D60A]"
+            >
+              <CheckCircle2Icon className="size-4" />
+              Bayar Sekarang ({formatRupiah(grandTotal)})
             </Button>
           </DrawerFooter>
         </DrawerContent>

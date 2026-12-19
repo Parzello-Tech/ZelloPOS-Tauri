@@ -33,7 +33,7 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
   },
   kasir: {
     id: "kasir",
-    title: "Kasir (POS)",
+    title: "Kasir",
     subtitle: "Keranjang belanja, hitung transaksi, dan multi-metode pembayaran.",
     milestone: "Milestone 3 — Kasir, Keranjang & Multi-Pembayaran",
     capabilities: [
