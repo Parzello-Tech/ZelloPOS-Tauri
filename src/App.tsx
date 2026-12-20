@@ -88,6 +88,14 @@ function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
 
 export function App() {
   const [activeMenu, setActiveMenu] = useState<PosMenuId>("dashboard");
+  const [previousMenu, setPreviousMenu] = useState<PosMenuId>("dashboard");
+
+  const navigateTo = (nextId: PosMenuId) => {
+    if (nextId !== activeMenu) {
+      setPreviousMenu(activeMenu);
+      setActiveMenu(nextId);
+    }
+  };
   const [catalogInitialSubPage, setCatalogInitialSubPage] = useState<
     "list" | "categories"
   >("list");
@@ -193,7 +201,7 @@ export function App() {
         <AppSidebar
           variant="inset"
           activeId={activeMenu}
-          onSelect={setActiveMenu}
+          onSelect={navigateTo}
           storeName={storeSettings.storeName}
           catalogSubPage={catalogSubPage}
           onOpenProducts={openCatalogList}
@@ -207,7 +215,12 @@ export function App() {
                 activeId={activeMenu}
                 lowStockCount={lowStockCount}
                 pendingSyncCount={pendingSyncCount}
-                onNavigate={setActiveMenu}
+                onNavigate={navigateTo}
+                onBack={() =>
+                  setActiveMenu(
+                    previousMenu !== activeMenu ? previousMenu : "dashboard"
+                  )
+                }
               />
             )}
           <div className="flex flex-1 flex-col">
@@ -224,7 +237,7 @@ export function App() {
                 {activeMenu === "dashboard" ? (
                   <PosDashboardView
                     products={products}
-                    onNavigate={setActiveMenu}
+                    onNavigate={navigateTo}
                     onOpenProducts={openCatalogList}
                     onOpenCategories={() => openCatalogCategories(true)}
                   />
@@ -300,7 +313,7 @@ export function App() {
                 ) : activeMenu === "menu" ? (
                   <PosMenuView
                     storeName={storeSettings.storeName}
-                    onNavigate={setActiveMenu}
+                    onNavigate={navigateTo}
                   />
                 ) : activeMenu === "pengaturan" ? (
                   <PosSettingsView

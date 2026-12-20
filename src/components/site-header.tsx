@@ -13,6 +13,7 @@ import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu"
 import {
   AlertTriangleIcon,
   BellIcon,
+  ChevronLeftIcon,
   MenuIcon,
   MonitorIcon,
   MoonIcon,
@@ -20,33 +21,55 @@ import {
   SunIcon,
 } from "lucide-react"
 
+const MAIN_BOTTOM_BAR_IDS: PosMenuId[] = [
+  "dashboard",
+  "kasir",
+  "transaksi",
+  "menu",
+]
+
 export function SiteHeader({
   activeId,
   lowStockCount = 0,
   pendingSyncCount = 0,
   onNavigate,
+  onBack,
 }: {
   activeId: PosMenuId
   lowStockCount?: number
   pendingSyncCount?: number
   onNavigate?: (id: PosMenuId) => void
+  onBack?: () => void
 }) {
   const meta = POS_MENU_META[activeId]
   const { setTheme } = useTheme()
   const { toggleSidebar } = useSidebar()
   const hasNotifications = lowStockCount > 0 || pendingSyncCount > 0
+  const isMainTab = MAIN_BOTTOM_BAR_IDS.includes(activeId)
 
   return (
     <header className="sticky top-0 z-30 shrink-0 bg-background/90 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md transition-[width,height] ease-linear supports-[backdrop-filter]:bg-background/80">
       <div className="flex w-full items-center justify-between gap-3 px-4 lg:px-6">
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          aria-label="Buka menu navigasi"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] transition-all hover:bg-neutral-50 active:scale-95 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
-        >
-          <MenuIcon className="size-5 stroke-[2]" />
-        </button>
+        {isMainTab ? (
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label="Buka menu navigasi"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] transition-all hover:bg-neutral-50 active:scale-95 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
+          >
+            <MenuIcon className="size-5 stroke-[2]" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => (onBack ? onBack() : onNavigate?.("dashboard"))}
+            aria-label="Kembali"
+            title="Kembali"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] transition-all hover:bg-neutral-50 active:scale-95 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
+          >
+            <ChevronLeftIcon className="size-5 stroke-[2.2]" />
+          </button>
+        )}
 
         <div className="flex h-11 min-w-0 max-w-[65%] items-center justify-center rounded-full bg-white px-7 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] dark:bg-card dark:ring-white/10">
           <h1 className="truncate text-[17px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
