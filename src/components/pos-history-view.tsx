@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { invoke, isTauri } from "@tauri-apps/api/core"
+import { QRCodeSVG } from "qrcode.react"
 import {
   Area,
   AreaChart,
@@ -18,15 +20,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer"
 import { Separator } from "@/components/ui/separator"
 import { formatRupiah, type PosProduct } from "@/lib/pos-catalog"
+import { type PosHardwareSettings } from "@/lib/pos-hardware"
+import {
+  DEFAULT_RECEIPT_SETTINGS,
+  type PosReceiptSettings,
+} from "@/lib/pos-receipt"
 import { cn } from "@/lib/utils"
 import {
   ArrowDownWideNarrowIcon,
@@ -37,17 +37,22 @@ import {
   CalendarIcon,
   ChartNoAxesCombinedIcon,
   CheckIcon,
+  ChevronLeftIcon,
   CopyIcon,
   CrownIcon,
+  DownloadIcon,
+  GlobeIcon,
+  Loader2Icon,
   PresentationIcon,
   PrinterIcon,
   ReceiptTextIcon,
   RotateCcwIcon,
   SearchIcon,
+  Settings2Icon,
+  Share2Icon,
   ShoppingBagIcon,
   TrendingUpIcon,
   WalletIcon,
-  XIcon,
 } from "lucide-react"
 
 type HistoryTab = "list" | "analytics"
@@ -62,6 +67,7 @@ interface TransactionItem {
 
 interface TransactionRecord {
   id: string
+  uuid: string
   dateKey: string // YYYY-MM-DD
   dateLabel: string // e.g. "30 OCT 2026"
   time: string
@@ -75,6 +81,7 @@ interface TransactionRecord {
 const SAMPLE_TRANSACTIONS: TransactionRecord[] = [
   {
     id: "#14A59583",
+    uuid: "14a59583-8b12-4c7e-9d01-a1b2c3d4e501",
     dateKey: "2026-12-19",
     dateLabel: "19 DEC 2026",
     time: "21:49",
@@ -89,6 +96,7 @@ const SAMPLE_TRANSACTIONS: TransactionRecord[] = [
   },
   {
     id: "#8B312C09",
+    uuid: "8b312c09-541f-4e92-a30b-c2d3e4f50602",
     dateKey: "2026-12-19",
     dateLabel: "19 DEC 2026",
     time: "18:22",
@@ -102,6 +110,7 @@ const SAMPLE_TRANSACTIONS: TransactionRecord[] = [
   },
   {
     id: "#1A936E41",
+    uuid: "1a936e41-3724-4baf-b2a0-f7b3a4267a03",
     dateKey: "2026-12-18",
     dateLabel: "18 DEC 2026",
     time: "20:14",
@@ -113,6 +122,7 @@ const SAMPLE_TRANSACTIONS: TransactionRecord[] = [
   },
   {
     id: "#B0B1D25",
+    uuid: "b0b1d25a-7f88-41cd-9e21-d4e5f6070804",
     dateKey: "2026-12-17",
     dateLabel: "17 DEC 2026",
     time: "15:18",
@@ -124,6 +134,7 @@ const SAMPLE_TRANSACTIONS: TransactionRecord[] = [
   },
   {
     id: "#7C44F901",
+    uuid: "7c44f901-2d31-48f0-b65a-e5f607180905",
     dateKey: "2026-12-15",
     dateLabel: "15 DEC 2026",
     time: "12:05",
@@ -138,6 +149,7 @@ const SAMPLE_TRANSACTIONS: TransactionRecord[] = [
   },
   {
     id: "#5D90E112",
+    uuid: "5d90e112-9a4b-4c6e-811f-f60718291006",
     dateKey: "2026-12-12",
     dateLabel: "12 DEC 2026",
     time: "14:40",
@@ -151,6 +163,7 @@ const SAMPLE_TRANSACTIONS: TransactionRecord[] = [
   },
   {
     id: "#2F18A730",
+    uuid: "2f18a730-6b7c-4d2e-9a88-0718293a1107",
     dateKey: "2026-12-08",
     dateLabel: "08 DEC 2026",
     time: "09:30",
@@ -162,6 +175,7 @@ const SAMPLE_TRANSACTIONS: TransactionRecord[] = [
   },
   {
     id: "#9E71B445",
+    uuid: "9e71b445-3c4d-4e5f-b123-18293a4b1208",
     dateKey: "2026-11-30",
     dateLabel: "30 NOV 2026",
     time: "17:12",
@@ -227,13 +241,59 @@ const ANALYTICS_DATA: Record<
   },
 }
 
+function ReceiptBrandMark({ size = "lg" }: { size?: "lg" | "sm" }) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center justify-center bg-[#090B0E] shadow-xs",
+        size === "lg" ? "size-14 rounded-full" : "size-6 rounded-full"
+      )}
+    >
+      <svg
+        viewBox="0 0 36 36"
+        fill="none"
+        className={size === "lg" ? "size-8" : "size-3.5"}
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="digitalReceiptGrad" x1="4" y1="4" x2="32" y2="32">
+            <stop offset="0%" stopColor="#E879F9" />
+            <stop offset="50%" stopColor="#A855F7" />
+            <stop offset="100%" stopColor="#6366F1" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M9 17.5C9 12.25 13.25 8 18.5 8H24.5C26.43 8 28 9.57 28 11.5C28 13.43 26.43 15 24.5 15H17.5C15.57 15 14 16.57 14 18.5"
+          stroke="url(#digitalReceiptGrad)"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M27 18.5C27 23.75 22.75 28 17.5 28H11.5C9.57 28 8 26.43 8 24.5C8 22.57 9.57 21 11.5 21H18.5C20.43 21 22 19.43 22 17.5"
+          stroke="url(#digitalReceiptGrad)"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+      </svg>
+    </div>
+  )
+}
+
 export function PosHistoryView({
   products,
   storeName = "Tauri POS",
+  receiptSettings = DEFAULT_RECEIPT_SETTINGS,
+  hardware,
+  onSaveHardware,
+  onOpenPrinter,
   onDetailModeChange,
 }: {
   products: PosProduct[]
   storeName?: string
+  receiptSettings?: PosReceiptSettings
+  hardware?: PosHardwareSettings
+  onSaveHardware?: (next: PosHardwareSettings) => void
+  onOpenPrinter?: () => void
   onDetailModeChange?: (isDetail: boolean) => void
 }) {
   const [activeTab, setActiveTab] = React.useState<HistoryTab>("list")
@@ -250,6 +310,38 @@ export function PosHistoryView({
     null
   )
   const [receiptOpen, setReceiptOpen] = React.useState(false)
+  const [printingReceipt, setPrintingReceipt] = React.useState(false)
+  const [detectedPrinters, setDetectedPrinters] = React.useState<string[]>([])
+
+  React.useEffect(() => {
+    if (!receiptOpen || !isTauri()) return
+    let cancelled = false
+    invoke<string[]>("list_system_printers")
+      .then((list) => {
+        if (!cancelled) setDetectedPrinters(list)
+      })
+      .catch(() => {
+        // Abaikan jika gagal membaca daftar printer
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [receiptOpen])
+
+  const printerDeviceOptions = React.useMemo(() => {
+    let custom: string[] = []
+    try {
+      const saved = localStorage.getItem("tauri-pos-custom-printers")
+      if (saved) custom = JSON.parse(saved)
+    } catch {
+      // Abaikan error localStorage
+    }
+    const merged = [...detectedPrinters, ...custom]
+    if (hardware?.printerNameOrPort?.trim()) {
+      merged.push(hardware.printerNameOrPort.trim())
+    }
+    return Array.from(new Set(merged.filter(Boolean)))
+  }, [detectedPrinters, hardware?.printerNameOrPort])
 
   React.useEffect(() => {
     onDetailModeChange?.(Boolean(selectedTx))
@@ -339,6 +431,529 @@ export function PosHistoryView({
   }, [products])
 
   const analytics = ANALYTICS_DATA[analyticsPeriod]
+
+  if (selectedTx && receiptOpen) {
+    const displayStore = receiptSettings.storeName.trim() || storeName
+    const receiptUrl = `https://parzello-pos.vercel.app/receipt/${selectedTx.uuid}`
+    const receiptText = [
+      displayStore,
+      receiptSettings.showAddress ? receiptSettings.storeAddress : "",
+      receiptSettings.showPhone ? `Telp: ${receiptSettings.storePhone}` : "",
+      receiptSettings.showHeaderMessage ? receiptSettings.headerMessage : "",
+      "------------------------",
+      `No. Transaksi: ${selectedTx.id}`,
+      `Tanggal: ${selectedTx.dateLabel}, ${selectedTx.time}`,
+      receiptSettings.showCashier ? `Kasir: ${selectedTx.cashier}` : "",
+      receiptSettings.showPaymentMethod ? `Metode: ${selectedTx.method}` : "",
+      "------------------------",
+      ...selectedTx.items.map(
+        (item) =>
+          `${item.name}\n${item.qty} x ${formatRupiah(item.price)}  ${formatRupiah(item.qty * item.price)}`
+      ),
+      "------------------------",
+      `Total Belanja: ${formatRupiah(selectedTx.amount)}`,
+      `Bayar: ${formatRupiah(selectedTx.amount)}`,
+      "Kembalian: Rp 0",
+      receiptSettings.showQrCode ? receiptUrl : "",
+      receiptSettings.freeSection.trim(),
+      receiptSettings.website.trim(),
+      receiptSettings.showFooterMessage ? receiptSettings.footerMessage : "",
+      receiptSettings.showWatermark ? "Powered by TauriPOS" : "",
+    ]
+      .filter(Boolean)
+      .join("\n")
+
+    const handlePrintDigitalReceipt = async () => {
+      if (!isTauri() || !hardware) {
+        toast.info("Cetak langsung tersedia saat dijalankan di aplikasi Tauri.")
+        return
+      }
+      setPrintingReceipt(true)
+      try {
+        if (hardware.printerConnection === "LAN") {
+          await invoke("print_escpos_lan", {
+            ip: hardware.printerIp,
+            port: hardware.printerPort,
+            autoCut: hardware.autoCut,
+            text: receiptText,
+          })
+          toast.success(`Struk ${selectedTx.id} dicetak`)
+        } else if (hardware.printerConnection === "USB") {
+          await invoke("print_raw_system", {
+            printerName: hardware.printerNameOrPort,
+            text: receiptText,
+          })
+          toast.success(`Struk ${selectedTx.id} dicetak`)
+        } else {
+          toast.info("Bluetooth SPP membutuhkan plugin native Android.")
+        }
+      } catch (err) {
+        toast.error(
+          typeof err === "string"
+            ? err
+            : err instanceof Error
+              ? err.message
+              : "Gagal mencetak struk"
+        )
+      } finally {
+        setPrintingReceipt(false)
+      }
+    }
+
+    const handleShareReceipt = async () => {
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: `Struk ${selectedTx.id}`,
+            text: receiptText,
+          })
+          return
+        } catch {
+          return
+        }
+      }
+      await copyText(receiptText, "Teks struk disalin untuk dibagikan")
+    }
+
+    const handleSaveReceiptImage = async () => {
+      const canvas = document.createElement("canvas")
+      const width = 620
+      const lineCount = selectedTx.items.length * 2 + 12
+      canvas.width = width
+      canvas.height = Math.max(680, lineCount * 36 + 180)
+      const ctx = canvas.getContext("2d")
+      if (!ctx) return
+
+      ctx.fillStyle = "#FFFFFF"
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+      let y = 64
+      ctx.textAlign = "center"
+      ctx.fillStyle = "#0A0A0A"
+      ctx.font = "800 30px system-ui, -apple-system, sans-serif"
+      ctx.fillText(displayStore, width / 2, y)
+      y += 34
+
+      if (receiptSettings.showPhone && receiptSettings.storePhone) {
+        ctx.fillStyle = "#525252"
+        ctx.font = "500 18px system-ui, -apple-system, sans-serif"
+        ctx.fillText(`Telp: ${receiptSettings.storePhone}`, width / 2, y)
+        y += 30
+      }
+
+      ctx.strokeStyle = "#E5E5E5"
+      ctx.setLineDash([8, 6])
+      ctx.beginPath()
+      ctx.moveTo(40, y)
+      ctx.lineTo(width - 40, y)
+      ctx.stroke()
+      ctx.setLineDash([])
+      y += 36
+
+      ctx.font = "600 19px system-ui, -apple-system, sans-serif"
+      ctx.textAlign = "left"
+      ctx.fillStyle = "#737373"
+      ctx.fillText("No. Transaksi", 40, y)
+      ctx.textAlign = "right"
+      ctx.fillStyle = "#0A0A0A"
+      ctx.fillText(selectedTx.id, width - 40, y)
+      y += 30
+
+      ctx.textAlign = "left"
+      ctx.fillStyle = "#737373"
+      ctx.fillText("Tanggal", 40, y)
+      ctx.textAlign = "right"
+      ctx.fillStyle = "#0A0A0A"
+      ctx.fillText(`${selectedTx.dateLabel}, ${selectedTx.time}`, width - 40, y)
+      y += 40
+
+      for (const item of selectedTx.items) {
+        ctx.textAlign = "left"
+        ctx.fillStyle = "#0A0A0A"
+        ctx.font = "700 20px system-ui, -apple-system, sans-serif"
+        ctx.fillText(item.name, 40, y)
+        ctx.textAlign = "right"
+        ctx.fillText(formatRupiah(item.qty * item.price), width - 40, y)
+        y += 26
+        ctx.textAlign = "left"
+        ctx.fillStyle = "#737373"
+        ctx.font = "500 17px system-ui, -apple-system, sans-serif"
+        ctx.fillText(`${item.qty} x ${formatRupiah(item.price)}`, 40, y)
+        y += 34
+      }
+
+      y += 10
+      ctx.strokeStyle = "#E5E5E5"
+      ctx.beginPath()
+      ctx.moveTo(40, y)
+      ctx.lineTo(width - 40, y)
+      ctx.stroke()
+      y += 38
+
+      ctx.textAlign = "left"
+      ctx.fillStyle = "#0A0A0A"
+      ctx.font = "800 22px system-ui, -apple-system, sans-serif"
+      ctx.fillText("Total Belanja", 40, y)
+      ctx.textAlign = "right"
+      ctx.fillText(formatRupiah(selectedTx.amount), width - 40, y)
+      y += 48
+
+      ctx.textAlign = "center"
+      ctx.fillStyle = "#525252"
+      ctx.font = "600 18px system-ui, -apple-system, sans-serif"
+      if (receiptSettings.showFooterMessage && receiptSettings.footerMessage) {
+        ctx.fillText(receiptSettings.footerMessage, width / 2, y)
+        y += 28
+      }
+      if (receiptSettings.showWatermark) {
+        ctx.fillStyle = "#737373"
+        ctx.font = "700 16px system-ui, -apple-system, sans-serif"
+        ctx.fillText("Powered by TauriPOS", width / 2, y)
+      }
+
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((res) => {
+          if (res) resolve(res)
+          else reject(new Error("Gagal membuat gambar struk"))
+        }, "image/png")
+      })
+
+      const fileName = `Struk ${selectedTx.id.replace("#", "")}.png`
+      if (typeof window.showSaveFilePicker === "function") {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: fileName,
+            types: [
+              { description: "Gambar PNG", accept: { "image/png": [".png"] } },
+            ],
+          })
+          const writable = await handle.createWritable()
+          await writable.write(blob)
+          await writable.close()
+          toast.success("Gambar struk berhasil disimpan")
+          return
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") return
+        }
+      }
+
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = fileName
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+      toast.success("Gambar struk diunduh")
+    }
+
+    return (
+      <div className="mx-auto flex w-full max-w-lg flex-col gap-5 px-4 pb-8 lg:px-6">
+        {/* Sticky Header Struk Digital */}
+        <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-[#F7FCEE]/95 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60 dark:bg-background/90">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setReceiptOpen(false)}
+              aria-label="Kembali ke detail transaksi"
+              className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-900 transition-colors hover:bg-black/5 active:scale-95 dark:text-foreground dark:hover:bg-accent"
+            >
+              <ChevronLeftIcon className="size-5 stroke-[2.2]" />
+            </button>
+            <h1 className="truncate text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Struk Digital
+            </h1>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenPrinter?.()}
+            aria-label="Pengaturan printer"
+            title="Atur Printer"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-800 transition-colors hover:bg-black/5 active:scale-95 dark:text-foreground dark:hover:bg-accent"
+          >
+            <Settings2Icon className="size-5 stroke-[1.9]" />
+          </button>
+        </div>
+
+        {/* Kartu Struk Digital */}
+        <div className="rounded-[24px] border border-neutral-100 bg-white px-6 py-7 shadow-[0_6px_28px_rgba(0,0,0,0.04)] dark:border-border dark:bg-card">
+          <div className="flex flex-col items-center text-center">
+            {receiptSettings.showLogo && (
+              <div className="mb-3">
+                <ReceiptBrandMark size="lg" />
+              </div>
+            )}
+            <p className="text-[20px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              {displayStore}
+            </p>
+            {receiptSettings.showAddress && receiptSettings.storeAddress && (
+              <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
+                {receiptSettings.storeAddress}
+              </p>
+            )}
+            {receiptSettings.showPhone && receiptSettings.storePhone && (
+              <p className="mt-0.5 text-[12.5px] font-medium text-neutral-600 dark:text-muted-foreground">
+                Telp: {receiptSettings.storePhone}
+              </p>
+            )}
+            {receiptSettings.showHeaderMessage &&
+              receiptSettings.headerMessage && (
+                <span className="mt-2.5 inline-block rounded-md bg-neutral-100 px-3 py-1 text-[11.5px] italic text-neutral-600 dark:bg-muted dark:text-muted-foreground">
+                  {receiptSettings.headerMessage}
+                </span>
+              )}
+          </div>
+
+          <div className="my-5 border-t border-neutral-100 dark:border-border" />
+
+          {/* Meta Transaksi */}
+          <div className="space-y-2.5 text-[13.5px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-neutral-500 dark:text-muted-foreground">
+                No. Transaksi
+              </span>
+              <span className="font-mono font-extrabold text-neutral-950 dark:text-foreground">
+                {selectedTx.id}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-neutral-500 dark:text-muted-foreground">
+                Tanggal
+              </span>
+              <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
+                {selectedTx.dateLabel}, {selectedTx.time}
+              </span>
+            </div>
+            {receiptSettings.showCashier && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-neutral-500 dark:text-muted-foreground">
+                  Kasir
+                </span>
+                <span className="font-bold text-neutral-950 dark:text-foreground">
+                  {selectedTx.cashier}
+                </span>
+              </div>
+            )}
+            {receiptSettings.showPaymentMethod && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-neutral-500 dark:text-muted-foreground">
+                  Pembayaran
+                </span>
+                <span className="font-bold text-neutral-950 dark:text-foreground">
+                  {selectedTx.method}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="my-5 border-t border-neutral-100 dark:border-border" />
+
+          {/* Item Pesanan */}
+          <div className="space-y-3 text-[13.5px]">
+            {selectedTx.items.map((item, idx) => (
+              <div key={idx} className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-neutral-950 dark:text-foreground">
+                    {item.name}
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-neutral-500 tabular-nums dark:text-muted-foreground">
+                    {item.qty} x {formatRupiah(item.price)}
+                  </p>
+                </div>
+                <span className="shrink-0 font-bold text-neutral-950 tabular-nums dark:text-foreground">
+                  {formatRupiah(item.qty * item.price)}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="my-5 border-t border-neutral-100 dark:border-border" />
+
+          {/* Ringkasan Pembayaran */}
+          <div className="space-y-2.5 text-[14px]">
+            <div className="flex items-center justify-between">
+              <span className="text-neutral-500 dark:text-muted-foreground">
+                Total Belanja
+              </span>
+              <span className="text-[15.5px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
+                {formatRupiah(selectedTx.amount)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-neutral-500 dark:text-muted-foreground">
+                Bayar
+              </span>
+              <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
+                {formatRupiah(selectedTx.amount)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-neutral-500 dark:text-muted-foreground">
+                Kembalian
+              </span>
+              <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
+                Rp 0
+              </span>
+            </div>
+          </div>
+
+          {receiptSettings.freeSection.trim() && (
+            <>
+              <div className="my-5 border-t border-dashed border-neutral-200 dark:border-border" />
+              <p className="whitespace-pre-line text-center text-[12px] leading-relaxed text-neutral-600 dark:text-muted-foreground">
+                {receiptSettings.freeSection.trim()}
+              </p>
+            </>
+          )}
+
+          <div className="my-5 border-t border-dashed border-neutral-200 dark:border-border" />
+
+          {/* QR & Brand Footer */}
+          <div className="flex flex-col items-center text-center">
+            {receiptSettings.showQrCode && (
+              <>
+                <a
+                  href={receiptUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-center rounded-[20px] border border-neutral-100 bg-white p-3.5 shadow-[0_4px_16px_rgba(0,0,0,0.05)] transition-transform active:scale-95"
+                >
+                  <QRCodeSVG
+                    value={receiptUrl}
+                    size={112}
+                    level="M"
+                    bgColor="#FFFFFF"
+                    fgColor="#0A0A0A"
+                  />
+                </a>
+                <p className="mt-3 text-[11.5px] font-bold text-neutral-800 dark:text-foreground">
+                  Pindai untuk melihat struk online
+                </p>
+                <a
+                  href={receiptUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1 max-w-[270px] break-all font-mono text-[10px] leading-relaxed text-neutral-400 hover:underline"
+                >
+                  {receiptUrl}
+                </a>
+              </>
+            )}
+
+            <div className="mt-3.5 flex items-center gap-1.5">
+              <ReceiptBrandMark size="sm" />
+              <span className="text-[12.5px] font-extrabold text-neutral-950 dark:text-foreground">
+                {displayStore}
+              </span>
+            </div>
+            {receiptSettings.website && (
+              <p className="mt-1 inline-flex items-center gap-1 text-[11.5px] text-neutral-500">
+                <GlobeIcon className="size-3.5" />
+                <span>{receiptSettings.website}</span>
+              </p>
+            )}
+          </div>
+
+          <div className="my-5 border-t border-dashed border-neutral-200 dark:border-border" />
+
+          <div className="space-y-1 text-center">
+            {receiptSettings.showFooterMessage &&
+              receiptSettings.footerMessage && (
+                <p className="text-[12.5px] font-bold text-neutral-900 dark:text-foreground">
+                  {receiptSettings.footerMessage}
+                </p>
+              )}
+            {receiptSettings.showWatermark && (
+              <p className="text-[11px] font-bold text-neutral-600 dark:text-muted-foreground">
+                Powered by TauriPOS
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Dropdown Pilih Device Printer */}
+        {hardware && onSaveHardware && (
+          <div className="flex items-center gap-2.5 rounded-[16px] border border-neutral-100 bg-white px-3.5 py-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+            <PrinterIcon className="size-4 shrink-0 text-[#6FA800]" />
+            <Select
+              value={hardware.printerNameOrPort}
+              onValueChange={(val) => {
+                if (val) {
+                  onSaveHardware({
+                    ...hardware,
+                    printerEnabled: true,
+                    printerConnection: "USB",
+                    printerNameOrPort: val,
+                  })
+                  toast.success(`Printer aktif: ${val}`)
+                }
+              }}
+            >
+              <SelectTrigger className="flex-1 border-0 bg-transparent px-1 text-[13px] font-bold shadow-none focus-visible:ring-0 data-[size=default]:h-8 dark:bg-transparent">
+                <SelectValue placeholder="Pilih device printer...">
+                  {hardware.printerConnection === "LAN"
+                    ? `LAN • ${hardware.printerIp}:${hardware.printerPort}`
+                    : hardware.printerConnection === "Bluetooth"
+                      ? `BT • ${hardware.printerBluetoothAddr}`
+                      : hardware.printerNameOrPort || "Pilih device printer..."}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {printerDeviceOptions.length === 0 ? (
+                  <SelectItem value="__empty__" disabled>
+                    Belum ada printer terdeteksi
+                  </SelectItem>
+                ) : (
+                  printerDeviceOptions.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {name}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {/* Bottom 3-Button Row */}
+        <div className="grid grid-cols-[1fr_1.15fr_1.25fr] gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleShareReceipt}
+            className="h-12 rounded-[14px] border-neutral-200 bg-white px-2 text-[13px] font-bold text-neutral-800 hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground"
+          >
+            <Share2Icon className="size-4 stroke-[2]" />
+            <span>Bagikan</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleSaveReceiptImage}
+            className="h-12 rounded-[14px] border-neutral-200 bg-white px-2 text-[13px] font-bold text-neutral-800 hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground"
+          >
+            <DownloadIcon className="size-4 stroke-[2]" />
+            <span>Simpan PNG</span>
+          </Button>
+          <Button
+            type="button"
+            disabled={printingReceipt}
+            onClick={handlePrintDigitalReceipt}
+            className="h-12 rounded-[14px] bg-[#A3E60D] px-3 text-[13.5px] font-extrabold text-neutral-950 hover:bg-[#95D60A] active:scale-[0.98] disabled:opacity-60"
+          >
+            {printingReceipt ? (
+              <Loader2Icon className="size-4 animate-spin" />
+            ) : (
+              <PrinterIcon className="size-4 stroke-[2.2]" />
+            )}
+            <span>Cetak</span>
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   if (selectedTx) {
     const totalQty = selectedTx.items.reduce((sum, item) => sum + item.qty, 0)
@@ -564,64 +1179,6 @@ export function PosHistoryView({
           </div>
         </div>
 
-        {/* Drawer Pratinjau Struk */}
-        <Drawer
-          showSwipeHandle
-          open={receiptOpen}
-          onOpenChange={setReceiptOpen}
-        >
-          <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
-            <DrawerHeader className="flex flex-row items-center justify-between px-5 pt-3 pb-2">
-              <DrawerTitle className="text-[17px] font-extrabold tracking-tight">
-                Struk {selectedTx.id}
-              </DrawerTitle>
-              <DrawerClose
-                aria-label="Tutup"
-                className="flex size-8 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-muted dark:text-foreground"
-              >
-                <XIcon className="size-4" />
-              </DrawerClose>
-            </DrawerHeader>
-            <div className="space-y-3 px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-              <div className="rounded-[18px] border border-neutral-100 bg-white p-4 font-mono text-xs shadow-xs dark:border-border dark:bg-card">
-                <p className="text-center font-sans text-sm font-extrabold">
-                  {storeName}
-                </p>
-                <p className="mt-0.5 text-center text-[11px] text-neutral-500">
-                  {selectedTx.dateLabel} &bull; {selectedTx.time}
-                </p>
-                <div className="my-3 border-t border-dashed border-neutral-300" />
-                <div className="space-y-1.5">
-                  {selectedTx.items.map((item, idx) => (
-                    <div key={idx} className="flex justify-between gap-2">
-                      <span className="truncate">
-                        {item.qty}x {item.name}
-                      </span>
-                      <span className="shrink-0 tabular-nums">
-                        {formatRupiah(item.qty * item.price)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <div className="my-3 border-t border-dashed border-neutral-300" />
-                <div className="flex justify-between text-sm font-extrabold">
-                  <span>TOTAL ({selectedTx.method})</span>
-                  <span className="tabular-nums">
-                    {formatRupiah(selectedTx.amount)}
-                  </span>
-                </div>
-              </div>
-              <Button
-                type="button"
-                onClick={() => toast.success(`Struk ${selectedTx.id} dicetak`)}
-                className="h-11 w-full rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
-              >
-                <PrinterIcon className="size-4" />
-                Cetak Ulang Struk
-              </Button>
-            </div>
-          </DrawerContent>
-        </Drawer>
       </div>
     )
   }

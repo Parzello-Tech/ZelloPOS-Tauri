@@ -290,6 +290,10 @@ export function App() {
                   <PosHistoryView
                     products={products}
                     storeName={storeSettings.storeName}
+                    receiptSettings={receiptSettings}
+                    hardware={hardwareSettings}
+                    onSaveHardware={handleSaveHardwareSettings}
+                    onOpenPrinter={() => navigateTo("perangkat")}
                     onDetailModeChange={setIsTxDetailOpen}
                   />
                 ) : activeMenu === "katalog" ? (

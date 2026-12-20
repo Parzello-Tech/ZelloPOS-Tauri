@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { invoke, isTauri } from "@tauri-apps/api/core"
+import { QRCodeSVG } from "qrcode.react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
@@ -988,8 +989,14 @@ export function PosReceiptView({
               <div className="flex flex-col items-center text-center">
                 {draft.showQrCode && (
                   <>
-                    <div className="flex size-16 items-center justify-center rounded-xl border border-neutral-200 bg-white p-2 shadow-xs">
-                      <QrCodeIcon className="size-11 text-neutral-900" />
+                    <div className="flex items-center justify-center rounded-xl border border-neutral-200 bg-white p-2 shadow-xs">
+                      <QRCodeSVG
+                        value="https://parzello-pos.vercel.app/receipt/1a936e41-3724-4baf-b2a0-f7b3a4267a03"
+                        size={64}
+                        level="M"
+                        bgColor="#FFFFFF"
+                        fgColor="#0A0A0A"
+                      />
                     </div>
                     <p className="mt-2 text-[9.5px] text-neutral-400">
                       Pindai QR untuk struk online
