@@ -1,25 +1,6 @@
-import { useTheme } from "next-themes"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { useSidebar } from "@/components/ui/sidebar"
 import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu"
-import {
-  AlertTriangleIcon,
-  BellIcon,
-  ChevronLeftIcon,
-  MenuIcon,
-  MonitorIcon,
-  MoonIcon,
-  RefreshCwIcon,
-  SunIcon,
-} from "lucide-react"
+import { BellIcon, ChevronLeftIcon, MenuIcon } from "lucide-react"
 
 const MAIN_BOTTOM_BAR_IDS: PosMenuId[] = [
   "dashboard",
@@ -42,7 +23,6 @@ export function SiteHeader({
   onBack?: () => void
 }) {
   const meta = POS_MENU_META[activeId]
-  const { setTheme } = useTheme()
   const { toggleSidebar } = useSidebar()
   const hasNotifications = lowStockCount > 0 || pendingSyncCount > 0
   const isMainTab = MAIN_BOTTOM_BAR_IDS.includes(activeId)
@@ -77,79 +57,18 @@ export function SiteHeader({
           </h1>
         </div>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label="Notifikasi dan tampilan"
-            className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] outline-none transition-all hover:bg-neutral-50 active:scale-95 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
-          >
-            <BellIcon className="size-5 stroke-[1.9]" />
-            {hasNotifications && (
-              <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-[#F97316] ring-2 ring-white dark:ring-card" />
-            )}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64 rounded-2xl p-1.5">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Notifikasi
-              </DropdownMenuLabel>
-              <DropdownMenuItem
-                onClick={() => onNavigate?.("stok")}
-                className="rounded-xl py-2"
-              >
-                <AlertTriangleIcon className="size-4 text-orange-500" />
-                <div className="flex flex-col">
-                  <span className="text-sm font-medium">Stok Rendah</span>
-                  <span className="text-xs text-muted-foreground">
-                    {lowStockCount > 0
-                      ? `${lowStockCount} produk di bawah batas minimum`
-                      : "Semua stok aman"}
-                  </span>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => onNavigate?.("sync")}
-                className="rounded-xl py-2"
-              >
-                <RefreshCwIcon className="size-4 text-lime-600" />
-                <div className="flex flex-col">
-                  <span className="text-sm font-medium">Antrean Sync</span>
-                  <span className="text-xs text-muted-foreground">
-                    {pendingSyncCount > 0
-                      ? `${pendingSyncCount} data menunggu sinkronisasi`
-                      : "Semua data tersinkronisasi"}
-                  </span>
-                </div>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Tema Tampilan
-              </DropdownMenuLabel>
-              <DropdownMenuItem
-                onClick={() => setTheme("light")}
-                className="rounded-xl"
-              >
-                <SunIcon className="size-4" />
-                <span>Mode Terang</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => setTheme("dark")}
-                className="rounded-xl"
-              >
-                <MoonIcon className="size-4" />
-                <span>Mode Gelap</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => setTheme("system")}
-                className="rounded-xl"
-              >
-                <MonitorIcon className="size-4" />
-                <span>Ikuti Sistem</span>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <button
+          type="button"
+          onClick={() => onNavigate?.("notifikasi")}
+          aria-label="Buka Pusat Notifikasi"
+          title="Pusat Notifikasi"
+          className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] outline-none transition-all hover:bg-neutral-50 active:scale-95 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
+        >
+          <BellIcon className="size-5 stroke-[1.9]" />
+          {hasNotifications && (
+            <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-[#F97316] ring-2 ring-white dark:ring-card" />
+          )}
+        </button>
       </div>
     </header>
   )

@@ -7,6 +7,7 @@ import { PosCatalogView } from "@/components/pos-catalog-view";
 import { PosDashboardView } from "@/components/pos-dashboard-view";
 import { PosHistoryView } from "@/components/pos-history-view";
 import { PosMenuView } from "@/components/pos-menu-view";
+import { PosNotificationsView } from "@/components/pos-notifications-view";
 import { PosHardwareView } from "@/components/pos-hardware-view";
 import { PosReportsView } from "@/components/pos-reports-view";
 import { PosSettingsView } from "@/components/pos-settings-view";
@@ -210,7 +211,8 @@ export function App() {
         <SidebarInset>
           {activeMenu !== "katalog" &&
             activeMenu !== "stok" &&
-            activeMenu !== "mutasi" && (
+            activeMenu !== "mutasi" &&
+            activeMenu !== "notifikasi" && (
               <SiteHeader
                 activeId={activeMenu}
                 lowStockCount={lowStockCount}
@@ -229,7 +231,8 @@ export function App() {
                 className={
                   activeMenu === "katalog" ||
                   activeMenu === "stok" ||
-                  activeMenu === "mutasi"
+                  activeMenu === "mutasi" ||
+                  activeMenu === "notifikasi"
                     ? "flex flex-col gap-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:pb-6"
                     : "flex flex-col gap-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6"
                 }
@@ -313,6 +316,17 @@ export function App() {
                 ) : activeMenu === "menu" ? (
                   <PosMenuView
                     storeName={storeSettings.storeName}
+                    onNavigate={navigateTo}
+                  />
+                ) : activeMenu === "notifikasi" ? (
+                  <PosNotificationsView
+                    products={products}
+                    pendingSyncCount={pendingSyncCount}
+                    onBack={() =>
+                      setActiveMenu(
+                        previousMenu !== activeMenu ? previousMenu : "dashboard"
+                      )
+                    }
                     onNavigate={navigateTo}
                   />
                 ) : activeMenu === "pengaturan" ? (

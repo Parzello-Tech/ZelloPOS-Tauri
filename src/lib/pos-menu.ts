@@ -11,6 +11,7 @@ export type PosMenuId =
   | "pengguna"
   | "pengaturan"
   | "menu"
+  | "notifikasi"
 
 export interface PosMenuMeta {
   id: PosMenuId
@@ -159,6 +160,17 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
       "Akses cepat pengaturan akun, aplikasi, dan sinkronisasi",
       "Pengelolaan informasi toko, karyawan, dan laba/HPP",
       "Koneksi printer, kustomisasi struk, dan notifikasi",
+    ],
+  },
+  notifikasi: {
+    id: "notifikasi",
+    title: "Pusat Notifikasi",
+    subtitle: "Pengumuman toko, peringatan stok menipis, dan pesan akun.",
+    milestone: "Operasional & Notifikasi",
+    capabilities: [
+      "Peringatan otomatis stok menipis dan antrean sinkronisasi",
+      "Riwayat broadcast toko dan void kasir",
+      "Kotak masuk akun dan pembaruan sistem",
     ],
   },
 }
