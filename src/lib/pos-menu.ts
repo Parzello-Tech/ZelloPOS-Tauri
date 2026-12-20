@@ -119,8 +119,8 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
   },
   perangkat: {
     id: "perangkat",
-    title: "Perangkat Keras",
-    subtitle: "Konfigurasi printer struk Bluetooth/USB/LAN, laci kas, dan scanner.",
+    title: "Printer",
+    subtitle: "Pengaturan koneksi dan cetak printer struk.",
     milestone: "Milestone 5 — Koneksi Perangkat Keras Lokal",
     capabilities: [
       "Koneksi printer thermal ESC/POS via Bluetooth, USB, atau LAN (TCP/IP)",

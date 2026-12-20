@@ -1,16 +1,16 @@
 import * as React from "react"
+import { invoke, isTauri } from "@tauri-apps/api/core"
 import { toast } from "sonner"
-import { BarcodeCameraSheet } from "@/components/barcode-camera-sheet"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -20,33 +20,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Separator } from "@/components/ui/separator"
-import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
 import {
-  DEFAULT_HARDWARE_SETTINGS,
-  type DrawerTriggerMode,
   type PaperWidth,
   type PosHardwareSettings,
   type PrinterConnectionType,
-  type ScannerMode,
 } from "@/lib/pos-hardware"
+import { cn } from "@/lib/utils"
 import {
-  BanknoteIcon,
-  BarcodeIcon,
-  CameraIcon,
-  CheckCircle2Icon,
+  BluetoothIcon,
+  Loader2Icon,
+  PlusIcon,
   PrinterIcon,
-  RotateCcwIcon,
+  RefreshCwIcon,
   SaveIcon,
+  UsbIcon,
   WifiIcon,
 } from "lucide-react"
 
-interface HardwareLog {
-  id: string
-  time: string
-  device: string
-  detail: string
-}
+const CONNECTION_OPTIONS: {
+  id: PrinterConnectionType
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+}[] = [
+  { id: "USB", label: "USB", icon: UsbIcon },
+  { id: "LAN", label: "LAN", icon: WifiIcon },
+  { id: "Bluetooth", label: "Bluetooth", icon: BluetoothIcon },
+]
 
 export function PosHardwareView({
   hardware,
@@ -56,550 +55,495 @@ export function PosHardwareView({
   onSaveHardware: (next: PosHardwareSettings) => void
 }) {
   const [draft, setDraft] = React.useState<PosHardwareSettings>(hardware)
-  const [cameraTestOpen, setCameraTestOpen] = React.useState(false)
-  const [lastScanned, setLastScanned] = React.useState<string | null>(null)
-  const [logs, setLogs] = React.useState<HardwareLog[]>([
-    {
-      id: "HW-1",
-      time: "21:10",
-      device: "Printer Struk",
-      detail: "Siap (USB • 80mm ESC/POS)",
-    },
-    {
-      id: "HW-2",
-      time: "21:10",
-      device: "Barcode Scanner",
-      detail: "Mode HID Keyboard Wedge aktif",
-    },
-  ])
+  const [detectedPrinters, setDetectedPrinters] = React.useState<string[]>([])
+  const [customPrinters, setCustomPrinters] = React.useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem("tauri-pos-custom-printers")
+      if (saved) return JSON.parse(saved)
+    } catch {
+      // Abaikan error localStorage
+    }
+    return []
+  })
+  const [addDeviceOpen, setAddDeviceOpen] = React.useState(false)
+  const [newDeviceName, setNewDeviceName] = React.useState("")
+  const [scanning, setScanning] = React.useState(false)
+  const [printing, setPrinting] = React.useState(false)
+
+  const printerOptions = React.useMemo(() => {
+    const merged = [...detectedPrinters, ...customPrinters]
+    if (draft.printerNameOrPort.trim()) {
+      merged.push(draft.printerNameOrPort.trim())
+    }
+    return Array.from(new Set(merged.filter(Boolean)))
+  }, [detectedPrinters, customPrinters, draft.printerNameOrPort])
 
   React.useEffect(() => {
     setDraft(hardware)
   }, [hardware])
 
-  const appendLog = React.useCallback((device: string, detail: string) => {
-    const time = new Date().toLocaleTimeString("id-ID", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    })
-    setLogs((prev) =>
-      [{ id: `HW-${Date.now()}`, time, device, detail }, ...prev].slice(0, 8)
-    )
+  const detectPrinters = React.useCallback(async (showToast: boolean) => {
+    if (!isTauri()) {
+      if (showToast) {
+        toast.info("Deteksi printer langsung tersedia di aplikasi desktop Tauri.")
+      }
+      return
+    }
+    setScanning(true)
+    try {
+      const list = await invoke<string[]>("list_system_printers")
+      setDetectedPrinters(list)
+      if (showToast) {
+        if (list.length === 0) {
+          toast.info("Tidak ada printer sistem ditemukan.")
+        } else {
+          toast.success(`${list.length} printer ditemukan`)
+        }
+      }
+    } catch (err) {
+      if (showToast) {
+        toast.error(
+          err instanceof Error ? err.message : "Gagal mendeteksi printer"
+        )
+      }
+    } finally {
+      setScanning(false)
+    }
   }, [])
 
-  useBarcodeScanner({
-    enabled: !cameraTestOpen,
-    onScan: (code) => {
-      setLastScanned(code)
-      appendLog("Barcode Scanner (HID)", `Terbaca: ${code}`)
-      toast.success(`Scanner HID membaca: ${code}`)
-    },
-  })
+  React.useEffect(() => {
+    detectPrinters(false)
+  }, [detectPrinters])
 
-  const handleTestPrinterConnection = () => {
-    if (!draft.printerEnabled) {
-      toast.error("Aktifkan Printer Struk terlebih dahulu")
+  const handleAddDevice = () => {
+    const name = newDeviceName.trim()
+    if (!name) {
+      toast.error("Masukkan nama atau port printer")
       return
     }
-    const target =
-      draft.printerConnection === "LAN"
-        ? `${draft.printerIp}:${draft.printerPort}`
-        : draft.printerConnection === "Bluetooth"
-          ? draft.printerBluetoothAddr
-          : draft.printerNameOrPort
-    appendLog(
-      "Printer Struk",
-      `Uji koneksi ${draft.printerConnection} (${target}) berhasil`
-    )
-    toast.success(
-      `Koneksi printer ${draft.printerConnection} (${target}) terhubung`
-    )
+    const nextCustom = Array.from(new Set([...customPrinters, name]))
+    setCustomPrinters(nextCustom)
+    try {
+      localStorage.setItem("tauri-pos-custom-printers", JSON.stringify(nextCustom))
+    } catch {
+      // Abaikan error localStorage
+    }
+    setDraft((prev) => ({ ...prev, printerNameOrPort: name }))
+    setNewDeviceName("")
+    setAddDeviceOpen(false)
+    toast.success(`Printer "${name}" ditambahkan`)
   }
 
-  const handleTestPrint = () => {
-    if (!draft.printerEnabled) {
-      toast.error("Aktifkan Printer Struk terlebih dahulu")
-      return
-    }
-    appendLog(
-      "Printer Struk",
-      `Uji cetak struk (${draft.printerConnection} • ${draft.paperWidth}) dikirim`
-    )
-    toast.success(
-      `Perintah uji cetak struk (${draft.paperWidth}) berhasil dikirim`
-    )
-  }
+  const isDirty = React.useMemo(
+    () => JSON.stringify(draft) !== JSON.stringify(hardware),
+    [draft, hardware]
+  )
 
-  const handleTestDrawer = () => {
-    if (!draft.drawerEnabled) {
-      toast.error("Aktifkan Laci Kas terlebih dahulu")
-      return
+  const activeConnectionTarget = React.useMemo(() => {
+    if (hardware.printerConnection === "LAN") {
+      return `LAN • ${hardware.printerIp}:${hardware.printerPort}`
     }
-    const modeLabel =
-      draft.drawerTriggerMode === "printer_rj11"
-        ? `Printer RJ11 (${draft.drawerPin.toUpperCase()})`
-        : "USB / Serial Langsung"
-    appendLog("Laci Kas", `Perintah buka laci via ${modeLabel} dikirim`)
-    toast.success(`Laci kas dibuka (${modeLabel})`)
-  }
+    if (hardware.printerConnection === "Bluetooth") {
+      return `Bluetooth • ${hardware.printerBluetoothAddr}`
+    }
+    return `USB • ${hardware.printerNameOrPort || "Belum dipilih"}`
+  }, [hardware])
 
   const handleSave = () => {
+    if (!isDirty) return
     onSaveHardware(draft)
-    appendLog("Sistem", "Konfigurasi perangkat keras disimpan")
-    toast.success("Konfigurasi perangkat keras berhasil disimpan")
+    toast.success("Pengaturan printer disimpan")
   }
 
-  const handleReset = () => {
-    setDraft(DEFAULT_HARDWARE_SETTINGS)
-    onSaveHardware(DEFAULT_HARDWARE_SETTINGS)
-    appendLog("Sistem", "Konfigurasi dikembalikan ke default")
-    toast.info("Konfigurasi perangkat keras dikembalikan ke default")
+  const handleDetectPrinters = () => detectPrinters(true)
+
+  const handleTestPrint = async () => {
+    const sampleReceipt = [
+      "TES CETAK PRINTER",
+      "TAURI POS",
+      "------------------------",
+      `Koneksi: ${draft.printerConnection}`,
+      `Kertas : ${draft.paperWidth}`,
+      new Date().toLocaleString("id-ID"),
+      "------------------------",
+      "Printer siap digunakan.",
+    ].join("\n")
+
+    if (!isTauri()) {
+      toast.info("Cetak langsung tersedia saat dijalankan di Tauri.")
+      return
+    }
+
+    setPrinting(true)
+    try {
+      if (draft.printerConnection === "LAN") {
+        await invoke("print_escpos_lan", {
+          ip: draft.printerIp,
+          port: draft.printerPort,
+          autoCut: draft.autoCut,
+          text: sampleReceipt,
+        })
+        toast.success(
+          `Uji cetak terkirim ke ${draft.printerIp}:${draft.printerPort}`
+        )
+      } else if (draft.printerConnection === "USB") {
+        await invoke("print_raw_system", {
+          printerName: draft.printerNameOrPort,
+          text: sampleReceipt,
+        })
+        toast.success(`Uji cetak terkirim ke ${draft.printerNameOrPort}`)
+      } else {
+        toast.info(
+          "Bluetooth SPP membutuhkan plugin native mobile (mis. tauri-plugin-thermal-printer)."
+        )
+      }
+    } catch (err) {
+      toast.error(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Uji cetak gagal"
+      )
+    } finally {
+      setPrinting(false)
+    }
   }
 
   return (
-    <div className="space-y-4 px-4 lg:px-6">
-      {/* Header Aksi */}
-      <Card>
-        <CardContent className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
-          <div>
-            <div className="text-base font-semibold">
-              Pengaturan Perangkat Keras Lokal
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Konfigurasi printer thermal (Bluetooth/USB/LAN), laci kas, dan
-              barcode scanner
-            </p>
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 pb-6 lg:px-6">
+      {/* Status Printer */}
+      <div className="flex items-center justify-between gap-3 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+        <div className="flex min-w-0 items-center gap-3">
+          <div
+            className={cn(
+              "flex size-11 shrink-0 items-center justify-center rounded-[14px]",
+              draft.printerEnabled
+                ? "bg-[#F2FBE0] text-[#6FA800] dark:bg-lime-500/20 dark:text-lime-400"
+                : "bg-neutral-100 text-neutral-400 dark:bg-muted"
+            )}
+          >
+            <PrinterIcon className="size-5 stroke-[2]" />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleReset}>
-              <RotateCcwIcon className="size-4" />
-              Reset Default
-            </Button>
-            <Button size="sm" onClick={handleSave}>
-              <SaveIcon className="size-4" />
-              Simpan Konfigurasi
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Printer Struk */}
-        <Card className="lg:col-span-6">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <PrinterIcon className="size-4 text-primary" />
-                Printer Struk (ESC/POS)
-              </CardTitle>
-              <CardDescription>
-                Dukungan koneksi USB, LAN (TCP/IP), dan Bluetooth
-              </CardDescription>
-            </div>
-            <Badge variant={draft.printerEnabled ? "secondary" : "outline"}>
-              {draft.printerEnabled ? "Aktif" : "Nonaktif"}
-            </Badge>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
-              <Checkbox
-                checked={draft.printerEnabled}
-                onCheckedChange={(c) =>
-                  setDraft((prev) => ({ ...prev, printerEnabled: Boolean(c) }))
-                }
-              />
-              <span>Aktifkan printer struk thermal</span>
-            </label>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Jenis Koneksi</Label>
-                <Select
-                  value={draft.printerConnection}
-                  onValueChange={(v) => {
-                    if (v === "USB" || v === "LAN" || v === "Bluetooth") {
-                      setDraft((prev) => ({
-                        ...prev,
-                        printerConnection: v as PrinterConnectionType,
-                      }))
-                    }
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="USB">USB (Kabel Lokal)</SelectItem>
-                    <SelectItem value="LAN">LAN (TCP/IP Jaringan)</SelectItem>
-                    <SelectItem value="Bluetooth">Bluetooth</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Lebar Kertas</Label>
-                <Select
-                  value={draft.paperWidth}
-                  onValueChange={(v) => {
-                    if (v === "58mm" || v === "80mm") {
-                      setDraft((prev) => ({
-                        ...prev,
-                        paperWidth: v as PaperWidth,
-                      }))
-                    }
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="58mm">58mm (Mini Thermal)</SelectItem>
-                    <SelectItem value="80mm">80mm (Standar Kasir)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {draft.printerConnection === "USB" && (
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="printer-usb">Nama / Port Printer USB</Label>
-                  <Input
-                    id="printer-usb"
-                    value={draft.printerNameOrPort}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        printerNameOrPort: e.target.value,
-                      }))
-                    }
-                    placeholder="Contoh: EPSON TM-T82 (USB001)"
-                  />
-                </div>
-              )}
-
-              {draft.printerConnection === "LAN" && (
-                <>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="printer-ip">Alamat IP Printer</Label>
-                    <Input
-                      id="printer-ip"
-                      value={draft.printerIp}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          printerIp: e.target.value,
-                        }))
-                      }
-                      className="font-mono"
-                      placeholder="192.168.1.200"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="printer-port">Port TCP</Label>
-                    <Input
-                      id="printer-port"
-                      type="number"
-                      value={draft.printerPort}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          printerPort: Number(e.target.value) || 9100,
-                        }))
-                      }
-                      className="font-mono"
-                    />
-                  </div>
-                </>
-              )}
-
-              {draft.printerConnection === "Bluetooth" && (
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="printer-bt">
-                    Perangkat / MAC Address Bluetooth
-                  </Label>
-                  <Input
-                    id="printer-bt"
-                    value={draft.printerBluetoothAddr}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        printerBluetoothAddr: e.target.value,
-                      }))
-                    }
-                    className="font-mono"
-                    placeholder="RPP02N (00:11:22:33:44:55)"
-                  />
-                </div>
-              )}
-            </div>
-
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
-              <Checkbox
-                checked={draft.autoCut}
-                onCheckedChange={(c) =>
-                  setDraft((prev) => ({ ...prev, autoCut: Boolean(c) }))
-                }
-              />
-              <span>Potong kertas otomatis (Auto-Cut ESC/POS)</span>
-            </label>
-
-            <Separator />
-
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleTestPrinterConnection}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <p className="truncate text-[15px] font-extrabold text-neutral-950 dark:text-foreground">
+                Printer Struk
+              </p>
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold",
+                  hardware.printerEnabled
+                    ? "bg-[#EEF9CE] text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300"
+                    : "bg-neutral-100 text-neutral-500 dark:bg-muted dark:text-muted-foreground"
+                )}
               >
-                <WifiIcon className="size-4" />
-                Uji Koneksi
-              </Button>
-              <Button type="button" size="sm" onClick={handleTestPrint}>
-                <PrinterIcon className="size-4" />
-                Uji Cetak Struk
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Laci Kas & Barcode Scanner */}
-        <div className="space-y-4 lg:col-span-6">
-          {/* Laci Kas */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <BanknoteIcon className="size-4 text-primary" />
-                  Laci Kas (Cash Drawer)
-                </CardTitle>
-                <CardDescription>
-                  Kontrol pembukaan laci uang otomatis dan manual
-                </CardDescription>
-              </div>
-              <Badge variant={draft.drawerEnabled ? "secondary" : "outline"}>
-                {draft.drawerEnabled ? "Aktif" : "Nonaktif"}
-              </Badge>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <label className="flex cursor-pointer items-center gap-2 text-sm">
-                <Checkbox
-                  checked={draft.drawerEnabled}
-                  onCheckedChange={(c) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      drawerEnabled: Boolean(c),
-                    }))
-                  }
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    hardware.printerEnabled ? "bg-[#7BC100]" : "bg-neutral-400"
+                  )}
                 />
-                <span>Aktifkan laci kas (Cash Drawer)</span>
-              </label>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>Metode Pemicu</Label>
-                  <Select
-                    value={draft.drawerTriggerMode}
-                    onValueChange={(v) => {
-                      if (v === "printer_rj11" || v === "direct_usb") {
-                        setDraft((prev) => ({
-                          ...prev,
-                          drawerTriggerMode: v as DrawerTriggerMode,
-                        }))
-                      }
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="printer_rj11">
-                        Via Printer (Port RJ11 / DK)
-                      </SelectItem>
-                      <SelectItem value="direct_usb">
-                        USB / Serial Langsung
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label>Pin Kick-Out</Label>
-                  <Select
-                    value={draft.drawerPin}
-                    onValueChange={(v) => {
-                      if (v === "pin2" || v === "pin5") {
-                        setDraft((prev) => ({ ...prev, drawerPin: v }))
-                      }
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="pin2">Pin 2 (Standar)</SelectItem>
-                      <SelectItem value="pin5">Pin 5</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2 text-sm">
-                <Checkbox
-                  checked={draft.drawerAutoOpenCash}
-                  onCheckedChange={(c) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      drawerAutoOpenCash: Boolean(c),
-                    }))
-                  }
-                />
-                <span>Buka laci otomatis setiap transaksi Tunai selesai</span>
-              </label>
-
-              <div className="pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleTestDrawer}
-                >
-                  <BanknoteIcon className="size-4" />
-                  Uji Buka Laci Kas
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Barcode Scanner */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <BarcodeIcon className="size-4 text-primary" />
-                  Barcode Scanner
-                </CardTitle>
-                <CardDescription>
-                  Pengaturan scanner fisik HID/Serial dan uji kamera
-                </CardDescription>
-              </div>
-              <Badge variant="secondary">Siap</Badge>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>Mode Scanner Utama</Label>
-                  <Select
-                    value={draft.scannerMode}
-                    onValueChange={(v) => {
-                      if (
-                        v === "hid_keyboard" ||
-                        v === "camera" ||
-                        v === "serial"
-                      ) {
-                        setDraft((prev) => ({
-                          ...prev,
-                          scannerMode: v as ScannerMode,
-                        }))
-                      }
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="hid_keyboard">
-                        USB / Bluetooth HID (Keyboard Wedge)
-                      </SelectItem>
-                      <SelectItem value="camera">
-                        Kamera Perangkat (Webcam)
-                      </SelectItem>
-                      <SelectItem value="serial">Serial Port (COM)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label>Karakter Akhiran (Suffix)</Label>
-                  <Select
-                    value={draft.scannerSuffix}
-                    onValueChange={(v) => {
-                      if (v === "Enter" || v === "Tab") {
-                        setDraft((prev) => ({ ...prev, scannerSuffix: v }))
-                      }
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Enter">Enter (CR/LF)</SelectItem>
-                      <SelectItem value="Tab">Tab</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
-                <div>
-                  <div className="font-medium">Area Uji Scanner Langsung</div>
-                  <div className="text-xs text-muted-foreground">
-                    {lastScanned
-                      ? `Barcode terakhir terbaca: ${lastScanned}`
-                      : "Pindai barcode pakai alat scanner sekarang atau uji via kamera"}
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setCameraTestOpen(true)}
-                >
-                  <CameraIcon className="size-4" />
-                  Uji Kamera
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Log Aktivitas Perangkat */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Log Uji Perangkat Terbaru</CardTitle>
-          <CardDescription>
-            Catatan status koneksi dan pengujian perangkat keras lokal
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {logs.map((log) => (
-            <div
-              key={log.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
-            >
-              <div className="flex items-center gap-2">
-                <CheckCircle2Icon className="size-4 text-emerald-500" />
-                <span className="font-medium">{log.device}</span>
-                <span className="text-muted-foreground">— {log.detail}</span>
-              </div>
-              <span className="font-mono text-xs text-muted-foreground">
-                {log.time}
+                {hardware.printerEnabled ? "Aktif" : "Nonaktif"}
               </span>
             </div>
-          ))}
-        </CardContent>
-      </Card>
+            <p className="mt-0.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+              {hardware.printerEnabled
+                ? activeConnectionTarget
+                : "Tidak ada printer aktif"}
+            </p>
+          </div>
+        </div>
 
-      <BarcodeCameraSheet
-        open={cameraTestOpen}
-        onOpenChange={setCameraTestOpen}
-        onDetected={(code) => {
-          setLastScanned(code)
-          appendLog("Barcode Scanner (Kamera)", `Terbaca: ${code}`)
-          toast.success(`Kamera membaca: ${code}`)
-        }}
-      />
+        <label className="flex cursor-pointer items-center gap-2">
+          <Checkbox
+            checked={draft.printerEnabled}
+            onCheckedChange={(checked) =>
+              setDraft((prev) => ({
+                ...prev,
+                printerEnabled: Boolean(checked),
+              }))
+            }
+          />
+          <span className="text-[13px] font-semibold text-neutral-700 dark:text-muted-foreground">
+            Aktif
+          </span>
+        </label>
+      </div>
+
+      {/* Koneksi */}
+      <div className="space-y-4 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+        <p className="text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
+          Koneksi
+        </p>
+
+        <div className="grid grid-cols-3 gap-2">
+          {CONNECTION_OPTIONS.map((opt) => {
+            const Icon = opt.icon
+            const isActive = draft.printerConnection === opt.id
+            const isInUse =
+              hardware.printerEnabled && hardware.printerConnection === opt.id
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() =>
+                  setDraft((prev) => ({ ...prev, printerConnection: opt.id }))
+                }
+                className={cn(
+                  "relative flex h-11 items-center justify-center gap-1.5 rounded-[14px] border text-[13px] transition-all active:scale-95",
+                  isActive
+                    ? "border-[#B5E354] bg-[#F2FBE0] font-bold text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
+                    : "border-neutral-200/80 bg-white font-semibold text-neutral-600 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
+                )}
+              >
+                {isInUse && (
+                  <span
+                    title="Koneksi aktif digunakan"
+                    className="absolute top-1.5 right-1.5 size-2 rounded-full bg-[#7BC100]"
+                  />
+                )}
+                <Icon
+                  className={cn(
+                    "size-4",
+                    isActive ? "text-[#6FA800]" : "text-neutral-400"
+                  )}
+                />
+                <span>{opt.label}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        {draft.printerConnection === "USB" && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label>Perangkat Printer</Label>
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={handleDetectPrinters}
+                className="inline-flex items-center gap-1 text-[12px] font-bold text-[#6FA800] hover:underline disabled:opacity-50 dark:text-lime-400"
+              >
+                {scanning ? (
+                  <Loader2Icon className="size-3.5 animate-spin" />
+                ) : (
+                  <RefreshCwIcon className="size-3.5" />
+                )}
+                <span>Deteksi</span>
+              </button>
+            </div>
+
+            <Select
+              value={draft.printerNameOrPort}
+              onValueChange={(val) => {
+                if (val) {
+                  setDraft((prev) => ({ ...prev, printerNameOrPort: val }))
+                }
+              }}
+            >
+              <SelectTrigger className="w-full rounded-[14px] px-3.5 text-sm font-semibold data-[size=default]:h-11">
+                <SelectValue placeholder="Pilih printer terdeteksi...">
+                  {draft.printerNameOrPort || "Pilih printer terdeteksi..."}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {printerOptions.length === 0 ? (
+                  <SelectItem value="__empty__" disabled>
+                    Belum ada printer terdeteksi
+                  </SelectItem>
+                ) : (
+                  printerOptions.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {name}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAddDeviceOpen(true)}
+              className="h-10 w-full rounded-[14px] border-dashed border-[#B5E354] bg-[#F6FDEA] text-[13px] font-bold text-neutral-900 hover:bg-[#EFFAD9] dark:border-lime-500/40 dark:bg-lime-500/10 dark:text-lime-200"
+            >
+              <PlusIcon className="size-4 stroke-[2.2]" />
+              Add Device
+            </Button>
+          </div>
+        )}
+
+        {draft.printerConnection === "LAN" && (
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="col-span-2 space-y-1.5">
+              <Label htmlFor="printer-ip">Alamat IP</Label>
+              <Input
+                id="printer-ip"
+                value={draft.printerIp}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, printerIp: e.target.value }))
+                }
+                className="h-11 rounded-[14px] font-mono"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="printer-port">Port</Label>
+              <Input
+                id="printer-port"
+                type="number"
+                value={draft.printerPort}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    printerPort: Number(e.target.value) || 9100,
+                  }))
+                }
+                className="h-11 rounded-[14px] font-mono tabular-nums"
+              />
+            </div>
+          </div>
+        )}
+
+        {draft.printerConnection === "Bluetooth" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="printer-bt">Alamat Perangkat</Label>
+            <Input
+              id="printer-bt"
+              value={draft.printerBluetoothAddr}
+              onChange={(e) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  printerBluetoothAddr: e.target.value,
+                }))
+              }
+              className="h-11 rounded-[14px] font-mono"
+            />
+            <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
+              Bluetooth SPP aktif lewat plugin Android (`tauri-plugin-thermal-printer`).
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Kertas */}
+      <div className="space-y-4 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+        <p className="text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
+          Kertas
+        </p>
+
+        <div className="grid grid-cols-2 gap-2">
+          {(["58mm", "80mm"] as PaperWidth[]).map((size) => {
+            const isActive = draft.paperWidth === size
+            return (
+              <button
+                key={size}
+                type="button"
+                onClick={() =>
+                  setDraft((prev) => ({ ...prev, paperWidth: size }))
+                }
+                className={cn(
+                  "h-11 rounded-[14px] border text-[14px] transition-all active:scale-95",
+                  isActive
+                    ? "border-[#B5E354] bg-[#F2FBE0] font-bold text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
+                    : "border-neutral-200/80 bg-white font-semibold text-neutral-600 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
+                )}
+              >
+                {size}
+              </button>
+            )
+          })}
+        </div>
+
+        <label className="flex cursor-pointer items-center justify-between pt-1">
+          <span className="text-[13.5px] font-semibold text-neutral-800 dark:text-foreground">
+            Potong otomatis
+          </span>
+          <Checkbox
+            checked={draft.autoCut}
+            onCheckedChange={(checked) =>
+              setDraft((prev) => ({ ...prev, autoCut: Boolean(checked) }))
+            }
+          />
+        </label>
+      </div>
+
+      {/* Aksi */}
+      <div className="grid grid-cols-2 gap-2.5 pt-1">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!draft.printerEnabled || printing}
+          onClick={handleTestPrint}
+          className="h-12 rounded-[14px] font-bold"
+        >
+          {printing ? (
+            <Loader2Icon className="size-4 animate-spin" />
+          ) : (
+            <PrinterIcon className="size-4" />
+          )}
+          Uji Cetak
+        </Button>
+        <Button
+          type="button"
+          disabled={!isDirty}
+          onClick={handleSave}
+          className={cn(
+            "h-12 rounded-[14px] font-bold",
+            isDirty
+              ? "bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A]"
+              : "cursor-not-allowed bg-neutral-200 text-neutral-400 hover:bg-neutral-200 dark:bg-muted dark:text-muted-foreground"
+          )}
+        >
+          <SaveIcon className="size-4" />
+          Simpan
+        </Button>
+      </div>
+
+      {/* Drawer Add Device (Custom Printer) */}
+      <Drawer open={addDeviceOpen} onOpenChange={setAddDeviceOpen}>
+        <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+          <DrawerHeader className="px-5 pt-4 pb-2 text-left">
+            <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Add Device
+            </DrawerTitle>
+          </DrawerHeader>
+          <div className="space-y-1.5 px-5 py-2">
+            <Label htmlFor="custom-printer-name">Nama / Port Printer</Label>
+            <Input
+              id="custom-printer-name"
+              value={newDeviceName}
+              onChange={(e) => setNewDeviceName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleAddDevice()
+              }}
+              placeholder="Contoh: POS-58 (USB002)"
+              className="h-11 rounded-[14px]"
+            />
+          </div>
+          <DrawerFooter className="flex-row gap-2.5 px-5 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <DrawerClose
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 flex-1 rounded-[14px] font-bold"
+                />
+              }
+            >
+              Batal
+            </DrawerClose>
+            <Button
+              type="button"
+              onClick={handleAddDevice}
+              className="h-11 flex-[1.4] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
+            >
+              <PlusIcon className="size-4 stroke-[2.3]" />
+              Tambah
+            </Button>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
     </div>
   )
 }
