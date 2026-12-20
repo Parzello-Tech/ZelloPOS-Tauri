@@ -1,7 +1,18 @@
 import * as React from "react"
 import { toast } from "sonner"
 import { BarcodeCameraSheet } from "@/components/barcode-camera-sheet"
+import { BarcodeSvg, saveBarcodeAsImage } from "@/components/barcode-svg"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -11,7 +22,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Separator } from "@/components/ui/separator"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
 import {
   PRODUCT_IMAGE_PRESETS,
@@ -22,18 +32,30 @@ import {
   type PosProductVariant,
 } from "@/lib/pos-catalog"
 import {
-  ArrowUpDownIcon,
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  ArrowDownWideNarrowIcon,
+  ArrowUpNarrowWideIcon,
   BoxIcon,
   CameraIcon,
   CheckIcon,
+  ChevronDownIcon,
   ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  CopyIcon,
+  DownloadIcon,
+  LayersIcon,
   LayoutGridIcon,
   PackageIcon,
   PencilIcon,
   PlusIcon,
+  QrCodeIcon,
+  RefreshCwIcon,
   ScanBarcodeIcon,
   SearchIcon,
   SquarePenIcon,
+  TagIcon,
   Trash2Icon,
   UploadIcon,
   XIcon,
@@ -63,7 +85,7 @@ const EMPTY_FORM: ProductFormState = {
   costPrice: 0,
   stock: 0,
   minStock: 5,
-  image: "/products/kopi-susu.svg",
+  image: "/products/nasi-goreng.svg",
   variants: [],
 }
 
@@ -85,19 +107,37 @@ export function PosCatalogView({
   const [statusFilter, setStatusFilter] = React.useState<
     "active" | "low" | "archived" | "all"
   >("active")
-  const [sortOrder, setSortOrder] = React.useState<
-    "name_asc" | "name_desc" | "price_asc" | "price_desc"
-  >("name_asc")
+  const [sortField, setSortField] = React.useState<"name" | "price" | "stock">(
+    "name"
+  )
+  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc")
+  const [pageSize, setPageSize] = React.useState<number>(50)
+  const [currentPage, setCurrentPage] = React.useState<number>(1)
 
   const [subPage, setSubPage] = React.useState<
     "list" | "product-form" | "categories"
   >("list")
   const [form, setForm] = React.useState<ProductFormState>(EMPTY_FORM)
-  const [newCategoryName, setNewCategoryName] = React.useState("")
+  const [initialFormSnapshot, setInitialFormSnapshot] = React.useState<string>(
+    () => JSON.stringify(EMPTY_FORM)
+  )
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = React.useState(false)
+  const [categoryDrawerMode, setCategoryDrawerMode] = React.useState<
+    "create" | "edit" | null
+  >(null)
   const [editingCategory, setEditingCategory] = React.useState<string | null>(
     null
   )
   const [editingCategoryValue, setEditingCategoryValue] = React.useState("")
+  const [assignedProductIds, setAssignedProductIds] = React.useState<string[]>(
+    []
+  )
+  const [assignSearchQuery, setAssignSearchQuery] = React.useState("")
+  const [confirmDeleteProduct, setConfirmDeleteProduct] =
+    React.useState<PosProduct | null>(null)
+  const [barcodeProduct, setBarcodeProduct] =
+    React.useState<PosProduct | null>(null)
+  const [showBarcodePreview, setShowBarcodePreview] = React.useState(true)
   const [cameraMode, setCameraMode] = React.useState<
     "search" | "form-barcode" | null
   >(null)
@@ -168,35 +208,50 @@ export function PosCatalogView({
       return matchMain || Boolean(matchVar)
     })
 
-    if (sortOrder === "name_asc") {
-      return [...list].sort((a, b) => a.name.localeCompare(b.name, "id"))
-    }
-    if (sortOrder === "name_desc") {
-      return [...list].sort((a, b) => b.name.localeCompare(a.name, "id"))
-    }
-    if (sortOrder === "price_asc") {
-      return [...list].sort((a, b) => a.price - b.price)
-    }
-    return [...list].sort((a, b) => b.price - a.price)
-  }, [products, searchQuery, categoryFilter, statusFilter, sortOrder])
+    const factor = sortDir === "asc" ? 1 : -1
+    return [...list].sort((a, b) => {
+      if (sortField === "name") {
+        return a.name.localeCompare(b.name, "id") * factor
+      }
+      if (sortField === "price") {
+        return (a.price - b.price) * factor
+      }
+      return (a.stock - b.stock) * factor
+    })
+  }, [products, searchQuery, categoryFilter, statusFilter, sortField, sortDir])
 
-  const sortLabel =
-    sortOrder === "name_asc"
-      ? "A-Z"
-      : sortOrder === "name_desc"
-        ? "Z-A"
-        : sortOrder === "price_asc"
-          ? "Murah"
-          : "Mahal"
-
-  const cycleSortOrder = () => {
-    const next: Record<typeof sortOrder, typeof sortOrder> = {
-      name_asc: "name_desc",
-      name_desc: "price_asc",
-      price_asc: "price_desc",
-      price_desc: "name_asc",
+  const categoryCounts = React.useMemo(() => {
+    const counts: Record<string, number> = {}
+    let total = 0
+    for (const p of products) {
+      if (statusFilter === "active" && p.archived) continue
+      if (statusFilter === "archived" && !p.archived) continue
+      if (statusFilter === "low" && (p.archived || p.stock > p.minStock)) {
+        continue
+      }
+      total += 1
+      counts[p.category] = (counts[p.category] ?? 0) + 1
     }
-    setSortOrder(next[sortOrder])
+    counts.Semua = total
+    return counts
+  }, [products, statusFilter])
+
+  React.useEffect(() => {
+    setCurrentPage(1)
+  }, [searchQuery, categoryFilter, statusFilter, sortField, sortDir, pageSize])
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedProducts = React.useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return filteredProducts.slice(start, start + pageSize)
+  }, [filteredProducts, safePage, pageSize])
+  const startItem =
+    filteredProducts.length === 0 ? 0 : (safePage - 1) * pageSize + 1
+  const endItem = Math.min(safePage * pageSize, filteredProducts.length)
+
+  const handleToggleSortDir = () => {
+    setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
   }
 
   useBarcodeScanner({
@@ -207,16 +262,36 @@ export function PosCatalogView({
     },
   })
 
+  const generateSkuCode = () =>
+    `SKU-${Math.floor(10000000 + Math.random() * 90000000)}`
+
+  const isFormDirty = React.useMemo(
+    () => JSON.stringify(form) !== initialFormSnapshot,
+    [form, initialFormSnapshot]
+  )
+
+  const handleAttemptBack = () => {
+    if (isFormDirty) {
+      setConfirmDiscardOpen(true)
+      return
+    }
+    setSubPage("list")
+  }
+
   const openCreateForm = () => {
-    setForm({
+    const generated = generateSkuCode()
+    const nextForm: ProductFormState = {
       ...EMPTY_FORM,
-      sku: `PRD-${String(products.length + 1).padStart(3, "0")}`,
-    })
+      sku: generated,
+      barcode: generated,
+    }
+    setForm(nextForm)
+    setInitialFormSnapshot(JSON.stringify(nextForm))
     setSubPage("product-form")
   }
 
   const openEditForm = (product: PosProduct) => {
-    setForm({
+    const nextForm: ProductFormState = {
       id: product.id,
       name: product.name,
       category: product.category,
@@ -226,9 +301,11 @@ export function PosCatalogView({
       costPrice: product.costPrice ?? 0,
       stock: product.stock,
       minStock: product.minStock,
-      image: product.image ?? "/products/kopi-susu.svg",
+      image: product.image ?? "/products/nasi-goreng.svg",
       variants: product.variants ? product.variants.map((v) => ({ ...v })) : [],
-    })
+    }
+    setForm(nextForm)
+    setInitialFormSnapshot(JSON.stringify(nextForm))
     setSubPage("product-form")
   }
 
@@ -342,19 +419,116 @@ export function PosCatalogView({
     )
   }
 
-  const handleAddCategory = () => {
-    const trimmed = newCategoryName.trim()
-    if (!trimmed) {
-      toast.error("Nama kategori tidak boleh kosong")
+  const openCreateCategoryDrawer = () => {
+    setCategoryDrawerMode("create")
+    setEditingCategory(null)
+    setEditingCategoryValue("")
+    setAssignSearchQuery("")
+    setAssignedProductIds([])
+  }
+
+  const openEditCategoryDrawer = (cat: string) => {
+    setCategoryDrawerMode("edit")
+    setEditingCategory(cat)
+    setEditingCategoryValue(cat)
+    setAssignSearchQuery("")
+    setAssignedProductIds(
+      products.filter((p) => p.category === cat).map((p) => p.id)
+    )
+  }
+
+  const handleSaveCategory = () => {
+    if (categoryDrawerMode === "create") {
+      const nextName = editingCategoryValue.trim()
+      if (!nextName) {
+        toast.error("Nama kategori tidak boleh kosong")
+        return
+      }
+      if (categories.some((c) => c.toLowerCase() === nextName.toLowerCase())) {
+        toast.error(`Kategori "${nextName}" sudah ada`)
+        return
+      }
+      setCategories((prev) => [...prev, nextName])
+      if (assignedProductIds.length > 0) {
+        setProducts((prev) =>
+          prev.map((p) =>
+            assignedProductIds.includes(p.id) ? { ...p, category: nextName } : p
+          )
+        )
+      }
+      toast.success(
+        assignedProductIds.length > 0
+          ? `Kategori "${nextName}" ditambahkan (${assignedProductIds.length} produk)`
+          : `Kategori "${nextName}" ditambahkan`
+      )
+      setCategoryDrawerMode(null)
       return
     }
-    if (categories.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
-      toast.error(`Kategori "${trimmed}" sudah ada`)
+
+    if (!editingCategory) return
+    const isDefault = editingCategory === UNCATEGORIZED_CATEGORY
+    const nextName = isDefault
+      ? UNCATEGORIZED_CATEGORY
+      : editingCategoryValue.trim()
+
+    if (!nextName) {
+      toast.error("Nama kategori wajib diisi")
       return
     }
-    setCategories((prev) => [...prev, trimmed])
-    setNewCategoryName("")
-    toast.success(`Kategori "${trimmed}" ditambahkan`)
+    if (
+      !isDefault &&
+      nextName.toLowerCase() !== editingCategory.toLowerCase() &&
+      categories.some((c) => c.toLowerCase() === nextName.toLowerCase())
+    ) {
+      toast.error(`Kategori "${nextName}" sudah ada`)
+      return
+    }
+
+    if (!isDefault && nextName !== editingCategory) {
+      setCategories((prev) =>
+        prev.map((c) => (c === editingCategory ? nextName : c))
+      )
+      if (categoryFilter === editingCategory) {
+        setCategoryFilter(nextName)
+      }
+    }
+
+    setProducts((prev) =>
+      prev.map((p) => {
+        const shouldAssign = assignedProductIds.includes(p.id)
+        if (shouldAssign) {
+          return { ...p, category: nextName }
+        }
+        if (p.category === editingCategory && !isDefault) {
+          return { ...p, category: UNCATEGORIZED_CATEGORY }
+        }
+        return p
+      })
+    )
+
+    toast.success(
+      isDefault
+        ? `${assignedProductIds.length} produk diperbarui di "${UNCATEGORIZED_CATEGORY}"`
+        : `Kategori "${nextName}" disimpan (${assignedProductIds.length} produk)`
+    )
+    setCategoryDrawerMode(null)
+    setEditingCategory(null)
+  }
+
+  const assignableProducts = React.useMemo(() => {
+    const q = assignSearchQuery.trim().toLowerCase()
+    if (!q) return products
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+    )
+  }, [products, assignSearchQuery])
+
+  const handleDeleteProduct = (product: PosProduct) => {
+    setProducts((prev) => prev.filter((p) => p.id !== product.id))
+    toast.success(`Produk "${product.name}" dihapus permanen`)
   }
 
   return (
@@ -362,7 +536,7 @@ export function PosCatalogView({
       {subPage === "list" && (
     <div className="flex flex-col gap-3.5 px-4 lg:px-6">
       {/* Header Katalog Produk */}
-      <div className="flex items-center justify-between gap-3 pt-1">
+      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
         <div className="flex min-w-0 items-center gap-3">
           {onBack && (
             <button
@@ -387,20 +561,43 @@ export function PosCatalogView({
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => setSubPage("categories")}
-            aria-label="Kelola kategori"
-            title="Kelola Kategori"
-            className="flex size-10 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+            onClick={() =>
+              setStatusFilter((prev) =>
+                prev === "archived" ? "active" : "archived"
+              )
+            }
+            aria-label={
+              statusFilter === "archived"
+                ? "Kembali ke produk aktif"
+                : "Lihat produk diarsipkan"
+            }
+            title={
+              statusFilter === "archived"
+                ? "Kembali ke produk aktif"
+                : `Produk diarsipkan (${stats.archivedCount})`
+            }
+            className={cn(
+              "relative flex size-10 shrink-0 items-center justify-center rounded-full transition-colors active:scale-95",
+              statusFilter === "archived"
+                ? "bg-amber-500 text-white shadow-sm hover:bg-amber-600"
+                : "bg-neutral-100 text-neutral-800 hover:bg-neutral-200 dark:bg-muted dark:text-foreground"
+            )}
           >
-            <LayoutGridIcon className="size-5 stroke-[1.9]" />
+            <ArchiveIcon className="size-5 stroke-[1.9]" />
+            {stats.archivedCount > 0 && statusFilter !== "archived" && (
+              <span className="absolute -top-0.5 -right-0.5 flex min-w-4.5 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-4 text-white tabular-nums ring-2 ring-background">
+                {stats.archivedCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
-            onClick={openCreateForm}
-            className="flex h-10 items-center gap-1.5 rounded-[13px] bg-[#A3E60D] px-4 text-[13.5px] font-bold text-neutral-950 shadow-[0_3px_10px_rgba(163,230,13,0.28)] transition-colors hover:bg-[#95D60A] active:scale-95"
+            onClick={() => setSubPage("categories")}
+            aria-label="Kelola kategori"
+            title="Kelola Kategori"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
           >
-            <PlusIcon className="size-4 stroke-[2.4]" />
-            <span>Tambah</span>
+            <LayoutGridIcon className="size-5 stroke-[1.9]" />
           </button>
         </div>
       </div>
@@ -416,55 +613,155 @@ export function PosCatalogView({
             className="h-11 rounded-[14px] border-neutral-200/80 bg-white pl-10 text-sm dark:border-border dark:bg-card"
           />
         </div>
-        <button
-          type="button"
-          onClick={cycleSortOrder}
-          className="flex h-11 shrink-0 items-center gap-1.5 rounded-[14px] border border-neutral-200/80 bg-white px-3.5 text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
-        >
-          <ArrowUpDownIcon className="size-3.5 text-neutral-500 stroke-[2.2]" />
-          <span>{sortLabel}</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Select
+            value={sortField}
+            onValueChange={(val) => {
+              if (val === "name" || val === "price" || val === "stock") {
+                setSortField(val)
+              }
+            }}
+          >
+            <SelectTrigger className="w-[92px] rounded-[14px] border-neutral-200/80 bg-white px-3 text-[13px] font-bold text-neutral-800 data-[size=default]:h-11 dark:border-border dark:bg-card dark:text-foreground">
+              <SelectValue>
+                {sortField === "name"
+                  ? "Nama"
+                  : sortField === "price"
+                    ? "Harga"
+                    : "Stok"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="name">Nama</SelectItem>
+              <SelectItem value="price">Harga</SelectItem>
+              <SelectItem value="stock">Stok</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <button
+            type="button"
+            onClick={handleToggleSortDir}
+            aria-label={
+              sortDir === "asc"
+                ? "Urutan menaik (klik untuk menurun)"
+                : "Urutan menurun (klik untuk menaik)"
+            }
+            title={sortDir === "asc" ? "Menaik (ASC)" : "Menurun (DESC)"}
+            className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-neutral-200/80 bg-white text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+          >
+            {sortDir === "asc" ? (
+              <ArrowUpNarrowWideIcon className="size-4.5 stroke-[2.1] text-[#6FA800]" />
+            ) : (
+              <ArrowDownWideNarrowIcon className="size-4.5 stroke-[2.1] text-[#6FA800]" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Chip Kategori */}
       <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-        {["Semua", ...categories].map((cat) => {
-          const isActive = categoryFilter === cat
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategoryFilter(cat)}
-              className={cn(
-                "h-9 shrink-0 rounded-[11px] px-4 text-[13px] font-semibold whitespace-nowrap transition-all active:scale-95",
-                isActive
-                  ? "bg-[#0F172A] text-white dark:bg-foreground dark:text-background"
-                  : "border border-neutral-200/80 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
-              )}
-            >
-              {cat}
-            </button>
-          )
-        })}
-        {stats.archivedCount > 0 && (
-          <button
-            type="button"
-            onClick={() =>
-              setStatusFilter((prev) =>
-                prev === "archived" ? "active" : "archived"
-              )
-            }
+        {/* Ujung Kiri: Semua */}
+        <button
+          type="button"
+          onClick={() => setCategoryFilter("Semua")}
+          className={cn(
+            "flex h-9 shrink-0 items-center gap-1.5 rounded-[11px] border px-3.5 text-[13px] whitespace-nowrap transition-all active:scale-95",
+            categoryFilter === "Semua"
+              ? "border-[#B5E354] bg-[#F2FBE0] font-bold text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
+              : "border-[#B5E354] bg-white font-semibold text-neutral-800 hover:bg-[#F6FDEA] dark:border-lime-500/40 dark:bg-card dark:text-lime-300"
+          )}
+        >
+          <span>Semua</span>
+          <span
             className={cn(
-              "h-9 shrink-0 rounded-[11px] px-4 text-[13px] font-semibold whitespace-nowrap transition-all active:scale-95",
-              statusFilter === "archived"
-                ? "bg-amber-600 text-white"
-                : "border border-neutral-200/80 bg-white text-neutral-600 dark:border-border dark:bg-card dark:text-muted-foreground"
+              "rounded-full px-1.5 py-0.5 text-[10.5px] font-bold leading-none tabular-nums",
+              categoryFilter === "Semua"
+                ? "bg-[#DDF5A8] text-[#3F6212] dark:bg-lime-500/30 dark:text-lime-100"
+                : "bg-[#EEF9D3] text-[#4D7C0F] dark:bg-lime-500/20 dark:text-lime-200"
             )}
           >
-            Arsip ({stats.archivedCount})
+            {categoryCounts.Semua ?? 0}
+          </span>
+        </button>
+
+        {/* Tengah: Kategori Reguler */}
+        {categories
+          .filter((cat) => cat !== UNCATEGORIZED_CATEGORY)
+          .map((cat) => {
+            const isActive = categoryFilter === cat
+            const count = categoryCounts[cat] ?? 0
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={cn(
+                  "flex h-9 shrink-0 items-center gap-1.5 rounded-[11px] border px-3.5 text-[13px] whitespace-nowrap transition-all active:scale-95",
+                  isActive
+                    ? "border-[#B5E354] bg-[#F2FBE0] font-bold text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
+                    : "border-neutral-200/80 bg-white font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
+                )}
+              >
+                <span>{cat}</span>
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.5 text-[10.5px] font-bold leading-none tabular-nums",
+                    isActive
+                      ? "bg-[#DDF5A8] text-[#3F6212] dark:bg-lime-500/30 dark:text-lime-100"
+                      : "bg-neutral-100 text-neutral-600 dark:bg-muted dark:text-muted-foreground"
+                  )}
+                >
+                  {count}
+                </span>
+              </button>
+            )
+          })}
+
+        {/* Ujung Kanan: Uncategorized */}
+        {categories.includes(UNCATEGORIZED_CATEGORY) && (
+          <button
+            type="button"
+            onClick={() => setCategoryFilter(UNCATEGORIZED_CATEGORY)}
+            className={cn(
+              "flex h-9 shrink-0 items-center gap-1.5 rounded-[11px] border px-3.5 text-[13px] whitespace-nowrap transition-all active:scale-95",
+              categoryFilter === UNCATEGORIZED_CATEGORY
+                ? "border-solid border-[#B5E354] bg-[#F2FBE0] font-bold text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
+                : "border-dashed border-neutral-300 bg-neutral-50 font-semibold text-neutral-500 hover:bg-neutral-100 dark:border-border dark:bg-muted/50 dark:text-muted-foreground"
+            )}
+          >
+            <span>Uncategorized</span>
+            <span
+              className={cn(
+                "rounded-full px-1.5 py-0.5 text-[10.5px] font-bold leading-none tabular-nums",
+                categoryFilter === UNCATEGORIZED_CATEGORY
+                  ? "bg-[#DDF5A8] text-[#3F6212] dark:bg-lime-500/30 dark:text-lime-100"
+                  : "bg-neutral-200/80 text-neutral-600 dark:bg-muted dark:text-muted-foreground"
+              )}
+            >
+              {categoryCounts[UNCATEGORIZED_CATEGORY] ?? 0}
+            </span>
           </button>
         )}
       </div>
+
+      {/* Card Tambah Produk Baru */}
+      <button
+        type="button"
+        onClick={openCreateForm}
+        className="group flex w-full items-center gap-3.5 rounded-[18px] border-[1.5px] border-dashed border-[#B7E358] bg-[#F6FDEA] px-4 py-3 text-left transition-all hover:border-[#A3E60D] hover:bg-[#EFFAD9] active:scale-[0.99] dark:border-lime-500/40 dark:bg-lime-500/10 dark:hover:bg-lime-500/15"
+      >
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_3px_10px_rgba(163,230,13,0.3)] transition-transform group-hover:scale-105">
+          <PlusIcon className="size-5 stroke-[2.3]" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] font-extrabold leading-tight text-neutral-950 dark:text-foreground">
+            Tambah Produk Baru
+          </p>
+          <p className="mt-0.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Tambahkan menu, harga &amp; stok ke katalog
+          </p>
+        </div>
+      </button>
 
       {/* Daftar Kartu Produk */}
       {filteredProducts.length === 0 ? (
@@ -472,8 +769,8 @@ export function PosCatalogView({
           Produk tidak ditemukan.
         </div>
       ) : (
-        <div className="flex flex-col gap-2.5 pb-2">
-          {filteredProducts.map((product) => {
+        <div className="flex flex-col gap-2.5 pb-20 md:pb-24">
+          {paginatedProducts.map((product) => {
             const isOut = product.stock <= 0
             const isLow =
               product.stock > 0 && product.stock <= product.minStock
@@ -520,21 +817,27 @@ export function PosCatalogView({
                     <span className="text-[14.5px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
                       {formatRupiah(product.price)}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-neutral-600 dark:bg-muted dark:text-muted-foreground">
+                    <button
+                      type="button"
+                      onClick={() => setBarcodeProduct(product)}
+                      title="Lihat barcode produk"
+                      className="inline-flex items-center gap-1 rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-neutral-600 transition-colors hover:bg-[#E7F8C8] hover:text-neutral-900 active:scale-95 dark:bg-muted dark:text-muted-foreground dark:hover:bg-lime-500/20"
+                    >
                       <ScanBarcodeIcon className="size-3 text-neutral-400" />
                       {product.sku}
-                    </span>
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-0.5">
                   <button
                     type="button"
                     onClick={() => openEditForm(product)}
                     aria-label={`Edit ${product.name}`}
-                    className="flex size-9 items-center justify-center rounded-xl text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
+                    title="Edit produk"
+                    className="flex size-8 items-center justify-center rounded-xl text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
                   >
-                    <SquarePenIcon className="size-[18px] stroke-[1.9]" />
+                    <SquarePenIcon className="size-[17px] stroke-[1.9]" />
                   </button>
                   <button
                     type="button"
@@ -542,29 +845,119 @@ export function PosCatalogView({
                     aria-label={
                       product.archived
                         ? `Aktifkan ${product.name}`
-                        : `Hapus ${product.name}`
+                        : `Arsipkan ${product.name}`
                     }
-                    className="flex size-9 items-center justify-center rounded-xl text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
+                    title={
+                      product.archived ? "Aktifkan produk" : "Arsipkan produk"
+                    }
+                    className={cn(
+                      "flex size-8 items-center justify-center rounded-xl transition-colors active:scale-95",
+                      product.archived
+                        ? "text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/10"
+                        : "text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-500/10"
+                    )}
                   >
-                    <Trash2Icon className="size-[18px] stroke-[1.9]" />
+                    {product.archived ? (
+                      <ArchiveRestoreIcon className="size-[17px] stroke-[1.9]" />
+                    ) : (
+                      <ArchiveIcon className="size-[17px] stroke-[1.9]" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteProduct(product)}
+                    aria-label={`Hapus ${product.name}`}
+                    title="Hapus permanen"
+                    className="flex size-8 items-center justify-center rounded-xl text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
+                  >
+                    <Trash2Icon className="size-[17px] stroke-[1.9]" />
                   </button>
                 </div>
               </div>
             )
           })}
+
+          {/* Bar Pagination */}
+          <div className="mt-2 flex flex-nowrap items-center justify-between gap-2 rounded-[14px] border border-neutral-100 bg-white px-3 py-2 text-[12px] text-neutral-600 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card dark:text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <span className="truncate font-medium tabular-nums">
+                {startItem}–{endItem}
+                <span className="hidden sm:inline"> dari</span>
+                <span className="sm:hidden">/</span> {filteredProducts.length}
+                <span className="hidden sm:inline"> produk</span>
+              </span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(val) => {
+                  if (val) setPageSize(Number(val))
+                }}
+              >
+                <SelectTrigger className="h-7 w-[68px] shrink-0 rounded-lg px-2 text-xs font-semibold sm:w-[92px]">
+                  <SelectValue>
+                    <span className="sm:hidden">{pageSize}</span>
+                    <span className="hidden sm:inline">{pageSize} / hal</span>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="10">10 / hal</SelectItem>
+                  <SelectItem value="20">20 / hal</SelectItem>
+                  <SelectItem value="50">50 / hal</SelectItem>
+                  <SelectItem value="100">100 / hal</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                aria-label="Halaman sebelumnya"
+                className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
+              >
+                <ChevronLeftIcon className="size-3.5" />
+              </button>
+              <span className="px-1.5 text-center text-xs font-bold text-neutral-900 whitespace-nowrap tabular-nums dark:text-foreground">
+                <span className="hidden sm:inline">Hal </span>
+                {safePage}/{totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() =>
+                  setCurrentPage((p) => Math.min(totalPages, p + 1))
+                }
+                aria-label="Halaman berikutnya"
+                className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
+              >
+                <ChevronRightIcon className="size-3.5" />
+              </button>
+            </div>
+          </div>
         </div>
       )}
+
+      {/* Floating Action Button: Tambah Produk */}
+      <button
+        type="button"
+        onClick={openCreateForm}
+        aria-label="Tambah produk baru"
+        title="Tambah Produk"
+        className="fixed right-5 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-all hover:scale-105 hover:bg-[#95D60A] active:scale-95 md:right-8 md:bottom-8"
+      >
+        <PlusIcon className="size-7 stroke-[2.3]" />
+      </button>
     </div>
       )}
 
       {/* Halaman Tambah / Edit Produk */}
       {subPage === "product-form" && (
         <div className="flex flex-col gap-4 px-4 pb-6 lg:px-6">
-          <div className="flex items-center justify-between gap-3 pt-1">
+          <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
-                onClick={() => setSubPage("list")}
+                onClick={handleAttemptBack}
                 aria-label="Kembali ke katalog"
                 className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
               >
@@ -583,20 +976,32 @@ export function PosCatalogView({
             </div>
             <button
               type="button"
+              disabled={!isFormDirty}
               onClick={handleSaveProduct}
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-[13px] bg-[#A3E60D] px-4 text-[13.5px] font-bold text-neutral-950 shadow-[0_3px_10px_rgba(163,230,13,0.28)] transition-colors hover:bg-[#95D60A] active:scale-95"
+              aria-label="Simpan produk"
+              title="Simpan"
+              className={cn(
+                "flex size-10 shrink-0 items-center justify-center rounded-full transition-all",
+                isFormDirty
+                  ? "bg-[#A3E60D] text-neutral-950 shadow-[0_3px_10px_rgba(163,230,13,0.28)] hover:bg-[#95D60A] active:scale-95"
+                  : "cursor-not-allowed bg-neutral-200 text-neutral-400 dark:bg-muted dark:text-muted-foreground"
+              )}
             >
-              <CheckIcon className="size-4 stroke-[2.5]" />
-              <span>Simpan</span>
+              <CheckIcon className="size-5 stroke-[2.5]" />
             </button>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             {/* Informasi Dasar */}
             <div className="space-y-4 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] sm:p-5 lg:col-span-7 dark:border-border dark:bg-card">
-              <h2 className="text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
-                Informasi Produk
-              </h2>
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#ECF3FF] text-[#3B82F6] dark:bg-blue-500/15 dark:text-blue-400">
+                  <PackageIcon className="size-4 stroke-[2]" />
+                </div>
+                <h2 className="text-[12px] font-bold tracking-[0.12em] text-neutral-700 uppercase dark:text-muted-foreground">
+                  Informasi Produk
+                </h2>
+              </div>
 
               <div className="flex flex-wrap items-center gap-3.5 rounded-[16px] border border-neutral-100 bg-[#F8FAF6] p-3 dark:border-border dark:bg-muted/40">
                 <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-white shadow-xs dark:bg-muted">
@@ -690,7 +1095,7 @@ export function PosCatalogView({
                       if (val) setForm((prev) => ({ ...prev, category: val }))
                     }}
                   >
-                    <SelectTrigger className="h-11 rounded-[14px]">
+                    <SelectTrigger className="w-full rounded-[14px] data-[size=default]:h-11">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -702,50 +1107,19 @@ export function PosCatalogView({
                     </SelectContent>
                   </Select>
                 </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="prod-sku">SKU</Label>
-                  <Input
-                    id="prod-sku"
-                    value={form.sku}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, sku: e.target.value }))
-                    }
-                    className="h-11 rounded-[14px] font-mono"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="prod-barcode">Barcode</Label>
-                  <div className="flex gap-2">
-                    <Input
-                      id="prod-barcode"
-                      value={form.barcode}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, barcode: e.target.value }))
-                      }
-                      className="h-11 rounded-[14px] font-mono"
-                      placeholder="899..."
-                    />
-                    <button
-                      type="button"
-                      title="Scan barcode dengan kamera"
-                      aria-label="Scan barcode dengan kamera"
-                      onClick={() => setCameraMode("form-barcode")}
-                      className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-[#CBEF78] bg-[#F6FDEA] text-neutral-900 transition-colors hover:bg-[#ECFACF] active:scale-95 dark:border-lime-500/40 dark:bg-lime-500/15 dark:text-foreground"
-                    >
-                      <CameraIcon className="size-4.5" />
-                    </button>
-                  </div>
-                </div>
               </div>
             </div>
 
             {/* Harga & Stok */}
             <div className="space-y-4 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] sm:p-5 lg:col-span-5 dark:border-border dark:bg-card">
-              <h2 className="text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
-                Harga &amp; Stok
-              </h2>
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#F0FAD6] text-[#6FA800] dark:bg-lime-500/15 dark:text-lime-400">
+                  <TagIcon className="size-4 stroke-[2]" />
+                </div>
+                <h2 className="text-[12px] font-bold tracking-[0.12em] text-neutral-700 uppercase dark:text-muted-foreground">
+                  Harga &amp; Stok
+                </h2>
+              </div>
 
               <div className="grid grid-cols-2 gap-3.5">
                 <div className="col-span-2 space-y-1.5">
@@ -832,16 +1206,148 @@ export function PosCatalogView({
             </div>
           </div>
 
+          {/* SKU & Barcode */}
+          <div className="space-y-3.5 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] sm:p-5 dark:border-border dark:bg-card">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#F1F5F9] text-neutral-800 dark:bg-muted dark:text-foreground">
+                <ScanBarcodeIcon className="size-4.5 stroke-[2]" />
+              </div>
+              <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                SKU &amp; Barcode
+              </h2>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="prod-sku-barcode"
+                className="text-[13px] font-semibold text-neutral-700 dark:text-muted-foreground"
+              >
+                SKU / Barcode
+              </Label>
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <QrCodeIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
+                  <Input
+                    id="prod-sku-barcode"
+                    value={form.sku}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setForm((prev) => ({
+                        ...prev,
+                        sku: val,
+                        barcode: val,
+                      }))
+                    }}
+                    placeholder="SKU-12345678"
+                    className="h-12 rounded-[14px] pl-10 font-mono text-[14.5px] font-bold tracking-wide"
+                  />
+                </div>
+                <button
+                  type="button"
+                  title="Generate SKU acak"
+                  aria-label="Generate SKU acak"
+                  onClick={() => {
+                    const generated = generateSkuCode()
+                    setForm((prev) => ({
+                      ...prev,
+                      sku: generated,
+                      barcode: generated,
+                    }))
+                    toast.success(`Kode baru dibuat: ${generated}`)
+                  }}
+                  className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#F1F5F9] text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+                >
+                  <RefreshCwIcon className="size-4.5 stroke-[2]" />
+                </button>
+                <button
+                  type="button"
+                  title="Scan barcode dengan kamera"
+                  aria-label="Scan barcode dengan kamera"
+                  onClick={() => setCameraMode("form-barcode")}
+                  className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#F1F5F9] text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+                >
+                  <CameraIcon className="size-4.5 stroke-[2]" />
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowBarcodePreview((prev) => !prev)}
+              className="flex items-center gap-1.5 text-[13px] font-bold text-neutral-800 transition-colors hover:text-neutral-950 dark:text-foreground"
+            >
+              {showBarcodePreview ? (
+                <ChevronDownIcon className="size-4 stroke-[2.2]" />
+              ) : (
+                <ChevronUpIcon className="size-4 stroke-[2.2]" />
+              )}
+              <span>
+                {showBarcodePreview
+                  ? "Sembunyikan Preview Barcode"
+                  : "Tampilkan Preview Barcode"}
+              </span>
+            </button>
+
+            {showBarcodePreview && (
+              <div className="mx-auto w-full max-w-md rounded-[18px] border border-neutral-200/80 bg-white px-4 py-4 dark:border-border dark:bg-card">
+                <p className="text-center text-[13.5px] font-extrabold tracking-wide text-neutral-950 uppercase dark:text-foreground">
+                  {form.name.trim() || "NAMA PRODUK"}
+                </p>
+                <div className="mx-auto mt-3 flex w-full max-w-[320px] items-center justify-center rounded-lg bg-white px-1 py-1">
+                  <BarcodeSvg
+                    value={form.sku || form.barcode || "SKU-00000000"}
+                    height={68}
+                    className="h-[68px] w-full"
+                  />
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-2 text-[12.5px]">
+                  <span className="font-mono font-semibold text-neutral-600 dark:text-muted-foreground">
+                    {form.sku || form.barcode || "SKU-00000000"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const code = form.sku || form.barcode || "SKU-00000000"
+                      try {
+                        const res = await saveBarcodeAsImage({
+                          value: code,
+                          title: form.name.trim() || "NAMA PRODUK",
+                          subtitle: form.category,
+                        })
+                        if (res === "saved") {
+                          toast.success("Gambar barcode berhasil disimpan")
+                        } else if (res === "downloaded") {
+                          toast.success("Gambar barcode diunduh")
+                        }
+                      } catch {
+                        toast.error("Gagal menyimpan gambar barcode")
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 font-bold text-neutral-900 transition-colors hover:text-[#6FA800] active:scale-95 dark:text-foreground"
+                  >
+                    <DownloadIcon className="size-3.5 stroke-[2.2]" />
+                    <span>Simpan Gambar</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Varian Produk */}
           <div className="space-y-3 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] sm:p-5 dark:border-border dark:bg-card">
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[14px] font-bold text-neutral-950 dark:text-foreground">
-                  Varian Produk
-                </h2>
-                <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                  Opsional (mis. Hot/Ice, Regular/Large)
-                </p>
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#F2ECFD] text-[#8B5CF6] dark:bg-purple-500/15 dark:text-purple-400">
+                  <LayersIcon className="size-4 stroke-[2]" />
+                </div>
+                <div>
+                  <h2 className="text-[14px] font-bold text-neutral-950 dark:text-foreground">
+                    Varian Produk
+                  </h2>
+                  <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
+                    Opsional (mis. Hot/Ice, Regular/Large)
+                  </p>
+                </div>
               </div>
               <Button
                 type="button"
@@ -941,15 +1447,21 @@ export function PosCatalogView({
             <Button
               type="button"
               variant="outline"
-              onClick={() => setSubPage("list")}
+              onClick={handleAttemptBack}
               className="h-12 flex-1 rounded-[14px] font-bold"
             >
               Batal
             </Button>
             <Button
               type="button"
+              disabled={!isFormDirty}
               onClick={handleSaveProduct}
-              className="h-12 flex-[2] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
+              className={cn(
+                "h-12 flex-[2] rounded-[14px] font-bold",
+                isFormDirty
+                  ? "bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A]"
+                  : "cursor-not-allowed bg-neutral-200 text-neutral-400 hover:bg-neutral-200 dark:bg-muted dark:text-muted-foreground"
+              )}
             >
               {form.id ? "Simpan Perubahan" : "Simpan Produk"}
             </Button>
@@ -960,7 +1472,7 @@ export function PosCatalogView({
       {/* Halaman Kelola Kategori Produk */}
       {subPage === "categories" && (
         <div className="flex flex-col gap-4 px-4 pb-6 lg:px-6">
-          <div className="flex items-center gap-3 pt-1">
+          <div className="sticky top-0 z-20 -mx-4 flex items-center gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
             <button
               type="button"
               onClick={() => setSubPage("list")}
@@ -979,40 +1491,8 @@ export function PosCatalogView({
             </div>
           </div>
 
-          {/* Tambah Kategori Baru */}
-          <div className="rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
-            <Label
-              htmlFor="new-category-input"
-              className="mb-2 block text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground"
-            >
-              Tambah Kategori Baru
-            </Label>
-            <div className="flex gap-2">
-              <Input
-                id="new-category-input"
-                value={newCategoryName}
-                onChange={(e) => setNewCategoryName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleAddCategory()
-                }}
-                placeholder="Contoh: Dessert / Merchandise"
-                className="h-11 rounded-[14px]"
-              />
-              <button
-                type="button"
-                onClick={handleAddCategory}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-[14px] bg-[#A3E60D] px-4 text-[13.5px] font-bold text-neutral-950 shadow-[0_3px_10px_rgba(163,230,13,0.28)] transition-colors hover:bg-[#95D60A] active:scale-95"
-              >
-                <PlusIcon className="size-4 stroke-[2.4]" />
-                <span>Tambah</span>
-              </button>
-            </div>
-          </div>
-
-          <Separator />
-
           {/* Daftar Kategori */}
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 pb-20 md:pb-24">
             <h2 className="px-1 text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
               Daftar Kategori ({categories.length})
             </h2>
@@ -1021,7 +1501,6 @@ export function PosCatalogView({
                 const usedCount = products.filter(
                   (p) => p.category === cat
                 ).length
-                const isEditing = editingCategory === cat
                 const isDefault = cat === UNCATEGORIZED_CATEGORY
 
                 return (
@@ -1029,142 +1508,453 @@ export function PosCatalogView({
                     key={cat}
                     className="flex items-center justify-between gap-2 rounded-[18px] border border-neutral-100 bg-white px-4 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card"
                   >
-                    {isEditing ? (
-                      <div className="flex flex-1 items-center gap-2">
-                        <Input
-                          value={editingCategoryValue}
-                          onChange={(e) =>
-                            setEditingCategoryValue(e.target.value)
-                          }
-                          className="h-9 rounded-xl text-sm"
-                        />
+                    <button
+                      type="button"
+                      onClick={() => openEditCategoryDrawer(cat)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-[15px] font-bold text-neutral-950 dark:text-foreground">
+                          {cat}
+                        </span>
+                        {isDefault && (
+                          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-bold text-neutral-600 dark:bg-muted dark:text-muted-foreground">
+                            Default
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                        {usedCount} produk
+                      </p>
+                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Edit kategori ${cat}`}
+                        title="Edit & assign produk"
+                        onClick={() => openEditCategoryDrawer(cat)}
+                        className="flex size-9 items-center justify-center rounded-xl text-neutral-600 hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
+                      >
+                        <PencilIcon className="size-4" />
+                      </button>
+                      {!isDefault && (
                         <button
                           type="button"
-                          aria-label="Simpan nama kategori"
+                          aria-label={`Hapus kategori ${cat}`}
                           onClick={() => {
-                            const nextName = editingCategoryValue.trim()
-                            if (!nextName) {
-                              toast.error("Nama kategori wajib diisi")
-                              return
-                            }
-                            if (
-                              nextName.toLowerCase() !== cat.toLowerCase() &&
-                              categories.some(
-                                (c) => c.toLowerCase() === nextName.toLowerCase()
+                            setCategories((prev) => {
+                              const filtered = prev.filter((c) => c !== cat)
+                              return filtered.includes(UNCATEGORIZED_CATEGORY)
+                                ? filtered
+                                : [...filtered, UNCATEGORIZED_CATEGORY]
+                            })
+                            if (usedCount > 0) {
+                              setProducts((prev) =>
+                                prev.map((p) =>
+                                  p.category === cat
+                                    ? {
+                                        ...p,
+                                        category: UNCATEGORIZED_CATEGORY,
+                                      }
+                                    : p
+                                )
                               )
-                            ) {
-                              toast.error(`Kategori "${nextName}" sudah ada`)
-                              return
                             }
-                            setCategories((prev) =>
-                              prev.map((c) => (c === cat ? nextName : c))
-                            )
-                            setProducts((prev) =>
-                              prev.map((p) =>
-                                p.category === cat
-                                  ? { ...p, category: nextName }
-                                  : p
-                              )
-                            )
                             if (categoryFilter === cat) {
-                              setCategoryFilter(nextName)
+                              setCategoryFilter("Semua")
                             }
-                            setEditingCategory(null)
-                            toast.success(
-                              `Kategori "${cat}" diubah menjadi "${nextName}"`
+                            toast.info(
+                              usedCount > 0
+                                ? `Kategori "${cat}" dihapus. ${usedCount} produk dipindahkan ke "${UNCATEGORIZED_CATEGORY}".`
+                                : `Kategori "${cat}" dihapus`
                             )
                           }}
-                          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#A3E60D] text-neutral-950 active:scale-95"
+                          className="flex size-9 items-center justify-center rounded-xl text-[#EF4444] hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
                         >
-                          <CheckIcon className="size-4 stroke-[2.5]" />
+                          <Trash2Icon className="size-4" />
                         </button>
-                        <button
-                          type="button"
-                          aria-label="Batal edit kategori"
-                          onClick={() => setEditingCategory(null)}
-                          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 active:scale-95 dark:bg-muted dark:text-foreground"
-                        >
-                          <XIcon className="size-4" />
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate text-[15px] font-bold text-neutral-950 dark:text-foreground">
-                              {cat}
-                            </span>
-                            {isDefault && (
-                              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-bold text-neutral-600 dark:bg-muted dark:text-muted-foreground">
-                                Default
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                            {usedCount} produk
-                          </p>
-                        </div>
-                        {!isDefault && (
-                          <div className="flex shrink-0 items-center gap-1">
-                            <button
-                              type="button"
-                              aria-label={`Edit kategori ${cat}`}
-                              onClick={() => {
-                                setEditingCategory(cat)
-                                setEditingCategoryValue(cat)
-                              }}
-                              className="flex size-9 items-center justify-center rounded-xl text-neutral-600 hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
-                            >
-                              <PencilIcon className="size-4" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Hapus kategori ${cat}`}
-                              onClick={() => {
-                                setCategories((prev) => {
-                                  const filtered = prev.filter((c) => c !== cat)
-                                  return filtered.includes(
-                                    UNCATEGORIZED_CATEGORY
-                                  )
-                                    ? filtered
-                                    : [...filtered, UNCATEGORIZED_CATEGORY]
-                                })
-                                if (usedCount > 0) {
-                                  setProducts((prev) =>
-                                    prev.map((p) =>
-                                      p.category === cat
-                                        ? {
-                                            ...p,
-                                            category: UNCATEGORIZED_CATEGORY,
-                                          }
-                                        : p
-                                    )
-                                  )
-                                }
-                                if (categoryFilter === cat) {
-                                  setCategoryFilter("Semua")
-                                }
-                                toast.info(
-                                  usedCount > 0
-                                    ? `Kategori "${cat}" dihapus. ${usedCount} produk dipindahkan ke "${UNCATEGORIZED_CATEGORY}".`
-                                    : `Kategori "${cat}" dihapus`
-                                )
-                              }}
-                              className="flex size-9 items-center justify-center rounded-xl text-[#EF4444] hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
-                            >
-                              <Trash2Icon className="size-4" />
-                            </button>
-                          </div>
-                        )}
-                      </>
-                    )}
+                      )}
+                    </div>
                   </div>
                 )
               })}
             </div>
           </div>
+
+          {/* Floating Action Button: Tambah Kategori */}
+          <button
+            type="button"
+            onClick={openCreateCategoryDrawer}
+            aria-label="Tambah kategori baru"
+            title="Tambah Kategori"
+            className="fixed right-5 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-all hover:scale-105 hover:bg-[#95D60A] active:scale-95 md:right-8 md:bottom-8"
+          >
+            <PlusIcon className="size-7 stroke-[2.3]" />
+          </button>
         </div>
       )}
+
+      {/* Drawer Tambah / Edit Kategori & Assign Produk */}
+      <Drawer
+        showSwipeHandle
+        open={categoryDrawerMode !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCategoryDrawerMode(null)
+            setEditingCategory(null)
+          }
+        }}
+      >
+        <DrawerContent className="max-h-[88svh] sm:mx-auto sm:max-w-lg sm:border-x">
+          {categoryDrawerMode && (
+            <>
+              <DrawerHeader className="flex flex-row items-center justify-between border-b px-5 pt-3 pb-3">
+                <div className="text-left">
+                  <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                    {categoryDrawerMode === "create"
+                      ? "Tambah Kategori"
+                      : "Edit Kategori"}
+                  </DrawerTitle>
+                  <DrawerDescription className="text-[12px] text-neutral-500 dark:text-muted-foreground">
+                    {categoryDrawerMode === "create"
+                      ? "Buat kategori baru & pilih produknya"
+                      : "Ubah nama & pilih produk untuk kategori ini"}
+                  </DrawerDescription>
+                </div>
+                <DrawerClose
+                  aria-label="Tutup"
+                  className="flex size-8 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-muted dark:text-foreground"
+                >
+                  <XIcon className="size-4" />
+                </DrawerClose>
+              </DrawerHeader>
+
+              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-category-name">Nama Kategori</Label>
+                  <Input
+                    id="edit-category-name"
+                    disabled={
+                      categoryDrawerMode === "edit" &&
+                      editingCategory === UNCATEGORIZED_CATEGORY
+                    }
+                    value={editingCategoryValue}
+                    onChange={(e) => setEditingCategoryValue(e.target.value)}
+                    placeholder="Contoh: Dessert / Merchandise"
+                    className="h-11 rounded-[14px]"
+                  />
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold tracking-[0.12em] text-neutral-500 uppercase dark:text-muted-foreground">
+                      Assign Produk ({assignedProductIds.length})
+                    </span>
+                  </div>
+
+                  <div className="relative">
+                    <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
+                    <Input
+                      value={assignSearchQuery}
+                      onChange={(e) => setAssignSearchQuery(e.target.value)}
+                      placeholder="Cari produk..."
+                      className="h-10 rounded-[12px] pl-9 text-sm"
+                    />
+                  </div>
+
+                  <div className="max-h-[300px] space-y-1.5 overflow-y-auto pr-0.5">
+                    {assignableProducts.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-muted-foreground">
+                        Produk tidak ditemukan.
+                      </p>
+                    ) : (
+                      assignableProducts.map((product) => {
+                        const checked = assignedProductIds.includes(product.id)
+                        return (
+                          <label
+                            key={product.id}
+                            className={cn(
+                              "flex cursor-pointer items-center gap-3 rounded-[14px] border px-3 py-2.5 transition-colors",
+                              checked
+                                ? "border-[#BBE55E] bg-[#F5FDE6] dark:border-lime-500/40 dark:bg-lime-500/10"
+                                : "border-neutral-100 bg-white hover:bg-neutral-50 dark:border-border dark:bg-card"
+                            )}
+                          >
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(next) => {
+                                setAssignedProductIds((prev) =>
+                                  next
+                                    ? [...prev, product.id]
+                                    : prev.filter((id) => id !== product.id)
+                                )
+                              }}
+                            />
+                            <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-neutral-100 dark:bg-muted">
+                              {product.image ? (
+                                <img
+                                  src={product.image}
+                                  alt={product.name}
+                                  loading="lazy"
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <BoxIcon className="size-4 text-neutral-400" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
+                                {product.name}
+                              </p>
+                              <p className="truncate text-[11px] text-neutral-500 dark:text-muted-foreground">
+                                {product.sku} &bull; Saat ini:{" "}
+                                {product.category}
+                              </p>
+                            </div>
+                          </label>
+                        )
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <DrawerFooter className="flex-row gap-2.5 border-t px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                <DrawerClose
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 flex-1 rounded-[14px] font-bold"
+                    />
+                  }
+                >
+                  Batal
+                </DrawerClose>
+                <Button
+                  type="button"
+                  onClick={handleSaveCategory}
+                  className="h-11 flex-[1.5] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
+                >
+                  <CheckIcon className="size-4 stroke-[2.4]" />
+                  {categoryDrawerMode === "create"
+                    ? "Tambah Kategori"
+                    : "Simpan Perubahan"}
+                </Button>
+              </DrawerFooter>
+            </>
+          )}
+        </DrawerContent>
+      </Drawer>
+
+      {/* Konfirmasi Buang Perubahan Form */}
+      <Drawer
+        open={confirmDiscardOpen}
+        onOpenChange={setConfirmDiscardOpen}
+      >
+        <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+          <DrawerHeader className="px-4 pt-4 pb-2 text-left">
+            <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Buang Perubahan?
+            </DrawerTitle>
+            <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
+              Ada perubahan pada form produk yang belum disimpan. Jika keluar
+              sekarang, perubahan tersebut akan hilang.
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerFooter className="flex-row gap-2.5 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <DrawerClose
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 flex-1 rounded-[14px] font-bold"
+                />
+              }
+            >
+              Lanjut Edit
+            </DrawerClose>
+            <Button
+              type="button"
+              onClick={() => {
+                setConfirmDiscardOpen(false)
+                setSubPage("list")
+              }}
+              className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
+            >
+              Buang Perubahan
+            </Button>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
+
+      {/* Konfirmasi Hapus / Arsipkan Produk */}
+      <Drawer
+        open={confirmDeleteProduct !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDeleteProduct(null)
+        }}
+      >
+        <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+          {confirmDeleteProduct && (
+            <>
+              <DrawerHeader className="px-4 pt-4 pb-2 text-left">
+                <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                  Hapus Produk Permanen?
+                </DrawerTitle>
+                <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
+                  Tindakan ini tidak dapat dibatalkan. Jika hanya ingin
+                  menyembunyikan dari Kasir, gunakan tombol Arsipkan.
+                </DrawerDescription>
+              </DrawerHeader>
+
+              <div className="px-4 py-2">
+                <div className="flex items-center gap-3 rounded-[16px] border border-neutral-100 bg-neutral-50 p-3 dark:border-border dark:bg-muted/40">
+                  <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-white dark:bg-muted">
+                    {confirmDeleteProduct.image ? (
+                      <img
+                        src={confirmDeleteProduct.image}
+                        alt={confirmDeleteProduct.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <BoxIcon className="size-5 text-neutral-400" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-bold text-neutral-950 dark:text-foreground">
+                      {confirmDeleteProduct.name}
+                    </p>
+                    <p className="mt-0.5 truncate font-mono text-[11.5px] text-neutral-500 dark:text-muted-foreground">
+                      {confirmDeleteProduct.sku} &bull;{" "}
+                      {formatRupiah(confirmDeleteProduct.price)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <DrawerFooter className="flex-row gap-2.5 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                <DrawerClose
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 flex-1 rounded-[14px] font-bold"
+                    />
+                  }
+                >
+                  Batal
+                </DrawerClose>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    handleDeleteProduct(confirmDeleteProduct)
+                    setConfirmDeleteProduct(null)
+                  }}
+                  className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
+                >
+                  <Trash2Icon className="size-4" />
+                  Hapus Permanen
+                </Button>
+              </DrawerFooter>
+            </>
+          )}
+        </DrawerContent>
+      </Drawer>
+
+      {/* Drawer Barcode Produk */}
+      <Drawer
+        showSwipeHandle
+        open={barcodeProduct !== null}
+        onOpenChange={(open) => {
+          if (!open) setBarcodeProduct(null)
+        }}
+      >
+        <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+          {barcodeProduct && (
+            <>
+              <DrawerHeader className="flex flex-row items-center justify-between px-5 pt-3 pb-2">
+                <DrawerTitle className="text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                  Barcode Produk
+                </DrawerTitle>
+                <DrawerClose
+                  aria-label="Tutup"
+                  className="flex size-8 items-center justify-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
+                >
+                  <XIcon className="size-5" />
+                </DrawerClose>
+              </DrawerHeader>
+
+              <div className="space-y-4 px-5 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+                <div className="flex flex-col items-center rounded-[22px] border border-neutral-100 bg-white px-5 py-6 text-center shadow-[0_2px_14px_rgba(0,0,0,0.03)] dark:border-border dark:bg-card">
+                  <p className="text-[16px] font-extrabold tracking-tight text-neutral-950 uppercase dark:text-foreground">
+                    {barcodeProduct.name}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] font-bold tracking-[0.12em] text-neutral-400 uppercase dark:text-muted-foreground">
+                    {barcodeProduct.category}
+                  </p>
+
+                  <div className="mt-5 w-full rounded-xl bg-white px-2 py-2">
+                    <BarcodeSvg
+                      value={barcodeProduct.sku || barcodeProduct.barcode}
+                      height={92}
+                      className="h-[92px] w-full"
+                    />
+                  </div>
+
+                  <div className="mt-4 rounded-xl bg-[#F4F5F6] px-4 py-1.5 font-mono text-[13.5px] font-bold tracking-[0.14em] text-neutral-900 dark:bg-muted dark:text-foreground">
+                    {barcodeProduct.sku || barcodeProduct.barcode}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const code = barcodeProduct.sku || barcodeProduct.barcode
+                      try {
+                        await navigator.clipboard.writeText(code)
+                        toast.success(`SKU "${code}" disalin`)
+                      } catch {
+                        toast.error("Gagal menyalin kode")
+                      }
+                    }}
+                    className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-neutral-200 bg-white text-[14px] font-bold text-[#8AD000] transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-lime-400"
+                  >
+                    <CopyIcon className="size-4 stroke-[2.2]" />
+                    <span>Salin SKU</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const code = barcodeProduct.sku || barcodeProduct.barcode
+                      try {
+                        const res = await saveBarcodeAsImage({
+                          value: code,
+                          title: barcodeProduct.name,
+                          subtitle: barcodeProduct.category,
+                        })
+                        if (res === "saved") {
+                          toast.success("Gambar barcode berhasil disimpan")
+                        } else if (res === "downloaded") {
+                          toast.success("Gambar barcode diunduh")
+                        }
+                      } catch {
+                        toast.error("Gagal menyimpan gambar barcode")
+                      }
+                    }}
+                    className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-[#A3E60D] text-[14px] font-bold text-neutral-950 shadow-[0_4px_14px_rgba(163,230,13,0.3)] transition-colors hover:bg-[#95D60A] active:scale-[0.98]"
+                  >
+                    <DownloadIcon className="size-4 stroke-[2.2]" />
+                    <span>Simpan Gambar</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </DrawerContent>
+      </Drawer>
 
       <BarcodeCameraSheet
         open={cameraMode !== null}
@@ -1173,7 +1963,7 @@ export function PosCatalogView({
         }}
         onDetected={(code) => {
           if (cameraMode === "form-barcode") {
-            setForm((prev) => ({ ...prev, barcode: code }))
+            setForm((prev) => ({ ...prev, sku: code, barcode: code }))
             setCameraMode(null)
             toast.success(`Barcode diisi: ${code}`)
           } else {
