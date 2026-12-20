@@ -20,6 +20,7 @@ import {
 import { type PosMenuId } from "@/lib/pos-menu"
 import { cn } from "@/lib/utils"
 import {
+  ArrowRightIcon,
   BoxesIcon,
   BoxIcon,
   CalculatorIcon,
@@ -28,6 +29,7 @@ import {
   ChevronRightIcon,
   CrownIcon,
   HistoryIcon,
+  HomeIcon,
   LayoutGridIcon,
   LogOutIcon,
   PlusIcon,
@@ -35,6 +37,7 @@ import {
   ReceiptTextIcon,
   RefreshCwIcon,
   Settings2Icon,
+  ShoppingCartIcon,
   StoreIcon,
   UsersIcon,
 } from "lucide-react"
@@ -53,6 +56,18 @@ interface DrawerNavGroup {
 }
 
 const DRAWER_GROUPS: DrawerNavGroup[] = [
+  {
+    title: "Utama",
+    items: [
+      {
+        id: "halaman-utama",
+        target: "dashboard",
+        label: "Halaman Utama",
+        icon: HomeIcon,
+        matchActive: true,
+      },
+    ],
+  },
   {
     title: "Katalog & Stok",
     items: [
@@ -169,11 +184,17 @@ export function AppSidebar({
   activeId,
   onSelect,
   storeName,
+  catalogSubPage = "list",
+  onOpenProducts,
+  onOpenCategories,
   ...props
 }: Omit<React.ComponentProps<typeof Sidebar>, "onSelect"> & {
   activeId: PosMenuId
   onSelect: (id: PosMenuId) => void
   storeName?: string
+  catalogSubPage?: "list" | "product-form" | "categories"
+  onOpenProducts?: () => void
+  onOpenCategories?: () => void
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const primaryOutlet = storeName?.trim() || "Tauri POS"
@@ -366,6 +387,32 @@ export function AppSidebar({
           </span>
         </button>
 
+        {/* Special CTA: Buka Kasir (POS) */}
+        <button
+          type="button"
+          onClick={() => handleSelect("kasir")}
+          aria-current={activeId === "kasir" ? "page" : undefined}
+          className={cn(
+            "group mb-5 flex w-full items-center gap-3 rounded-[16px] border px-3 py-2.5 text-left transition-colors active:scale-[0.985]",
+            activeId === "kasir"
+              ? "border-[#A3E60D] bg-[#EAF8C7] text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-foreground"
+              : "border-[#D7F09A] bg-[#F6FDEA] text-neutral-950 hover:bg-[#EFFAD9] dark:border-lime-500/30 dark:bg-lime-500/10 dark:text-foreground"
+          )}
+        >
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-[#A3E60D] text-neutral-950">
+            <ShoppingCartIcon className="size-4.5 stroke-[2.1]" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="block truncate text-[14.5px] font-bold tracking-tight">
+              Kasir (POS)
+            </span>
+            <p className="truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
+              {activeId === "kasir" ? "Aktif sekarang" : "Mulai transaksi baru"}
+            </p>
+          </div>
+          <ArrowRightIcon className="size-4 shrink-0 text-[#6FA800] stroke-[2.1] transition-transform group-hover:translate-x-0.5 dark:text-lime-400" />
+        </button>
+
         {/* Grouped Navigation */}
         <div className="flex flex-col gap-6 pb-4">
           {DRAWER_GROUPS.map((group) => (
@@ -377,12 +424,31 @@ export function AppSidebar({
                 {group.items.map((item) => {
                   const Icon = item.icon
                   const isActive =
-                    Boolean(item.matchActive) && activeId === item.target
+                    item.id === "kategori"
+                      ? activeId === "katalog" &&
+                        catalogSubPage === "categories"
+                      : item.id === "daftar-produk"
+                        ? activeId === "katalog" &&
+                          catalogSubPage !== "categories"
+                        : Boolean(item.matchActive) && activeId === item.target
                   return (
                     <li key={item.id}>
                       <button
                         type="button"
-                        onClick={() => handleSelect(item.target)}
+                        onClick={() => {
+                          if (item.id === "kategori" && onOpenCategories) {
+                            onOpenCategories()
+                            if (isMobile) setOpenMobile(false)
+                          } else if (
+                            item.id === "daftar-produk" &&
+                            onOpenProducts
+                          ) {
+                            onOpenProducts()
+                            if (isMobile) setOpenMobile(false)
+                          } else {
+                            handleSelect(item.target)
+                          }
+                        }}
                         aria-current={isActive ? "page" : undefined}
                         className={cn(
                           "flex w-full items-center gap-3.5 rounded-2xl px-2 py-2.5 text-left transition-colors active:scale-[0.985]",

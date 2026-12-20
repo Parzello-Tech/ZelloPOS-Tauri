@@ -88,6 +88,28 @@ function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
 
 export function App() {
   const [activeMenu, setActiveMenu] = useState<PosMenuId>("dashboard");
+  const [catalogInitialSubPage, setCatalogInitialSubPage] = useState<
+    "list" | "categories"
+  >("list");
+  const [catalogSubPageKey, setCatalogSubPageKey] = useState(0);
+  const [catalogSubPage, setCatalogSubPage] = useState<
+    "list" | "product-form" | "categories"
+  >("list");
+  const [categoriesFromDashboard, setCategoriesFromDashboard] = useState(false);
+
+  const openCatalogList = () => {
+    setCategoriesFromDashboard(false);
+    setCatalogInitialSubPage("list");
+    setCatalogSubPageKey((k) => k + 1);
+    setActiveMenu("katalog");
+  };
+
+  const openCatalogCategories = (fromDashboard = false) => {
+    setCategoriesFromDashboard(fromDashboard);
+    setCatalogInitialSubPage("categories");
+    setCatalogSubPageKey((k) => k + 1);
+    setActiveMenu("katalog");
+  };
   const [products, setProducts] = useState<PosProduct[]>(INITIAL_POS_PRODUCTS);
   const [categories, setCategories] = useState<PosCategory[]>(
     INITIAL_POS_CATEGORIES
@@ -173,21 +195,28 @@ export function App() {
           activeId={activeMenu}
           onSelect={setActiveMenu}
           storeName={storeSettings.storeName}
+          catalogSubPage={catalogSubPage}
+          onOpenProducts={openCatalogList}
+          onOpenCategories={() => openCatalogCategories(false)}
         />
         <SidebarInset>
-          {activeMenu !== "katalog" && (
-            <SiteHeader
-              activeId={activeMenu}
-              lowStockCount={lowStockCount}
-              pendingSyncCount={pendingSyncCount}
-              onNavigate={setActiveMenu}
-            />
-          )}
+          {activeMenu !== "katalog" &&
+            activeMenu !== "stok" &&
+            activeMenu !== "mutasi" && (
+              <SiteHeader
+                activeId={activeMenu}
+                lowStockCount={lowStockCount}
+                pendingSyncCount={pendingSyncCount}
+                onNavigate={setActiveMenu}
+              />
+            )}
           <div className="flex flex-1 flex-col">
             <div className="@container/main flex flex-1 flex-col gap-2">
               <div
                 className={
-                  activeMenu === "katalog"
+                  activeMenu === "katalog" ||
+                  activeMenu === "stok" ||
+                  activeMenu === "mutasi"
                     ? "flex flex-col gap-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:pb-6"
                     : "flex flex-col gap-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6"
                 }
@@ -196,6 +225,8 @@ export function App() {
                   <PosDashboardView
                     products={products}
                     onNavigate={setActiveMenu}
+                    onOpenProducts={openCatalogList}
+                    onOpenCategories={() => openCatalogCategories(true)}
                   />
                 ) : activeMenu === "kasir" ? (
                   <PosCashierView
@@ -215,6 +246,17 @@ export function App() {
                     categories={categories}
                     setCategories={setCategories}
                     onBack={() => setActiveMenu("dashboard")}
+                    onCategoriesBack={
+                      categoriesFromDashboard
+                        ? () => {
+                            setCategoriesFromDashboard(false);
+                            setActiveMenu("dashboard");
+                          }
+                        : undefined
+                    }
+                    initialSubPage={catalogInitialSubPage}
+                    subPageKey={catalogSubPageKey}
+                    onSubPageChange={setCatalogSubPage}
                   />
                 ) : activeMenu === "stok" ? (
                   <PosStockView
@@ -222,6 +264,8 @@ export function App() {
                     setProducts={setProducts}
                     stockMovements={stockMovements}
                     setStockMovements={setStockMovements}
+                    onBack={() => setActiveMenu("dashboard")}
+                    onOpenHistory={() => setActiveMenu("mutasi")}
                   />
                 ) : activeMenu === "mutasi" ? (
                   <PosStockMutationView
@@ -229,6 +273,7 @@ export function App() {
                     setProducts={setProducts}
                     stockMovements={stockMovements}
                     setStockMovements={setStockMovements}
+                    onBack={() => setActiveMenu("stok")}
                   />
                 ) : activeMenu === "laporan" ? (
                   <PosReportsView

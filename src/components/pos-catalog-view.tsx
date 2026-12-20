@@ -48,10 +48,12 @@ import {
   LayersIcon,
   LayoutGridIcon,
   PackageIcon,
+  PackageSearchIcon,
   PencilIcon,
   PlusIcon,
   QrCodeIcon,
   RefreshCwIcon,
+  RotateCcwIcon,
   ScanBarcodeIcon,
   SearchIcon,
   SquarePenIcon,
@@ -95,12 +97,20 @@ export function PosCatalogView({
   categories,
   setCategories,
   onBack,
+  onCategoriesBack,
+  initialSubPage = "list",
+  subPageKey = 0,
+  onSubPageChange,
 }: {
   products: PosProduct[]
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
   categories: PosCategory[]
   setCategories: React.Dispatch<React.SetStateAction<PosCategory[]>>
   onBack?: () => void
+  onCategoriesBack?: () => void
+  initialSubPage?: "list" | "categories"
+  subPageKey?: number
+  onSubPageChange?: (subPage: "list" | "product-form" | "categories") => void
 }) {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [categoryFilter, setCategoryFilter] = React.useState<string>("Semua")
@@ -116,7 +126,15 @@ export function PosCatalogView({
 
   const [subPage, setSubPage] = React.useState<
     "list" | "product-form" | "categories"
-  >("list")
+  >(initialSubPage)
+
+  React.useEffect(() => {
+    setSubPage(initialSubPage)
+  }, [initialSubPage, subPageKey])
+
+  React.useEffect(() => {
+    onSubPageChange?.(subPage)
+  }, [subPage, onSubPageChange])
   const [form, setForm] = React.useState<ProductFormState>(EMPTY_FORM)
   const [initialFormSnapshot, setInitialFormSnapshot] = React.useState<string>(
     () => JSON.stringify(EMPTY_FORM)
@@ -765,8 +783,36 @@ export function PosCatalogView({
 
       {/* Daftar Kartu Produk */}
       {filteredProducts.length === 0 ? (
-        <div className="rounded-[18px] border border-dashed py-12 text-center text-sm text-muted-foreground">
-          Produk tidak ditemukan.
+        <div className="flex flex-col items-center justify-center rounded-[22px] border border-dashed border-neutral-200 bg-white px-6 py-12 text-center shadow-[0_2px_10px_rgba(0,0,0,0.015)] dark:border-border dark:bg-card">
+          <div className="mb-3.5 flex size-16 items-center justify-center rounded-[20px] bg-[#F3FAE6] text-[#7BC100] dark:bg-lime-500/15 dark:text-lime-400">
+            <PackageSearchIcon className="size-8 stroke-[1.75]" />
+          </div>
+          <p className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+            {statusFilter === "archived"
+              ? "Belum ada produk diarsipkan"
+              : "Tidak ada produk ditemukan"}
+          </p>
+          <p className="mt-1 max-w-[260px] text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+            {statusFilter === "archived"
+              ? "Produk yang Anda arsipkan akan tampil di sini."
+              : "Coba ubah kata kunci pencarian atau reset filter kategori."}
+          </p>
+          {(searchQuery.trim() !== "" ||
+            categoryFilter !== "Semua" ||
+            statusFilter !== "active") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("")
+                setCategoryFilter("Semua")
+                setStatusFilter("active")
+              }}
+              className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-[#B5E354] bg-[#F2FBE0] px-4 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#E7F6C8] active:scale-95 dark:border-lime-500/40 dark:bg-lime-500/15 dark:text-lime-200"
+            >
+              <RotateCcwIcon className="size-3.5 stroke-[2.2]" />
+              <span>Reset Filter</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-2.5 pb-20 md:pb-24">
@@ -1475,8 +1521,16 @@ export function PosCatalogView({
           <div className="sticky top-0 z-20 -mx-4 flex items-center gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
             <button
               type="button"
-              onClick={() => setSubPage("list")}
-              aria-label="Kembali ke katalog"
+              onClick={() => {
+                if (onCategoriesBack) {
+                  onCategoriesBack()
+                } else {
+                  setSubPage("list")
+                }
+              }}
+              aria-label={
+                onCategoriesBack ? "Kembali ke Home" : "Kembali ke katalog"
+              }
               className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
             >
               <ChevronLeftIcon className="size-5 stroke-[2.2]" />

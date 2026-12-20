@@ -1,16 +1,5 @@
 import * as React from "react"
-import { toast } from "sonner"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
@@ -19,585 +8,515 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
   type PosProduct,
   type PosStockMovement,
-  type StockMovementType,
 } from "@/lib/pos-catalog"
+import { cn } from "@/lib/utils"
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  DownloadIcon,
-  PlusIcon,
+  ArrowDownLeftIcon,
+  ArrowUpDownIcon,
+  ArrowUpRightIcon,
+  CalendarIcon,
+  ChevronLeftIcon,
+  PackageSearchIcon,
+  RotateCcwIcon,
   SearchIcon,
+  ShoppingBagIcon,
 } from "lucide-react"
 
-interface SkuOption {
-  key: string
-  productId: string
-  variantId?: string
-  productName: string
-  variantName?: string
-  sku: string
-  stock: number
+type MutationFilter = "all" | "sale" | "in" | "out"
+type PeriodFilter = "all" | "today" | "yesterday" | "7d" | "30d" | "range"
+type MutationSortMode = "newest" | "oldest" | "largest" | "smallest"
+
+function classifyMovement(movement: PosStockMovement): "sale" | "in" | "out" {
+  if (movement.type === "Penjualan") return "sale"
+  if (movement.delta >= 0) return "in"
+  return "out"
 }
 
-const MUTATION_TYPES: StockMovementType[] = [
-  "Restock",
-  "Opname",
-  "Penjualan",
-  "Retur",
-  "Rusak / Hilang",
-  "Transfer",
-]
+function movementSourceLabel(movement: PosStockMovement): string {
+  if (movement.type === "Penjualan") return "Kasir"
+  if (movement.note?.trim()) return movement.note.trim()
+  return movement.type
+}
 
-const MANUAL_MUTATION_TYPES: StockMovementType[] = [
-  "Restock",
-  "Retur",
-  "Opname",
-  "Rusak / Hilang",
-  "Transfer",
-]
-
-function movementBadgeVariant(
-  type: StockMovementType
-): "default" | "secondary" | "destructive" | "outline" {
-  switch (type) {
-    case "Restock":
-    case "Retur":
-      return "secondary"
-    case "Opname":
-      return "outline"
-    case "Penjualan":
-    case "Rusak / Hilang":
-    case "Transfer":
-      return "destructive"
+function movementDateMeta(index: number): {
+  dateKey: string
+  dateLabel: string
+} {
+  if (index < 2) {
+    return { dateKey: "2026-12-20", dateLabel: "Hari Ini, 20 Des 2026" }
   }
+  if (index < 5) {
+    return { dateKey: "2026-12-19", dateLabel: "Kemarin, 19 Des 2026" }
+  }
+  if (index < 8) {
+    return { dateKey: "2026-12-17", dateLabel: "Kamis, 17 Des 2026" }
+  }
+  return { dateKey: "2026-12-14", dateLabel: "Senin, 14 Des 2026" }
 }
 
 export function PosStockMutationView({
-  products,
-  setProducts,
   stockMovements,
-  setStockMovements,
+  onBack,
 }: {
   products: PosProduct[]
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
   stockMovements: PosStockMovement[]
   setStockMovements: React.Dispatch<React.SetStateAction<PosStockMovement[]>>
+  onBack?: () => void
 }) {
   const [searchQuery, setSearchQuery] = React.useState("")
-  const [typeFilter, setTypeFilter] = React.useState<string>("Semua")
-  const [directionFilter, setDirectionFilter] = React.useState<
-    "all" | "in" | "out"
-  >("all")
+  const [typeFilter, setTypeFilter] = React.useState<MutationFilter>("all")
+  const [periodFilter, setPeriodFilter] = React.useState<PeriodFilter>("all")
+  const [rangeStart, setRangeStart] = React.useState("")
+  const [rangeEnd, setRangeEnd] = React.useState("")
+  const [sortMode, setSortMode] = React.useState<MutationSortMode>("newest")
 
-  // Sheet Catat Mutasi Manual
-  const [sheetOpen, setSheetOpen] = React.useState(false)
-  const [selectedSkuKey, setSelectedSkuKey] = React.useState<string>("")
-  const [mutationType, setMutationType] =
-    React.useState<StockMovementType>("Restock")
-  const [qtyInput, setQtyInput] = React.useState<number>(1)
-  const [noteInput, setNoteInput] = React.useState("")
-
-  const skuOptions = React.useMemo<SkuOption[]>(() => {
-    const list: SkuOption[] = []
-    for (const p of products) {
-      if (p.archived) continue
-      if (p.variants && p.variants.length > 0) {
-        for (const v of p.variants) {
-          list.push({
-            key: `${p.id}:${v.id}`,
-            productId: p.id,
-            variantId: v.id,
-            productName: p.name,
-            variantName: v.name,
-            sku: v.sku,
-            stock: v.stock,
-          })
-        }
-      } else {
-        list.push({
-          key: p.id,
-          productId: p.id,
-          productName: p.name,
-          sku: p.sku,
-          stock: p.stock,
-        })
-      }
+  const counts = React.useMemo(() => {
+    let sale = 0
+    let incoming = 0
+    let outgoing = 0
+    for (const m of stockMovements) {
+      const cat = classifyMovement(m)
+      if (cat === "sale") sale += 1
+      else if (cat === "in") incoming += 1
+      else outgoing += 1
     }
-    return list
-  }, [products])
+    return {
+      all: stockMovements.length,
+      sale,
+      in: incoming,
+      out: outgoing,
+    }
+  }, [stockMovements])
 
   const filteredMovements = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return stockMovements.filter((m) => {
-      if (typeFilter !== "Semua" && m.type !== typeFilter) return false
-      if (directionFilter === "in" && m.delta <= 0) return false
-      if (directionFilter === "out" && m.delta >= 0) return false
+    const indexed = stockMovements.map((m, idx) => {
+      const meta = movementDateMeta(idx)
+      return {
+        movement: m,
+        dateKey: meta.dateKey,
+        dateLabel: meta.dateLabel,
+        order: idx,
+      }
+    })
+
+    const list = indexed.filter(({ movement, dateKey }) => {
+      const cat = classifyMovement(movement)
+      if (typeFilter !== "all" && cat !== typeFilter) return false
+      if (periodFilter === "today" && dateKey !== "2026-12-20") return false
+      if (periodFilter === "yesterday" && dateKey !== "2026-12-19") return false
+      if (periodFilter === "7d" && dateKey < "2026-12-14") return false
+      if (periodFilter === "range") {
+        if (rangeStart && dateKey < rangeStart) return false
+        if (rangeEnd && dateKey > rangeEnd) return false
+      }
       if (!q) return true
       return (
-        m.productName.toLowerCase().includes(q) ||
-        (m.variantName?.toLowerCase().includes(q) ?? false) ||
-        m.sku.toLowerCase().includes(q) ||
-        m.note.toLowerCase().includes(q)
+        movement.productName.toLowerCase().includes(q) ||
+        movement.sku.toLowerCase().includes(q) ||
+        movement.type.toLowerCase().includes(q) ||
+        (movement.note ?? "").toLowerCase().includes(q)
       )
     })
-  }, [stockMovements, searchQuery, typeFilter, directionFilter])
 
-  const stats = React.useMemo(() => {
-    let totalIn = 0
-    let totalOut = 0
-    for (const m of filteredMovements) {
-      if (m.delta > 0) totalIn += m.delta
-      else if (m.delta < 0) totalOut += Math.abs(m.delta)
+    if (sortMode === "oldest") {
+      return [...list].reverse()
     }
-    return {
-      count: filteredMovements.length,
-      totalIn,
-      totalOut,
-      net: totalIn - totalOut,
+    if (sortMode === "largest") {
+      return [...list].sort(
+        (a, b) => Math.abs(b.movement.delta) - Math.abs(a.movement.delta)
+      )
     }
+    if (sortMode === "smallest") {
+      return [...list].sort(
+        (a, b) => Math.abs(a.movement.delta) - Math.abs(b.movement.delta)
+      )
+    }
+    return list
+  }, [
+    stockMovements,
+    searchQuery,
+    typeFilter,
+    periodFilter,
+    rangeStart,
+    rangeEnd,
+    sortMode,
+  ])
+
+  const sortLabel =
+    sortMode === "newest"
+      ? "Terbaru"
+      : sortMode === "oldest"
+        ? "Terlama"
+        : sortMode === "largest"
+          ? "Terbesar"
+          : "Terkecil"
+
+  const groupedMovements = React.useMemo(() => {
+    const groups: {
+      dateLabel: string
+      items: PosStockMovement[]
+    }[] = []
+    for (const entry of filteredMovements) {
+      const last = groups[groups.length - 1]
+      if (last && last.dateLabel === entry.dateLabel) {
+        last.items.push(entry.movement)
+      } else {
+        groups.push({ dateLabel: entry.dateLabel, items: [entry.movement] })
+      }
+    }
+    return groups
   }, [filteredMovements])
 
-  const selectedOption = React.useMemo(
-    () => skuOptions.find((o) => o.key === selectedSkuKey) ?? skuOptions[0],
-    [skuOptions, selectedSkuKey]
-  )
-
-  const computedDelta = React.useMemo(() => {
-    if (mutationType === "Restock" || mutationType === "Retur") {
-      return Math.abs(qtyInput)
-    }
-    if (mutationType === "Rusak / Hilang" || mutationType === "Transfer") {
-      return -Math.abs(qtyInput)
-    }
-    // Opname: langsung pakai angka +/- dari input
-    return qtyInput
-  }, [mutationType, qtyInput])
-
-  const openCreateSheet = () => {
-    if (skuOptions.length > 0 && !selectedSkuKey) {
-      setSelectedSkuKey(skuOptions[0].key)
-    }
-    setMutationType("Restock")
-    setQtyInput(5)
-    setNoteInput("")
-    setSheetOpen(true)
-  }
-
-  const handleSaveMutation = () => {
-    if (!selectedOption) {
-      toast.error("Pilih produk / SKU terlebih dahulu")
-      return
-    }
-    if (computedDelta === 0) {
-      toast.error("Jumlah perubahan stok tidak boleh 0")
-      return
-    }
-
-    const beforeStock = selectedOption.stock
-    const afterStock = beforeStock + computedDelta
-
-    setProducts((prev) =>
-      prev.map((product) => {
-        if (product.id !== selectedOption.productId) return product
-        if (
-          selectedOption.variantId &&
-          product.variants &&
-          product.variants.length > 0
-        ) {
-          const updatedVariants = product.variants.map((v) =>
-            v.id === selectedOption.variantId ? { ...v, stock: afterStock } : v
-          )
-          const totalStock = updatedVariants.reduce(
-            (sum, v) => sum + v.stock,
-            0
-          )
-          return { ...product, variants: updatedVariants, stock: totalStock }
-        }
-        return { ...product, stock: afterStock }
-      })
-    )
-
-    const now = new Date()
-    const timestamp = now.toLocaleTimeString("id-ID", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-    const newMovement: PosStockMovement = {
-      id: `MOV-${Date.now()}`,
-      timestamp,
-      productId: selectedOption.productId,
-      variantId: selectedOption.variantId,
-      productName: selectedOption.productName,
-      variantName: selectedOption.variantName,
-      sku: selectedOption.sku,
-      type: mutationType,
-      delta: computedDelta,
-      beforeStock,
-      afterStock,
-      note: noteInput.trim() || mutationType,
-    }
-    setStockMovements((prev) => [newMovement, ...prev])
-    setSheetOpen(false)
-    toast.success(
-      `Mutasi ${mutationType} dicatat: ${selectedOption.productName} (${
-        computedDelta > 0 ? `+${computedDelta}` : computedDelta
-      })`
-    )
-  }
-
-  const handleExportCsv = () => {
-    if (filteredMovements.length === 0) {
-      toast.error("Tidak ada data mutasi untuk diekspor")
-      return
-    }
-    const headers = [
-      "ID",
-      "Waktu",
-      "Produk",
-      "Varian",
-      "SKU",
-      "Jenis Mutasi",
-      "Perubahan",
-      "Stok Sebelum",
-      "Stok Sesudah",
-      "Catatan",
-    ]
-    const escapeCsv = (val: string | number | undefined) => {
-      const str = String(val ?? "")
-      return `"${str.replace(/"/g, '""')}"`
-    }
-    const rows = filteredMovements.map((m) =>
-      [
-        m.id,
-        m.timestamp,
-        m.productName,
-        m.variantName ?? "",
-        m.sku,
-        m.type,
-        m.delta,
-        m.beforeStock,
-        m.afterStock,
-        m.note,
-      ]
-        .map(escapeCsv)
-        .join(",")
-    )
-    const csvContent = [headers.join(","), ...rows].join("\n")
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = `mutasi-stok-${new Date().toISOString().slice(0, 10)}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-    toast.success("Riwayat mutasi stok berhasil diekspor ke CSV")
-  }
+  const periodLabel =
+    periodFilter === "all"
+      ? "Semua Waktu"
+      : periodFilter === "today"
+        ? "Hari Ini"
+        : periodFilter === "yesterday"
+          ? "Kemarin"
+          : periodFilter === "7d"
+            ? "7 Hari"
+            : periodFilter === "30d"
+              ? "30 Hari"
+              : "Rentang Waktu"
 
   return (
-    <div className="space-y-4 px-4 lg:px-6">
-      {/* KPI Mutasi Stok */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Total Mutasi</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">{stats.count}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1">
-              <ArrowUpIcon className="size-3.5 text-emerald-500" />
-              Barang Masuk (+)
-            </CardDescription>
-            <CardTitle className="text-2xl tabular-nums text-emerald-600 dark:text-emerald-400">
-              +{stats.totalIn}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1">
-              <ArrowDownIcon className="size-3.5 text-destructive" />
-              Barang Keluar (-)
-            </CardDescription>
-            <CardTitle className="text-2xl tabular-nums text-destructive">
-              -{stats.totalOut}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Selisih Bersih (Net)</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {stats.net > 0 ? `+${stats.net}` : stats.net}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+    <div className="flex flex-col gap-3.5 px-4 lg:px-6">
+      {/* Sticky Header Riwayat Stok */}
+      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
+        <div className="flex min-w-0 items-center gap-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Kembali"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+            >
+              <ChevronLeftIcon className="size-5 stroke-[2.2]" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <h1 className="truncate text-[18px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
+              Riwayat Stok
+            </h1>
+            <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+              Audit mutasi &amp; aktivitas stok produk
+            </p>
+          </div>
+        </div>
+
+        <Select
+          value={sortMode}
+          onValueChange={(val) => {
+            if (
+              val === "newest" ||
+              val === "oldest" ||
+              val === "largest" ||
+              val === "smallest"
+            ) {
+              setSortMode(val)
+            }
+          }}
+        >
+          <SelectTrigger
+            className={cn(
+              "w-[116px] shrink-0 rounded-full border px-3 text-[12.5px] font-bold data-[size=default]:h-10",
+              sortMode !== "newest"
+                ? "border-[#B5E354] bg-[#F2FBE0] text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
+                : "border-neutral-200/80 bg-neutral-100/80 text-neutral-800 dark:border-border dark:bg-muted dark:text-foreground"
+            )}
+          >
+            <ArrowUpDownIcon
+              className={cn(
+                "size-3.5 shrink-0 stroke-[2.2]",
+                sortMode !== "newest" ? "text-[#6FA800]" : "text-neutral-500"
+              )}
+            />
+            <SelectValue>{sortLabel}</SelectValue>
+          </SelectTrigger>
+          <SelectContent align="end">
+            <SelectItem value="newest">Terbaru</SelectItem>
+            <SelectItem value="oldest">Terlama</SelectItem>
+            <SelectItem value="largest">Mutasi Terbesar</SelectItem>
+            <SelectItem value="smallest">Mutasi Terkecil</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
-      {/* Tabel Mutasi Stok */}
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="text-base">Riwayat Mutasi Stok</CardTitle>
-            <CardDescription>
-              Log lengkap keluar-masuk stok dari penjualan kasir, restock,
-              opname, retur, hingga barang rusak/transfer
-            </CardDescription>
+      {/* Baris Cari + Periode */}
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari riwayat produk..."
+            className="h-11 rounded-[14px] border-neutral-200/80 bg-white pl-10 text-sm dark:border-border dark:bg-card"
+          />
+        </div>
+
+        <Select
+          value={periodFilter}
+          onValueChange={(val) => {
+            if (
+              val === "all" ||
+              val === "today" ||
+              val === "yesterday" ||
+              val === "7d" ||
+              val === "30d" ||
+              val === "range"
+            ) {
+              setPeriodFilter(val)
+            }
+          }}
+        >
+          <SelectTrigger className="w-[152px] shrink-0 rounded-[14px] border-neutral-200/80 bg-white px-3 text-[13px] font-semibold text-neutral-800 data-[size=default]:h-11 dark:border-border dark:bg-card dark:text-foreground">
+            <CalendarIcon className="size-3.5 shrink-0 text-neutral-500" />
+            <SelectValue>{periodLabel}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Semua Waktu</SelectItem>
+            <SelectItem value="today">Hari Ini</SelectItem>
+            <SelectItem value="yesterday">Kemarin</SelectItem>
+            <SelectItem value="7d">7 Hari</SelectItem>
+            <SelectItem value="30d">30 Hari</SelectItem>
+            <SelectItem value="range">Pilih Rentang...</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Input Rentang Waktu Kustom */}
+      {periodFilter === "range" && (
+        <div className="grid grid-cols-2 gap-2.5 rounded-[16px] border border-[#CBEF78] bg-[#F6FDEA] p-3 dark:border-lime-500/40 dark:bg-lime-500/10">
+          <div className="space-y-1">
+            <label
+              htmlFor="mutation-range-start"
+              className="text-[11px] font-bold tracking-wide text-neutral-600 uppercase dark:text-muted-foreground"
+            >
+              Dari Tanggal
+            </label>
+            <Input
+              id="mutation-range-start"
+              type="date"
+              value={rangeStart}
+              onChange={(e) => setRangeStart(e.target.value)}
+              className="h-9 rounded-xl bg-white text-xs dark:bg-card"
+            />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleExportCsv}>
-              <DownloadIcon className="size-4" />
-              Ekspor CSV
-            </Button>
-            <Button size="sm" onClick={openCreateSheet}>
-              <PlusIcon className="size-4" />
-              Catat Mutasi
-            </Button>
+          <div className="space-y-1">
+            <label
+              htmlFor="mutation-range-end"
+              className="text-[11px] font-bold tracking-wide text-neutral-600 uppercase dark:text-muted-foreground"
+            >
+              Sampai Tanggal
+            </label>
+            <Input
+              id="mutation-range-end"
+              type="date"
+              value={rangeEnd}
+              onChange={(e) => setRangeEnd(e.target.value)}
+              className="h-9 rounded-xl bg-white text-xs dark:bg-card"
+            />
           </div>
-        </CardHeader>
+        </div>
+      )}
 
-        <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="relative flex-1 md:max-w-sm">
-              <SearchIcon className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari produk, SKU, atau catatan..."
-                className="pl-9"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={typeFilter}
-                onValueChange={(v) => {
-                  if (v) setTypeFilter(v)
-                }}
-              >
-                <SelectTrigger className="w-44">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Semua">Semua Jenis</SelectItem>
-                  {MUTATION_TYPES.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={directionFilter}
-                onValueChange={(v) => {
-                  if (v === "all" || v === "in" || v === "out") {
-                    setDirectionFilter(v)
-                  }
-                }}
-              >
-                <SelectTrigger className="w-36">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Masuk & Keluar</SelectItem>
-                  <SelectItem value="in">Masuk (+)</SelectItem>
-                  <SelectItem value="out">Keluar (-)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="overflow-hidden rounded-lg border">
-            <Table>
-              <TableHeader className="bg-muted/50">
-                <TableRow>
-                  <TableHead>Waktu</TableHead>
-                  <TableHead>Produk / Varian</TableHead>
-                  <TableHead>SKU</TableHead>
-                  <TableHead>Jenis Mutasi</TableHead>
-                  <TableHead className="text-right">Perubahan</TableHead>
-                  <TableHead className="text-right">Stok (Awal → Akhir)</TableHead>
-                  <TableHead>Catatan</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredMovements.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={7}
-                      className="h-24 text-center text-muted-foreground"
-                    >
-                      Tidak ada catatan mutasi stok yang cocok.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredMovements.map((m) => (
-                    <TableRow key={m.id}>
-                      <TableCell className="tabular-nums text-muted-foreground">
-                        {m.timestamp}
-                      </TableCell>
-                      <TableCell>
-                        <div className="font-medium">{m.productName}</div>
-                        {m.variantName && (
-                          <div className="text-xs text-muted-foreground">
-                            {m.variantName}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">{m.sku}</TableCell>
-                      <TableCell>
-                        <Badge variant={movementBadgeVariant(m.type)}>
-                          {m.type}
-                        </Badge>
-                      </TableCell>
-                      <TableCell
-                        className={`text-right font-semibold tabular-nums ${
-                          m.delta > 0
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-destructive"
-                        }`}
-                      >
-                        {m.delta > 0 ? `+${m.delta}` : m.delta}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        <span className="text-xs text-muted-foreground">
-                          {m.beforeStock} →{" "}
-                        </span>
-                        <span className="font-medium">{m.afterStock}</span>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {m.note}
-                      </TableCell>
-                    </TableRow>
-                  ))
+      {/* Chip Filter Jenis Mutasi */}
+      <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+        {[
+          {
+            id: "all" as MutationFilter,
+            label: "Semua",
+            count: counts.all,
+            badgeClass: "bg-neutral-100 text-neutral-600 dark:bg-muted",
+          },
+          {
+            id: "sale" as MutationFilter,
+            label: "Penjualan",
+            count: counts.sale,
+            badgeClass:
+              "bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300",
+          },
+          {
+            id: "in" as MutationFilter,
+            label: "Stok Masuk",
+            count: counts.in,
+            badgeClass:
+              "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300",
+          },
+          {
+            id: "out" as MutationFilter,
+            label: "Stok Keluar",
+            count: counts.out,
+            badgeClass:
+              "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300",
+          },
+        ].map((chip) => {
+          const isActive = typeFilter === chip.id
+          return (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setTypeFilter(chip.id)}
+              className={cn(
+                "flex h-9 shrink-0 items-center gap-1.5 rounded-[11px] border px-3.5 text-[13px] whitespace-nowrap transition-all active:scale-95",
+                isActive
+                  ? "border-[#B5E354] bg-[#F2FBE0] font-bold text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
+                  : "border-neutral-200/80 bg-white font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
+              )}
+            >
+              <span>{chip.label}</span>
+              <span
+                className={cn(
+                  "rounded-md px-1.5 py-0.5 text-[10.5px] font-bold leading-none tabular-nums",
+                  isActive
+                    ? "bg-[#DDF5A8] text-[#3F6212] dark:bg-lime-500/30 dark:text-lime-100"
+                    : chip.badgeClass
                 )}
-              </TableBody>
-            </Table>
+              >
+                {chip.count}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Daftar Riwayat Mutasi Dikelompokkan per Tanggal */}
+      {groupedMovements.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-[22px] border border-dashed border-neutral-200 bg-white px-6 py-12 text-center shadow-[0_2px_10px_rgba(0,0,0,0.015)] dark:border-border dark:bg-card">
+          <div className="mb-3.5 flex size-16 items-center justify-center rounded-[20px] bg-[#F3FAE6] text-[#7BC100] dark:bg-lime-500/15 dark:text-lime-400">
+            <PackageSearchIcon className="size-8 stroke-[1.75]" />
           </div>
-        </CardContent>
-      </Card>
-
-      {/* Sheet Catat Mutasi Manual */}
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>Catat Mutasi Stok</SheetTitle>
-            <SheetDescription>
-              Tambahkan mutasi stok manual dan perbarui stok produk secara
-              otomatis.
-            </SheetDescription>
-          </SheetHeader>
-
-          <div className="space-y-4 px-4">
-            <div className="space-y-1.5">
-              <Label>Produk / SKU</Label>
-              <Select
-                value={selectedOption?.key ?? ""}
-                onValueChange={(val) => {
-                  if (val) setSelectedSkuKey(val)
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Pilih produk..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {skuOptions.map((opt) => (
-                    <SelectItem key={opt.key} value={opt.key}>
-                      {opt.productName}
-                      {opt.variantName ? ` (${opt.variantName})` : ""} — Stok{" "}
-                      {opt.stock}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Jenis Mutasi</Label>
-              <Select
-                value={mutationType}
-                onValueChange={(val) => {
-                  if (val) setMutationType(val as StockMovementType)
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {MANUAL_MUTATION_TYPES.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="mutation-qty">
-                {mutationType === "Opname"
-                  ? "Selisih Penyesuaian (+/-)"
-                  : mutationType === "Restock" || mutationType === "Retur"
-                    ? "Jumlah Masuk (+)"
-                    : "Jumlah Keluar (-)"}
-              </Label>
-              <Input
-                id="mutation-qty"
-                type="number"
-                value={qtyInput}
-                onChange={(e) => setQtyInput(Number(e.target.value) || 0)}
-                className="text-lg font-semibold tabular-nums"
-              />
-            </div>
-
-            {selectedOption && (
-              <div className="flex items-center justify-between rounded-lg bg-muted p-3 text-sm">
-                <span>Estimasi Stok</span>
-                <span className="font-bold tabular-nums">
-                  {selectedOption.stock} →{" "}
-                  {selectedOption.stock + computedDelta} unit
+          <p className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+            Tidak ada riwayat mutasi
+          </p>
+          <p className="mt-1 max-w-[260px] text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Coba ubah kata kunci pencarian atau reset filter yang sedang aktif.
+          </p>
+          {(searchQuery.trim() !== "" ||
+            typeFilter !== "all" ||
+            periodFilter !== "all") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("")
+                setTypeFilter("all")
+                setPeriodFilter("all")
+                setRangeStart("")
+                setRangeEnd("")
+              }}
+              className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-[#B5E354] bg-[#F2FBE0] px-4 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#E7F6C8] active:scale-95 dark:border-lime-500/40 dark:bg-lime-500/15 dark:text-lime-200"
+            >
+              <RotateCcwIcon className="size-3.5 stroke-[2.2]" />
+              <span>Reset Filter</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4 pb-4">
+          {groupedMovements.map((group) => (
+            <div key={group.dateLabel} className="space-y-2">
+              <div className="flex items-center gap-2 px-0.5">
+                <span className="text-[12px] font-bold text-neutral-600 dark:text-muted-foreground">
+                  {group.dateLabel}
+                </span>
+                <span className="text-[11.5px] font-semibold text-neutral-400 tabular-nums">
+                  ({group.items.length})
                 </span>
               </div>
-            )}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="mutation-note">Catatan / Alasan</Label>
-              <Input
-                id="mutation-note"
-                value={noteInput}
-                onChange={(e) => setNoteInput(e.target.value)}
-                placeholder="Contoh: Kirim ke cabang B / Kemasan bocor"
-              />
+              <div className="flex flex-col gap-2">
+                {group.items.map((movement) => {
+                  const cat = classifyMovement(movement)
+                  const isPositive = movement.delta >= 0
+
+                  return (
+                    <div
+                      key={movement.id}
+                      className="flex items-center gap-3 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card"
+                    >
+                      {/* Ikon Jenis Mutasi */}
+                      <div
+                        className={cn(
+                          "flex size-10 shrink-0 items-center justify-center rounded-[13px]",
+                          cat === "sale"
+                            ? "bg-orange-50 text-orange-500 dark:bg-orange-500/15 dark:text-orange-400"
+                            : cat === "in"
+                              ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400"
+                              : "bg-rose-50 text-rose-500 dark:bg-rose-500/15 dark:text-rose-400"
+                        )}
+                      >
+                        {cat === "sale" ? (
+                          <ShoppingBagIcon className="size-4.5 stroke-[2]" />
+                        ) : cat === "in" ? (
+                          <ArrowDownLeftIcon className="size-5 stroke-[2.2]" />
+                        ) : (
+                          <ArrowUpRightIcon className="size-5 stroke-[2.2]" />
+                        )}
+                      </div>
+
+                      {/* Info Produk */}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[14.5px] font-bold leading-tight text-neutral-950 dark:text-foreground">
+                          {movement.productName}
+                          {movement.variantName
+                            ? ` (${movement.variantName})`
+                            : ""}
+                        </p>
+                        <p className="mt-1 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                          <span
+                            className={cn(
+                              "font-bold",
+                              cat === "sale"
+                                ? "text-orange-500"
+                                : cat === "in"
+                                  ? "text-emerald-600"
+                                  : "text-rose-500"
+                            )}
+                          >
+                            {cat === "sale"
+                              ? "Penjualan"
+                              : cat === "in"
+                                ? "Stok Masuk"
+                                : "Stok Keluar"}
+                          </span>
+                          <span className="mx-1.5 text-neutral-300">&bull;</span>
+                          <span className="tabular-nums">
+                            {movement.timestamp}
+                          </span>
+                          <span className="mx-1.5 text-neutral-300">&bull;</span>
+                          <span>{movementSourceLabel(movement)}</span>
+                        </p>
+                      </div>
+
+                      {/* Delta & Before/After */}
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span
+                          className={cn(
+                            "rounded-[9px] border px-2 py-0.5 text-[13px] font-extrabold leading-tight tabular-nums",
+                            isPositive
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+                              : "border-rose-200 bg-rose-50 text-rose-500 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+                          )}
+                        >
+                          {isPositive ? `+${movement.delta}` : movement.delta}
+                        </span>
+                        <span className="text-[11px] font-semibold text-neutral-500 tabular-nums dark:text-muted-foreground">
+                          {movement.beforeStock} &rarr; {movement.afterStock} pcs
+                        </span>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-
-          <SheetFooter className="pt-2">
-            <Button className="w-full" onClick={handleSaveMutation}>
-              Simpan Mutasi Stok
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

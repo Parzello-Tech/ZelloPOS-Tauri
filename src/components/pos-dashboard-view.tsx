@@ -160,7 +160,7 @@ const QUICK_ACCESS_ITEMS: {
   {
     id: "pengaturan",
     label: "Pengaturan",
-    target: "pengaturan",
+    target: "menu",
     icon: SettingsIcon,
     tileClassName:
       "bg-[#F1F2F4] text-[#6B7280] dark:bg-neutral-500/20 dark:text-neutral-300",
@@ -179,9 +179,13 @@ function RealtimeFooter() {
 export function PosDashboardView({
   products,
   onNavigate,
+  onOpenProducts,
+  onOpenCategories,
 }: {
   products: PosProduct[]
   onNavigate: (id: PosMenuId) => void
+  onOpenProducts?: () => void
+  onOpenCategories?: () => void
 }) {
   const [period, setPeriod] = React.useState<PeriodFilter>("semua")
 
@@ -215,7 +219,15 @@ export function PosDashboardView({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => onNavigate(item.target)}
+                onClick={() => {
+                  if (item.id === "kategori" && onOpenCategories) {
+                    onOpenCategories()
+                  } else if (item.id === "produk" && onOpenProducts) {
+                    onOpenProducts()
+                  } else {
+                    onNavigate(item.target)
+                  }
+                }}
                 className="group flex flex-col items-center gap-2 text-center outline-none transition-transform active:scale-95"
               >
                 <div

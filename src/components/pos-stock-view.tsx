@@ -1,230 +1,143 @@
 import * as React from "react"
 import { toast } from "sonner"
-import { BarcodeCameraSheet } from "@/components/barcode-camera-sheet"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
-import {
+  formatRupiah,
   type PosProduct,
   type PosStockMovement,
-  type StockMovementType,
 } from "@/lib/pos-catalog"
+import { cn } from "@/lib/utils"
 import {
-  ArrowDownUpIcon,
-  CameraIcon,
-  ClipboardCheckIcon,
-  PackageIcon,
-  PackagePlusIcon,
+  ArrowUpDownIcon,
+  BoxIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  HistoryIcon,
+  MinusIcon,
+  PackageSearchIcon,
+  PlusIcon,
+  RotateCcwIcon,
   SearchIcon,
 } from "lucide-react"
 
-interface StockRow {
-  key: string
-  productId: string
-  variantId?: string
-  name: string
-  variantName?: string
-  category: string
-  sku: string
-  barcode: string
-  image?: string
-  stock: number
-  minStock: number
-}
-
-type AdjustmentMode = "Restock" | "Opname"
+type StockStatusFilter = "all" | "safe" | "low" | "empty"
+type StockSortMode = "stock_asc" | "stock_desc" | "name_asc" | "name_desc"
 
 export function PosStockView({
   products,
   setProducts,
-  stockMovements,
   setStockMovements,
+  onBack,
+  onOpenHistory,
 }: {
   products: PosProduct[]
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
   stockMovements: PosStockMovement[]
   setStockMovements: React.Dispatch<React.SetStateAction<PosStockMovement[]>>
+  onBack?: () => void
+  onOpenHistory?: () => void
 }) {
-  const [activeTab, setActiveTab] = React.useState<"stok" | "mutasi">("stok")
   const [searchQuery, setSearchQuery] = React.useState("")
-  const [stockFilter, setStockFilter] = React.useState<
-    "all" | "low" | "negative" | "safe"
-  >("all")
-  const [movementFilter, setMovementFilter] = React.useState<string>("Semua")
-  const [cameraOpen, setCameraOpen] = React.useState(false)
+  const [statusFilter, setStatusFilter] =
+    React.useState<StockStatusFilter>("all")
+  const [categoryFilter, setCategoryFilter] = React.useState<string>("Semua")
+  const [sortMode, setSortMode] = React.useState<StockSortMode>("stock_asc")
 
-  // Sheet Restock / Opname
-  const [adjustTarget, setAdjustTarget] = React.useState<StockRow | null>(null)
-  const [adjustMode, setAdjustMode] = React.useState<AdjustmentMode>("Restock")
-  const [adjustValue, setAdjustValue] = React.useState<number>(0)
-  const [adjustNote, setAdjustNote] = React.useState("")
+  // Drawer set stok manual (opname cepat)
+  const [editTarget, setEditTarget] = React.useState<PosProduct | null>(null)
+  const [editStockValue, setEditStockValue] = React.useState<string>("0")
+  const [editNote, setEditNote] = React.useState<string>("")
 
-  const stockRows = React.useMemo<StockRow[]>(() => {
-    const rows: StockRow[] = []
-    for (const p of products) {
-      if (p.archived) continue
-      if (p.variants && p.variants.length > 0) {
-        for (const v of p.variants) {
-          rows.push({
-            key: `${p.id}:${v.id}`,
-            productId: p.id,
-            variantId: v.id,
-            name: p.name,
-            variantName: v.name,
-            category: p.category,
-            sku: v.sku,
-            barcode: v.barcode,
-            image: p.image,
-            stock: v.stock,
-            minStock: p.minStock,
-          })
-        }
-      } else {
-        rows.push({
-          key: p.id,
-          productId: p.id,
-          name: p.name,
-          category: p.category,
-          sku: p.sku,
-          barcode: p.barcode,
-          image: p.image,
-          stock: p.stock,
-          minStock: p.minStock,
-        })
-      }
+  const activeProducts = React.useMemo(
+    () => products.filter((p) => !p.archived),
+    [products]
+  )
+
+  const categories = React.useMemo(() => {
+    const unique = Array.from(new Set(activeProducts.map((p) => p.category)))
+    return unique.filter(Boolean)
+  }, [activeProducts])
+
+  const counts = React.useMemo(() => {
+    let safe = 0
+    let low = 0
+    let empty = 0
+    for (const p of activeProducts) {
+      if (p.stock <= 0) empty += 1
+      else if (p.stock <= p.minStock) low += 1
+      else safe += 1
     }
-    return rows
-  }, [products])
+    return { all: activeProducts.length, safe, low, empty }
+  }, [activeProducts])
 
-  const stats = React.useMemo(() => {
-    const totalUnits = stockRows.reduce((sum, r) => sum + r.stock, 0)
-    const lowCount = stockRows.filter((r) => r.stock <= r.minStock).length
-    const emptyOrNegativeCount = stockRows.filter((r) => r.stock <= 0).length
-    return {
-      totalUnits,
-      lowCount,
-      emptyOrNegativeCount,
-      movementCount: stockMovements.length,
-    }
-  }, [stockRows, stockMovements.length])
-
-  const filteredRows = React.useMemo(() => {
+  const filteredProducts = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return stockRows.filter((row) => {
-      if (stockFilter === "low" && row.stock > row.minStock) return false
-      if (stockFilter === "negative" && row.stock >= 0) return false
-      if (stockFilter === "safe" && row.stock <= row.minStock) return false
+    const list = activeProducts.filter((p) => {
+      if (statusFilter === "safe" && p.stock <= p.minStock) return false
+      if (statusFilter === "low" && (p.stock <= 0 || p.stock > p.minStock)) {
+        return false
+      }
+      if (statusFilter === "empty" && p.stock > 0) return false
+      if (categoryFilter !== "Semua" && p.category !== categoryFilter) {
+        return false
+      }
       if (!q) return true
       return (
-        row.name.toLowerCase().includes(q) ||
-        (row.variantName?.toLowerCase().includes(q) ?? false) ||
-        row.sku.toLowerCase().includes(q) ||
-        row.barcode.toLowerCase().includes(q)
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.barcode.toLowerCase().includes(q)
       )
     })
-  }, [stockRows, searchQuery, stockFilter])
 
-  const filteredMovements = React.useMemo(() => {
-    if (movementFilter === "Semua") return stockMovements
-    return stockMovements.filter((m) => m.type === movementFilter)
-  }, [stockMovements, movementFilter])
+    return [...list].sort((a, b) => {
+      if (sortMode === "stock_asc") return a.stock - b.stock
+      if (sortMode === "stock_desc") return b.stock - a.stock
+      if (sortMode === "name_asc") return a.name.localeCompare(b.name, "id")
+      return b.name.localeCompare(a.name, "id")
+    })
+  }, [activeProducts, searchQuery, statusFilter, categoryFilter, sortMode])
 
-  useBarcodeScanner({
-    enabled: !adjustTarget && !cameraOpen,
-    onScan: (code) => {
-      setSearchQuery(code)
-      setActiveTab("stok")
-      toast.info(`Filter stok untuk barcode: ${code}`)
-    },
-  })
+  const sortLabel =
+    sortMode === "stock_asc"
+      ? "Stok Terendah"
+      : sortMode === "stock_desc"
+        ? "Stok Tertinggi"
+        : sortMode === "name_asc"
+          ? "Nama A-Z"
+          : "Nama Z-A"
 
-  const openAdjustSheet = (row: StockRow, mode: AdjustmentMode) => {
-    setAdjustTarget(row)
-    setAdjustMode(mode)
-    setAdjustValue(mode === "Restock" ? 10 : row.stock)
-    setAdjustNote(
-      mode === "Restock" ? "Restock barang masuk" : "Penyesuaian stock opname"
-    )
+  const cycleSort = () => {
+    const next: Record<StockSortMode, StockSortMode> = {
+      stock_asc: "stock_desc",
+      stock_desc: "name_asc",
+      name_asc: "name_desc",
+      name_desc: "stock_asc",
+    }
+    setSortMode(next[sortMode])
   }
 
-  const submitAdjustment = () => {
-    if (!adjustTarget) return
-
-    const beforeStock = adjustTarget.stock
-    let afterStock = beforeStock
-    let delta = 0
-
-    if (adjustMode === "Restock") {
-      if (adjustValue <= 0) {
-        toast.error("Jumlah restock harus lebih dari 0")
-        return
-      }
-      delta = adjustValue
-      afterStock = beforeStock + delta
-    } else {
-      afterStock = adjustValue
-      delta = afterStock - beforeStock
-      if (delta === 0) {
-        toast.info("Tidak ada perubahan stok pada opname ini")
-        setAdjustTarget(null)
-        return
-      }
-    }
+  const updateProductStock = (
+    product: PosProduct,
+    nextStock: number,
+    note: string
+  ) => {
+    const safeNext = Math.max(0, Math.round(nextStock))
+    const delta = safeNext - product.stock
+    if (delta === 0) return
 
     setProducts((prev) =>
-      prev.map((product) => {
-        if (product.id !== adjustTarget.productId) return product
-
-        if (
-          adjustTarget.variantId &&
-          product.variants &&
-          product.variants.length > 0
-        ) {
-          const updatedVariants = product.variants.map((v) =>
-            v.id === adjustTarget.variantId ? { ...v, stock: afterStock } : v
-          )
-          const totalStock = updatedVariants.reduce(
-            (sum, v) => sum + v.stock,
-            0
-          )
-          return { ...product, variants: updatedVariants, stock: totalStock }
-        }
-
-        return { ...product, stock: afterStock }
-      })
+      prev.map((p) => (p.id === product.id ? { ...p, stock: safeNext } : p))
     )
 
     const now = new Date()
@@ -232,457 +145,354 @@ export function PosStockView({
       hour: "2-digit",
       minute: "2-digit",
     })
-    const newMovement: PosStockMovement = {
-      id: `MOV-${Date.now()}`,
+    const movement: PosStockMovement = {
+      id: `MOV-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       timestamp,
-      productId: adjustTarget.productId,
-      variantId: adjustTarget.variantId,
-      productName: adjustTarget.name,
-      variantName: adjustTarget.variantName,
-      sku: adjustTarget.sku,
-      type: adjustMode,
+      productId: product.id,
+      productName: product.name,
+      sku: product.sku,
+      type: delta > 0 ? "Restock" : "Opname",
       delta,
-      beforeStock,
-      afterStock,
-      note: adjustNote.trim() || adjustMode,
+      beforeStock: product.stock,
+      afterStock: safeNext,
+      note,
     }
-    setStockMovements((prev) => [newMovement, ...prev])
-
-    toast.success(
-      `${adjustMode} ${adjustTarget.name}${
-        adjustTarget.variantName ? ` (${adjustTarget.variantName})` : ""
-      } berhasil (${beforeStock} → ${afterStock})`
-    )
-    setAdjustTarget(null)
+    setStockMovements((prev) => [movement, ...prev])
   }
 
-  function movementBadgeVariant(
-    type: StockMovementType
-  ): "default" | "secondary" | "destructive" | "outline" {
-    switch (type) {
-      case "Restock":
-      case "Retur":
-        return "secondary"
-      case "Opname":
-        return "outline"
-      case "Penjualan":
-      case "Rusak / Hilang":
-      case "Transfer":
-        return "destructive"
+  const openQuickAdjust = (product: PosProduct) => {
+    setEditTarget(product)
+    setEditStockValue(String(product.stock))
+    setEditNote("")
+  }
+
+  const handleSaveQuickAdjust = () => {
+    if (!editTarget) return
+    const parsed = Number(editStockValue)
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      toast.error("Masukkan jumlah stok yang valid (≥ 0)")
+      return
     }
+    updateProductStock(
+      editTarget,
+      parsed,
+      editNote.trim() || "Penyesuaian stok manual"
+    )
+    toast.success(`Stok "${editTarget.name}" diperbarui menjadi ${Math.round(parsed)}`)
+    setEditTarget(null)
   }
 
   return (
-    <div className="space-y-4 px-4 lg:px-6">
-      {/* KPI Stok Lokal */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Total Unit Stok</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {stats.totalUnits}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Perlu Restock (≤ Min)</CardDescription>
-            <CardTitle className="text-2xl tabular-nums text-amber-600 dark:text-amber-400">
-              {stats.lowCount}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Stok Habis / Minus</CardDescription>
-            <CardTitle className="text-2xl tabular-nums text-destructive">
-              {stats.emptyOrNegativeCount}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Mutasi Tercatat</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {stats.movementCount}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+    <div className="flex flex-col gap-3.5 px-4 lg:px-6">
+      {/* Sticky Header Kelola Stok */}
+      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
+        <div className="flex min-w-0 items-center gap-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Kembali"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+            >
+              <ChevronLeftIcon className="size-5 stroke-[2.2]" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <h1 className="truncate text-[18px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
+              Kelola Stok
+            </h1>
+            <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+              Pantau dan perbarui stok produk Anda
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenHistory}
+          aria-label="Riwayat stok"
+          title="Riwayat Stok"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+        >
+          <HistoryIcon className="size-5 stroke-[1.9]" />
+        </button>
       </div>
 
-      {/* Konten Utama Stok & Kartu Stok */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Manajemen Stok Lokal</CardTitle>
-          <CardDescription>
-            Pantau stok real-time, catat barang masuk (restock), dan lakukan
-            stock opname
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Tabs
-            value={activeTab}
-            onValueChange={(v) => setActiveTab(v as "stok" | "mutasi")}
-          >
-            <TabsList>
-              <TabsTrigger value="stok">Stok Produk & Varian</TabsTrigger>
-              <TabsTrigger value="mutasi">
-                Kartu Stok ({stockMovements.length})
-              </TabsTrigger>
-            </TabsList>
+      {/* Baris Cari + Sortir */}
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama atau SKU..."
+            className="h-11 rounded-[14px] border-neutral-200/80 bg-white pl-10 text-sm dark:border-border dark:bg-card"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={cycleSort}
+          className="flex h-11 shrink-0 items-center gap-1.5 rounded-[14px] border border-neutral-200/80 bg-white px-3.5 text-[13px] font-bold text-neutral-800 whitespace-nowrap transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+        >
+          <ArrowUpDownIcon className="size-3.5 shrink-0 text-neutral-500 stroke-[2.2]" />
+          <span>{sortLabel}</span>
+        </button>
+      </div>
 
-            <TabsContent value="stok" className="space-y-4 pt-2">
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div className="flex flex-1 items-center gap-2">
-                  <div className="relative flex-1 md:max-w-sm">
-                    <SearchIcon className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
-                    <Input
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Cari produk, SKU, atau scan barcode..."
-                      className="pl-9"
+      {/* Chip Status + Kategori */}
+      <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+        {[
+          { id: "all", label: `Semua (${counts.all})` },
+          { id: "safe", label: `Aman (${counts.safe})` },
+          ...(counts.low > 0
+            ? [{ id: "low", label: `Menipis (${counts.low})` }]
+            : []),
+          ...(counts.empty > 0
+            ? [{ id: "empty", label: `Habis (${counts.empty})` }]
+            : []),
+        ].map((item) => {
+          const isActive = statusFilter === item.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setStatusFilter(item.id as StockStatusFilter)}
+              className={cn(
+                "h-9 shrink-0 rounded-full border px-3.5 text-[13px] whitespace-nowrap transition-all active:scale-95",
+                isActive
+                  ? "border-[#B5E354] bg-[#F2FBE0] font-bold text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
+                  : "border-neutral-200/80 bg-white font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
+              )}
+            >
+              {item.label}
+            </button>
+          )
+        })}
+
+        {categories.length > 0 && (
+          <span
+            aria-hidden="true"
+            className="mx-0.5 h-5 w-px shrink-0 bg-neutral-200 dark:bg-border"
+          />
+        )}
+
+        {["Semua", ...categories].map((cat) => {
+          const isActive = categoryFilter === cat
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              className={cn(
+                "h-9 shrink-0 rounded-full border px-3.5 text-[13px] whitespace-nowrap transition-all active:scale-95",
+                isActive
+                  ? "border-[#B5E354] bg-[#F2FBE0] font-bold text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
+                  : cat === "Semua"
+                    ? "border-[#B5E354] bg-white font-semibold text-neutral-800 hover:bg-[#F6FDEA] dark:border-lime-500/40 dark:bg-card dark:text-lime-300"
+                    : "border-neutral-200/80 bg-white font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
+              )}
+            >
+              {cat}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Daftar Kartu Stok */}
+      {filteredProducts.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-[22px] border border-dashed border-neutral-200 bg-white px-6 py-12 text-center shadow-[0_2px_10px_rgba(0,0,0,0.015)] dark:border-border dark:bg-card">
+          <div className="mb-3.5 flex size-16 items-center justify-center rounded-[20px] bg-[#F3FAE6] text-[#7BC100] dark:bg-lime-500/15 dark:text-lime-400">
+            <PackageSearchIcon className="size-8 stroke-[1.75]" />
+          </div>
+          <p className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+            Tidak ada produk ditemukan
+          </p>
+          <p className="mt-1 max-w-[260px] text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Coba ubah kata kunci pencarian atau reset filter yang sedang aktif.
+          </p>
+          {(searchQuery.trim() !== "" ||
+            statusFilter !== "all" ||
+            categoryFilter !== "Semua") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("")
+                setStatusFilter("all")
+                setCategoryFilter("Semua")
+              }}
+              className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-[#B5E354] bg-[#F2FBE0] px-4 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#E7F6C8] active:scale-95 dark:border-lime-500/40 dark:bg-lime-500/15 dark:text-lime-200"
+            >
+              <RotateCcwIcon className="size-3.5 stroke-[2.2]" />
+              <span>Reset Filter</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5 pb-4">
+          {filteredProducts.map((product) => {
+            const isEmpty = product.stock <= 0
+            const isLow =
+              product.stock > 0 && product.stock <= product.minStock
+
+            return (
+              <div
+                key={product.id}
+                className="flex items-center gap-3 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card"
+              >
+                {/* Thumbnail */}
+                <div className="flex size-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[13px] bg-[#F5F7F9] dark:bg-muted">
+                  {product.image ? (
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
                     />
-                  </div>
-                  <Button
+                  ) : (
+                    <BoxIcon className="size-5 text-neutral-400" />
+                  )}
+                </div>
+
+                {/* Info */}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14.5px] font-bold leading-tight text-neutral-950 dark:text-foreground">
+                    {product.name}
+                  </p>
+                  <p className="mt-1 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                    <span className="tabular-nums">
+                      {formatRupiah(product.price)}
+                    </span>
+                    <span className="mx-1.5 text-neutral-300">&bull;</span>
+                    <span className="font-mono text-[11px]">{product.sku}</span>
+                  </p>
+                </div>
+
+                {/* Inline Stock Stepper */}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
                     type="button"
-                    variant="outline"
-                    onClick={() => setCameraOpen(true)}
-                    className="shrink-0 gap-1.5"
-                  >
-                    <CameraIcon className="size-4" />
-                    <span className="hidden sm:inline">Scan Kamera</span>
-                  </Button>
-                </div>
-
-                <Select
-                  value={stockFilter}
-                  onValueChange={(val) => {
-                    if (
-                      val === "all" ||
-                      val === "low" ||
-                      val === "negative" ||
-                      val === "safe"
-                    ) {
-                      setStockFilter(val)
+                    disabled={product.stock <= 0}
+                    aria-label={`Kurangi stok ${product.name}`}
+                    onClick={() =>
+                      updateProductStock(
+                        product,
+                        product.stock - 1,
+                        "Pengurangan stok cepat"
+                      )
                     }
-                  }}
-                >
-                  <SelectTrigger className="w-48">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Stok</SelectItem>
-                    <SelectItem value="low">Stok Menipis / Minus</SelectItem>
-                    <SelectItem value="negative">Stok Minus (&lt; 0)</SelectItem>
-                    <SelectItem value="safe">Stok Aman</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+                    className="flex size-9 items-center justify-center rounded-[11px] bg-[#F4F6F8] text-neutral-700 transition-colors hover:bg-neutral-200/70 active:scale-95 disabled:opacity-40 dark:bg-muted dark:text-foreground"
+                  >
+                    <MinusIcon className="size-4 stroke-[2]" />
+                  </button>
 
-              <div className="overflow-hidden rounded-lg border">
-                <Table>
-                  <TableHeader className="bg-muted/50">
-                    <TableRow>
-                      <TableHead>Produk / Varian</TableHead>
-                      <TableHead>SKU / Barcode</TableHead>
-                      <TableHead className="text-right">Stok Sistem</TableHead>
-                      <TableHead className="text-right">Batas Min.</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Aksi</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredRows.length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          colSpan={6}
-                          className="h-24 text-center text-muted-foreground"
-                        >
-                          Tidak ada item stok yang cocok.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      filteredRows.map((row) => {
-                        const statusLabel =
-                          row.stock < 0
-                            ? "Minus (Overstock)"
-                            : row.stock === 0
-                              ? "Habis"
-                              : row.stock <= row.minStock
-                                ? "Menipis"
-                                : "Aman"
-                        const badgeVariant =
-                          row.stock <= 0
-                            ? "destructive"
-                            : row.stock <= row.minStock
-                              ? "outline"
-                              : "secondary"
-
-                        return (
-                          <TableRow key={row.key}>
-                            <TableCell>
-                              <div className="flex items-center gap-3">
-                                <div className="size-9 shrink-0 overflow-hidden rounded-md border bg-muted/40">
-                                  {row.image ? (
-                                    <img
-                                      src={row.image}
-                                      alt={row.name}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-                                      <PackageIcon className="size-4" />
-                                    </div>
-                                  )}
-                                </div>
-                                <div>
-                                  <div className="font-medium">{row.name}</div>
-                                  {row.variantName && (
-                                    <div className="text-xs text-muted-foreground">
-                                      Varian: {row.variantName}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            </TableCell>
-                            <TableCell>
-                              <div className="font-mono text-xs">{row.sku}</div>
-                              <div className="font-mono text-[11px] text-muted-foreground">
-                                {row.barcode || "-"}
-                              </div>
-                            </TableCell>
-                            <TableCell className="text-right font-semibold tabular-nums">
-                              {row.stock}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums text-muted-foreground">
-                              {row.minStock}
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={badgeVariant}>
-                                {statusLabel}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <div className="flex justify-end gap-1.5">
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => openAdjustSheet(row, "Restock")}
-                                >
-                                  <PackagePlusIcon className="size-3.5" />
-                                  Restock
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => openAdjustSheet(row, "Opname")}
-                                >
-                                  <ClipboardCheckIcon className="size-3.5" />
-                                  Opname
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })
+                  <button
+                    type="button"
+                    onClick={() => openQuickAdjust(product)}
+                    title="Tap untuk ubah stok manual"
+                    className={cn(
+                      "flex h-9 min-w-[46px] items-center justify-center rounded-[11px] border px-2 text-[14px] font-extrabold tabular-nums transition-transform active:scale-95",
+                      isEmpty
+                        ? "border-red-200 bg-red-50 text-red-600 dark:border-red-500/40 dark:bg-red-500/15 dark:text-red-400"
+                        : isLow
+                          ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
+                          : "border-[#A7F3D0] bg-[#ECFDF5] text-[#059669] dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
                     )}
-                  </TableBody>
-                </Table>
-              </div>
-            </TabsContent>
+                  >
+                    {product.stock}
+                  </button>
 
-            <TabsContent value="mutasi" className="space-y-4 pt-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <ArrowDownUpIcon className="size-4" />
-                  <span>Riwayat perubahan stok lokal</span>
+                  <button
+                    type="button"
+                    aria-label={`Tambah stok ${product.name}`}
+                    onClick={() =>
+                      updateProductStock(
+                        product,
+                        product.stock + 1,
+                        "Penambahan stok cepat"
+                      )
+                    }
+                    className="flex size-9 items-center justify-center rounded-[11px] bg-[#F4F6F8] text-neutral-700 transition-colors hover:bg-neutral-200/70 active:scale-95 dark:bg-muted dark:text-foreground"
+                  >
+                    <PlusIcon className="size-4 stroke-[2]" />
+                  </button>
                 </div>
-                <Select
-                  value={movementFilter}
-                  onValueChange={(v) => {
-                    if (v) setMovementFilter(v)
-                  }}
-                >
-                  <SelectTrigger className="w-40">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Semua">Semua Jenis</SelectItem>
-                    <SelectItem value="Restock">Restock</SelectItem>
-                    <SelectItem value="Opname">Opname</SelectItem>
-                    <SelectItem value="Penjualan">Penjualan</SelectItem>
-                    <SelectItem value="Retur">Retur</SelectItem>
-                    <SelectItem value="Rusak / Hilang">Rusak / Hilang</SelectItem>
-                    <SelectItem value="Transfer">Transfer</SelectItem>
-                  </SelectContent>
-                </Select>
               </div>
+            )
+          })}
+        </div>
+      )}
 
-              <div className="overflow-hidden rounded-lg border">
-                <Table>
-                  <TableHeader className="bg-muted/50">
-                    <TableRow>
-                      <TableHead>Waktu</TableHead>
-                      <TableHead>Produk</TableHead>
-                      <TableHead>SKU</TableHead>
-                      <TableHead>Jenis</TableHead>
-                      <TableHead className="text-right">Perubahan</TableHead>
-                      <TableHead className="text-right">Stok Akhir</TableHead>
-                      <TableHead>Catatan</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredMovements.length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          colSpan={7}
-                          className="h-24 text-center text-muted-foreground"
-                        >
-                          Belum ada riwayat mutasi stok.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      filteredMovements.map((m) => (
-                        <TableRow key={m.id}>
-                          <TableCell className="tabular-nums text-muted-foreground">
-                            {m.timestamp}
-                          </TableCell>
-                          <TableCell>
-                            <div className="font-medium">{m.productName}</div>
-                            {m.variantName && (
-                              <div className="text-xs text-muted-foreground">
-                                {m.variantName}
-                              </div>
-                            )}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs">
-                            {m.sku}
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={movementBadgeVariant(m.type)}>
-                              {m.type}
-                            </Badge>
-                          </TableCell>
-                          <TableCell
-                            className={`text-right font-semibold tabular-nums ${
-                              m.delta > 0
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-destructive"
-                            }`}
-                          >
-                            {m.delta > 0 ? `+${m.delta}` : m.delta}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            <span className="text-xs text-muted-foreground">
-                              {m.beforeStock} →{" "}
-                            </span>
-                            <span className="font-medium">{m.afterStock}</span>
-                          </TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
-                            {m.note}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </Card>
-
-      {/* Sheet Restock / Stock Opname */}
-      <Sheet
-        open={Boolean(adjustTarget)}
+      {/* Drawer Atur Stok Manual */}
+      <Drawer
+        open={editTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setAdjustTarget(null)
+          if (!open) setEditTarget(null)
         }}
       >
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>
-              {adjustMode === "Restock"
-                ? "Catat Restock (Barang Masuk)"
-                : "Stock Opname (Penyesuaian)"}
-            </SheetTitle>
-            <SheetDescription>
-              {adjustTarget?.name}
-              {adjustTarget?.variantName
-                ? ` (${adjustTarget.variantName})`
-                : ""}{" "}
-              • {adjustTarget?.sku}
-            </SheetDescription>
-          </SheetHeader>
+        <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+          {editTarget && (
+            <>
+              <DrawerHeader className="px-5 pt-4 pb-2 text-left">
+                <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                  Atur Stok Manual
+                </DrawerTitle>
+                <DrawerDescription className="text-[12.5px] text-neutral-500 dark:text-muted-foreground">
+                  {editTarget.name} &bull; {editTarget.sku}
+                </DrawerDescription>
+              </DrawerHeader>
 
-          {adjustTarget && (
-            <div className="space-y-4 px-4">
-              <div className="flex items-center justify-between rounded-lg bg-muted p-3 text-sm">
-                <span>Stok Sistem Saat Ini</span>
-                <span className="text-base font-bold tabular-nums">
-                  {adjustTarget.stock} unit
-                </span>
+              <div className="space-y-3.5 px-5 py-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="quick-stock-value">Jumlah Stok Baru</Label>
+                  <Input
+                    id="quick-stock-value"
+                    type="number"
+                    min={0}
+                    value={editStockValue}
+                    onChange={(e) => setEditStockValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSaveQuickAdjust()
+                    }}
+                    className="h-11 rounded-[14px] text-base font-bold tabular-nums"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="quick-stock-note">Catatan (Opsional)</Label>
+                  <Input
+                    id="quick-stock-note"
+                    value={editNote}
+                    onChange={(e) => setEditNote(e.target.value)}
+                    placeholder="Contoh: Restock supplier / opname"
+                    className="h-11 rounded-[14px]"
+                  />
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="adjust-value">
-                  {adjustMode === "Restock"
-                    ? "Jumlah Barang Masuk (+)"
-                    : "Stok Fisik Aktual"}
-                </Label>
-                <Input
-                  id="adjust-value"
-                  type="number"
-                  value={adjustValue}
-                  onChange={(e) => setAdjustValue(Number(e.target.value) || 0)}
-                  className="text-lg font-semibold tabular-nums"
-                />
-              </div>
-
-              <div className="flex items-center justify-between rounded-lg border p-3 text-sm">
-                <span>
-                  {adjustMode === "Restock"
-                    ? "Estimasi Stok Setelah Restock"
-                    : "Selisih Penyesuaian"}
-                </span>
-                <span className="font-bold tabular-nums">
-                  {adjustMode === "Restock"
-                    ? `${adjustTarget.stock + adjustValue} unit`
-                    : `${
-                        adjustValue - adjustTarget.stock >= 0 ? "+" : ""
-                      }${adjustValue - adjustTarget.stock} unit`}
-                </span>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="adjust-note">Catatan</Label>
-                <Input
-                  id="adjust-note"
-                  value={adjustNote}
-                  onChange={(e) => setAdjustNote(e.target.value)}
-                  placeholder="Alasan / sumber perubahan stok..."
-                />
-              </div>
-            </div>
+              <DrawerFooter className="flex-row gap-2.5 px-5 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                <DrawerClose
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 flex-1 rounded-[14px] font-bold"
+                    />
+                  }
+                >
+                  Batal
+                </DrawerClose>
+                <Button
+                  type="button"
+                  onClick={handleSaveQuickAdjust}
+                  className="h-11 flex-[1.4] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
+                >
+                  <CheckIcon className="size-4 stroke-[2.5]" />
+                  Simpan Stok
+                </Button>
+              </DrawerFooter>
+            </>
           )}
-
-          <SheetFooter className="pt-2">
-            <Button className="w-full" onClick={submitAdjustment}>
-              Simpan {adjustMode}
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
-
-      <BarcodeCameraSheet
-        open={cameraOpen}
-        onOpenChange={setCameraOpen}
-        onDetected={(code) => {
-          setSearchQuery(code)
-          setActiveTab("stok")
-          setCameraOpen(false)
-        }}
-      />
+        </DrawerContent>
+      </Drawer>
     </div>
   )
 }
