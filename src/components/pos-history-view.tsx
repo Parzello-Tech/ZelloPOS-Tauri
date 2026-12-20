@@ -30,16 +30,23 @@ import { formatRupiah, type PosProduct } from "@/lib/pos-catalog"
 import { cn } from "@/lib/utils"
 import {
   ArrowDownWideNarrowIcon,
+  ArrowLeftIcon,
   ArrowUpNarrowWideIcon,
+  BanIcon,
   BoxIcon,
   CalendarIcon,
   ChartNoAxesCombinedIcon,
+  CheckIcon,
+  CopyIcon,
   CrownIcon,
   PresentationIcon,
   PrinterIcon,
   ReceiptTextIcon,
+  RotateCcwIcon,
   SearchIcon,
+  ShoppingBagIcon,
   TrendingUpIcon,
+  WalletIcon,
   XIcon,
 } from "lucide-react"
 
@@ -220,7 +227,15 @@ const ANALYTICS_DATA: Record<
   },
 }
 
-export function PosHistoryView({ products }: { products: PosProduct[] }) {
+export function PosHistoryView({
+  products,
+  storeName = "Tauri POS",
+  onDetailModeChange,
+}: {
+  products: PosProduct[]
+  storeName?: string
+  onDetailModeChange?: (isDetail: boolean) => void
+}) {
   const [activeTab, setActiveTab] = React.useState<HistoryTab>("list")
   const [searchQuery, setSearchQuery] = React.useState("")
   const [methodFilter, setMethodFilter] = React.useState<string>("Semua")
@@ -234,6 +249,26 @@ export function PosHistoryView({ products }: { products: PosProduct[] }) {
   const [selectedTx, setSelectedTx] = React.useState<TransactionRecord | null>(
     null
   )
+  const [receiptOpen, setReceiptOpen] = React.useState(false)
+
+  React.useEffect(() => {
+    onDetailModeChange?.(Boolean(selectedTx))
+  }, [selectedTx, onDetailModeChange])
+
+  React.useEffect(() => {
+    return () => {
+      onDetailModeChange?.(false)
+    }
+  }, [onDetailModeChange])
+
+  const copyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success(label)
+    } catch {
+      toast.error("Gagal menyalin teks")
+    }
+  }
 
   const filteredTransactions = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -304,6 +339,292 @@ export function PosHistoryView({ products }: { products: PosProduct[] }) {
   }, [products])
 
   const analytics = ANALYTICS_DATA[analyticsPeriod]
+
+  if (selectedTx) {
+    const totalQty = selectedTx.items.reduce((sum, item) => sum + item.qty, 0)
+    const subtotal = selectedTx.items.reduce(
+      (sum, item) => sum + item.qty * item.price,
+      0
+    )
+    const statusLabel =
+      selectedTx.status === "BERHASIL"
+        ? "Berhasil"
+        : selectedTx.status === "REFUND"
+          ? "Refund"
+          : "Void"
+    const summaryText = [
+      `Detail Transaksi ${selectedTx.id}`,
+      `Toko: ${storeName}`,
+      `Waktu: ${selectedTx.dateLabel} • ${selectedTx.time}`,
+      `Metode: ${selectedTx.method}`,
+      `Status: ${statusLabel}`,
+      "---",
+      ...selectedTx.items.map(
+        (i) => `${i.qty}x ${i.name} = ${formatRupiah(i.qty * i.price)}`
+      ),
+      "---",
+      `Total: ${formatRupiah(selectedTx.amount)}`,
+    ].join("\n")
+
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-24 lg:px-6 lg:pb-8">
+        {/* Sticky Header Detail Transaksi */}
+        <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/95 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60">
+          <button
+            type="button"
+            onClick={() => setSelectedTx(null)}
+            aria-label="Kembali ke riwayat"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-900 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-foreground dark:hover:bg-accent"
+          >
+            <ArrowLeftIcon className="size-5 stroke-[2.2]" />
+          </button>
+
+          <h1 className="truncate text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+            Detail Transaksi
+          </h1>
+
+          <span className="size-9 shrink-0" aria-hidden="true" />
+        </div>
+
+        {/* Hero Status Card */}
+        <div className="flex flex-col items-center rounded-[24px] border border-neutral-100 bg-white px-6 py-7 text-center shadow-[0_3px_14px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+          <div
+            className={cn(
+              "flex size-16 items-center justify-center rounded-full",
+              selectedTx.status === "BERHASIL"
+                ? "bg-[#E6FAF2] text-[#059669] dark:bg-emerald-500/15 dark:text-emerald-400"
+                : selectedTx.status === "REFUND"
+                  ? "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400"
+                  : "bg-red-50 text-red-500 dark:bg-red-500/15 dark:text-red-400"
+            )}
+          >
+            {selectedTx.status === "BERHASIL" ? (
+              <CheckIcon className="size-7 stroke-[2.5]" />
+            ) : selectedTx.status === "REFUND" ? (
+              <RotateCcwIcon className="size-7 stroke-[2.2]" />
+            ) : (
+              <BanIcon className="size-7 stroke-[2.2]" />
+            )}
+          </div>
+
+          <span
+            className={cn(
+              "mt-3.5 rounded-full px-3.5 py-1 text-[12px] font-bold",
+              selectedTx.status === "BERHASIL"
+                ? "bg-[#E6FAF2] text-[#059669] dark:bg-emerald-500/15 dark:text-emerald-300"
+                : selectedTx.status === "REFUND"
+                  ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                  : "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300"
+            )}
+          >
+            {statusLabel}
+          </span>
+
+          <p className="mt-4 text-[13px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Total Bayar
+          </p>
+          <p className="mt-1 text-[32px] font-extrabold leading-none tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
+            {formatRupiah(selectedTx.amount)}
+          </p>
+
+          <button
+            type="button"
+            onClick={() =>
+              copyText(selectedTx.id, `ID ${selectedTx.id} disalin`)
+            }
+            title="Salin ID transaksi"
+            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#F3F4F6] px-3.5 py-1.5 font-mono text-[12.5px] font-bold tracking-wide text-neutral-700 transition-colors hover:bg-neutral-200/80 active:scale-95 dark:bg-muted dark:text-foreground"
+          >
+            <span>ID: {selectedTx.id}</span>
+            <CopyIcon className="size-3.5 text-neutral-500 stroke-[2.1]" />
+          </button>
+        </div>
+
+        {/* Informasi Transaksi */}
+        <div className="space-y-3.5 rounded-[22px] border border-neutral-100 bg-white p-5 shadow-[0_2px_12px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+          <div className="flex items-center gap-2">
+            <ReceiptTextIcon className="size-4.5 text-[#8CD600] stroke-[2.1]" />
+            <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Informasi Transaksi
+            </h2>
+          </div>
+
+          <div className="space-y-3 text-[13.5px]">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-neutral-500 dark:text-muted-foreground">
+                Toko
+              </span>
+              <span className="truncate font-bold text-neutral-950 dark:text-foreground">
+                {storeName}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-neutral-500 dark:text-muted-foreground">
+                Waktu Transaksi
+              </span>
+              <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
+                {selectedTx.dateLabel} &bull; {selectedTx.time}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-neutral-500 dark:text-muted-foreground">
+                Metode Pembayaran
+              </span>
+              <span className="rounded-lg bg-[#EEF9CE] px-2.5 py-0.5 text-[12px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
+                {selectedTx.method}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Rincian Pesanan */}
+        <div className="space-y-3 rounded-[22px] border border-neutral-100 bg-white p-5 shadow-[0_2px_12px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+          <div className="flex items-center gap-2">
+            <ShoppingBagIcon className="size-4.5 text-[#8CD600] stroke-[2.1]" />
+            <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Rincian Pesanan ({totalQty} item)
+            </h2>
+          </div>
+
+          <div className="divide-y divide-neutral-100 dark:divide-border">
+            {selectedTx.items.map((item, idx) => (
+              <div
+                key={idx}
+                className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-[#F3F4F6] text-[13px] font-bold text-neutral-700 tabular-nums dark:bg-muted dark:text-foreground">
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[14px] font-bold text-neutral-950 dark:text-foreground">
+                      {item.name}
+                    </p>
+                    <p className="mt-0.5 text-[12px] font-medium text-neutral-500 tabular-nums dark:text-muted-foreground">
+                      {item.qty} x {formatRupiah(item.price)}
+                    </p>
+                  </div>
+                </div>
+                <span className="shrink-0 text-[14px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
+                  {formatRupiah(item.qty * item.price)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Rincian Pembayaran */}
+        <div className="space-y-3 rounded-[22px] border border-neutral-100 bg-white p-5 shadow-[0_2px_12px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+          <div className="flex items-center gap-2">
+            <WalletIcon className="size-4.5 text-[#8CD600] stroke-[2.1]" />
+            <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Rincian Pembayaran
+            </h2>
+          </div>
+
+          <div className="space-y-2.5 text-[13.5px]">
+            <div className="flex items-center justify-between">
+              <span className="text-neutral-500 dark:text-muted-foreground">
+                Subtotal Produk
+              </span>
+              <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
+                {formatRupiah(subtotal)}
+              </span>
+            </div>
+            <Separator />
+            <div className="flex items-center justify-between text-[15.5px] font-extrabold">
+              <span>Total Belanja</span>
+              <span className="tabular-nums">
+                {formatRupiah(selectedTx.amount)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Sticky Bottom Action Bar */}
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-100 bg-white/95 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-md lg:static lg:border-t-0 lg:bg-transparent lg:p-0 dark:border-border dark:bg-card/95">
+          <div className="mx-auto grid max-w-2xl grid-cols-[1fr_1.6fr] gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => copyText(summaryText, "Detail transaksi disalin")}
+              className="h-12 rounded-[14px] font-bold"
+            >
+              <CopyIcon className="size-4 stroke-[2]" />
+              Salin
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setReceiptOpen(true)}
+              className="h-12 rounded-[14px] bg-[#A3E60D] text-[14.5px] font-bold text-neutral-950 hover:bg-[#95D60A]"
+            >
+              <ReceiptTextIcon className="size-4.5 stroke-[2]" />
+              Lihat Struk
+            </Button>
+          </div>
+        </div>
+
+        {/* Drawer Pratinjau Struk */}
+        <Drawer
+          showSwipeHandle
+          open={receiptOpen}
+          onOpenChange={setReceiptOpen}
+        >
+          <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+            <DrawerHeader className="flex flex-row items-center justify-between px-5 pt-3 pb-2">
+              <DrawerTitle className="text-[17px] font-extrabold tracking-tight">
+                Struk {selectedTx.id}
+              </DrawerTitle>
+              <DrawerClose
+                aria-label="Tutup"
+                className="flex size-8 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-muted dark:text-foreground"
+              >
+                <XIcon className="size-4" />
+              </DrawerClose>
+            </DrawerHeader>
+            <div className="space-y-3 px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+              <div className="rounded-[18px] border border-neutral-100 bg-white p-4 font-mono text-xs shadow-xs dark:border-border dark:bg-card">
+                <p className="text-center font-sans text-sm font-extrabold">
+                  {storeName}
+                </p>
+                <p className="mt-0.5 text-center text-[11px] text-neutral-500">
+                  {selectedTx.dateLabel} &bull; {selectedTx.time}
+                </p>
+                <div className="my-3 border-t border-dashed border-neutral-300" />
+                <div className="space-y-1.5">
+                  {selectedTx.items.map((item, idx) => (
+                    <div key={idx} className="flex justify-between gap-2">
+                      <span className="truncate">
+                        {item.qty}x {item.name}
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        {formatRupiah(item.qty * item.price)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="my-3 border-t border-dashed border-neutral-300" />
+                <div className="flex justify-between text-sm font-extrabold">
+                  <span>TOTAL ({selectedTx.method})</span>
+                  <span className="tabular-nums">
+                    {formatRupiah(selectedTx.amount)}
+                  </span>
+                </div>
+              </div>
+              <Button
+                type="button"
+                onClick={() => toast.success(`Struk ${selectedTx.id} dicetak`)}
+                className="h-11 w-full rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
+              >
+                <PrinterIcon className="size-4" />
+                Cetak Ulang Struk
+              </Button>
+            </div>
+          </DrawerContent>
+        </Drawer>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4 px-4 lg:px-6">
@@ -771,73 +1092,6 @@ export function PosHistoryView({ products }: { products: PosProduct[] }) {
           </div>
         </>
       )}
-
-      {/* Drawer Detail Struk */}
-      <Drawer
-        open={Boolean(selectedTx)}
-        onOpenChange={(open) => {
-          if (!open) setSelectedTx(null)
-        }}
-      >
-        <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
-          {selectedTx && (
-            <>
-              <DrawerHeader className="flex flex-row items-center justify-between px-4 pt-3 pb-2">
-                <DrawerTitle className="text-[17px] font-extrabold tracking-tight">
-                  {selectedTx.id}
-                </DrawerTitle>
-                <DrawerClose
-                  aria-label="Tutup"
-                  className="flex size-8 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-muted dark:text-foreground"
-                >
-                  <XIcon className="size-4" />
-                </DrawerClose>
-              </DrawerHeader>
-              <div className="space-y-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>
-                    {selectedTx.dateLabel} &bull; {selectedTx.time}
-                  </span>
-                  <span className="font-bold text-[#8CD600]">
-                    {selectedTx.status}
-                  </span>
-                </div>
-                <Separator />
-                <div className="space-y-2 text-sm">
-                  {selectedTx.items.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <span className="truncate">
-                        {item.qty}× {item.name}
-                      </span>
-                      <span className="font-semibold tabular-nums">
-                        {formatRupiah(item.qty * item.price)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <Separator />
-                <div className="flex items-center justify-between text-base font-extrabold">
-                  <span>Total ({selectedTx.method})</span>
-                  <span className="tabular-nums">
-                    {formatRupiah(selectedTx.amount)}
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  onClick={() => toast.success(`Struk ${selectedTx.id} dicetak`)}
-                  className="h-11 w-full rounded-full bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
-                >
-                  <PrinterIcon className="size-4" />
-                  Cetak Ulang Struk
-                </Button>
-              </div>
-            </>
-          )}
-        </DrawerContent>
-      </Drawer>
     </div>
   )
 }

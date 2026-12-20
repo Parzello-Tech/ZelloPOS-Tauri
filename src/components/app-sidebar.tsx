@@ -66,6 +66,13 @@ const DRAWER_GROUPS: DrawerNavGroup[] = [
         icon: HomeIcon,
         matchActive: true,
       },
+      {
+        id: "riwayat-transaksi",
+        target: "transaksi",
+        label: "Riwayat Transaksi",
+        icon: HistoryIcon,
+        matchActive: true,
+      },
     ],
   },
   {

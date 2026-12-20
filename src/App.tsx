@@ -95,6 +95,7 @@ function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
 export function App() {
   const [activeMenu, setActiveMenu] = useState<PosMenuId>("dashboard");
   const [previousMenu, setPreviousMenu] = useState<PosMenuId>("dashboard");
+  const [isTxDetailOpen, setIsTxDetailOpen] = useState(false);
 
   const navigateTo = (nextId: PosMenuId) => {
     if (nextId !== activeMenu) {
@@ -241,7 +242,8 @@ export function App() {
             activeMenu !== "stok" &&
             activeMenu !== "mutasi" &&
             activeMenu !== "notifikasi" &&
-            activeMenu !== "struk" && (
+            activeMenu !== "struk" &&
+            !(activeMenu === "transaksi" && isTxDetailOpen) && (
               <SiteHeader
                 activeId={activeMenu}
                 lowStockCount={lowStockCount}
@@ -262,7 +264,8 @@ export function App() {
                   activeMenu === "stok" ||
                   activeMenu === "mutasi" ||
                   activeMenu === "notifikasi" ||
-                  activeMenu === "struk"
+                  activeMenu === "struk" ||
+                  (activeMenu === "transaksi" && isTxDetailOpen)
                     ? "flex flex-col gap-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:pb-6"
                     : "flex flex-col gap-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6"
                 }
@@ -284,7 +287,11 @@ export function App() {
                     }
                   />
                 ) : activeMenu === "transaksi" ? (
-                  <PosHistoryView products={products} />
+                  <PosHistoryView
+                    products={products}
+                    storeName={storeSettings.storeName}
+                    onDetailModeChange={setIsTxDetailOpen}
+                  />
                 ) : activeMenu === "katalog" ? (
                   <PosCatalogView
                     products={products}
@@ -385,7 +392,9 @@ export function App() {
             </div>
           </div>
         </SidebarInset>
-        <MobileBottomNav activeId={activeMenu} onSelect={setActiveMenu} />
+        {!(activeMenu === "transaksi" && isTxDetailOpen) && (
+          <MobileBottomNav activeId={activeMenu} onSelect={navigateTo} />
+        )}
       </SidebarProvider>
       <Toaster position="top-right" />
     </TooltipProvider>
