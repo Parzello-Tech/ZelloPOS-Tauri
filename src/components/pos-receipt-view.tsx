@@ -1,0 +1,1071 @@
+"use client"
+
+import * as React from "react"
+import { invoke, isTauri } from "@tauri-apps/api/core"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  type PaperWidth,
+  type PosHardwareSettings,
+} from "@/lib/pos-hardware"
+import {
+  DEFAULT_RECEIPT_SETTINGS,
+  type PosReceiptSettings,
+} from "@/lib/pos-receipt"
+import { cn } from "@/lib/utils"
+import {
+  BoldIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  EyeIcon,
+  GlobeIcon,
+  HashIcon,
+  Loader2Icon,
+  LockIcon,
+  MessageSquareTextIcon,
+  MinusIcon,
+  PercentIcon,
+  PhoneIcon,
+  PrinterIcon,
+  QrCodeIcon,
+  RotateCcwIcon,
+  Settings2Icon,
+  SlidersHorizontalIcon,
+  SparklesIcon,
+  StoreIcon,
+  WifiIcon,
+} from "lucide-react"
+
+type SectionKey =
+  | "kop"
+  | "kontak"
+  | "pesan"
+  | "free"
+  | "lainnya"
+  | "printer"
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+  description,
+  badge,
+}: {
+  checked: boolean
+  onChange: (next: boolean) => void
+  label: string
+  description: string
+  badge?: React.ReactNode
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-1">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-[14px] font-bold leading-snug text-neutral-950 dark:text-foreground">
+            {label}
+          </p>
+          {badge}
+        </div>
+        <p className="mt-0.5 text-[11.5px] leading-relaxed text-neutral-500 dark:text-muted-foreground">
+          {description}
+        </p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          "relative mt-0.5 h-7 w-12 shrink-0 rounded-full p-0.5 transition-colors duration-200 active:scale-95",
+          checked ? "bg-[#9DE100]" : "bg-neutral-200 dark:bg-muted"
+        )}
+      >
+        <span
+          className={cn(
+            "block size-6 rounded-full bg-white shadow-xs transition-transform duration-200",
+            checked ? "translate-x-5" : "translate-x-0"
+          )}
+        />
+      </button>
+    </div>
+  )
+}
+
+function AccordionCard({
+  title,
+  icon: Icon,
+  iconClassName,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string
+  icon: React.ComponentType<{ className?: string }>
+  iconClassName: string
+  open: boolean
+  onToggle: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <div className="overflow-hidden rounded-[20px] border border-neutral-100 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-neutral-50/70 dark:hover:bg-accent/40"
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div
+            className={cn(
+              "flex size-8 shrink-0 items-center justify-center rounded-xl",
+              iconClassName
+            )}
+          >
+            <Icon className="size-4 stroke-[2]" />
+          </div>
+          <span className="truncate text-[13.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+            {title}
+          </span>
+        </div>
+        <ChevronDownIcon
+          className={cn(
+            "size-4 shrink-0 text-neutral-400 transition-transform duration-200",
+            open && "rotate-180"
+          )}
+        />
+      </button>
+      {open && (
+        <div className="space-y-3.5 border-t border-neutral-100 px-4 pt-3.5 pb-4 dark:border-border">
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function BrandLogoMark({ size = "lg" }: { size?: "lg" | "sm" }) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center justify-center bg-[#090B0E] shadow-xs",
+        size === "lg" ? "size-14 rounded-full" : "size-6 rounded-full"
+      )}
+    >
+      <svg
+        viewBox="0 0 36 36"
+        fill="none"
+        className={size === "lg" ? "size-8" : "size-3.5"}
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="receiptBrandGrad" x1="4" y1="4" x2="32" y2="32">
+            <stop offset="0%" stopColor="#E879F9" />
+            <stop offset="50%" stopColor="#A855F7" />
+            <stop offset="100%" stopColor="#6366F1" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M9 17.5C9 12.25 13.25 8 18.5 8H24.5C26.43 8 28 9.57 28 11.5C28 13.43 26.43 15 24.5 15H17.5C15.57 15 14 16.57 14 18.5"
+          stroke="url(#receiptBrandGrad)"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M27 18.5C27 23.75 22.75 28 17.5 28H11.5C9.57 28 8 26.43 8 24.5C8 22.57 9.57 21 11.5 21H18.5C20.43 21 22 19.43 22 17.5"
+          stroke="url(#receiptBrandGrad)"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+      </svg>
+    </div>
+  )
+}
+
+const FREE_SNIPPETS: {
+  id: string
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  snippet: string
+}[] = [
+  {
+    id: "divider",
+    label: "Pembatas",
+    icon: MinusIcon,
+    snippet: "------------------------",
+  },
+  {
+    id: "bold",
+    label: "Tebal",
+    icon: BoldIcon,
+    snippet: "**Promo Spesial**",
+  },
+  {
+    id: "promo",
+    label: "Promo",
+    icon: PercentIcon,
+    snippet: "Diskon 10% untuk kunjungan berikutnya!",
+  },
+  {
+    id: "wifi",
+    label: "Wi-Fi",
+    icon: WifiIcon,
+    snippet: "Wi-Fi: TokoGuest | Pass: 12345678",
+  },
+  {
+    id: "hours",
+    label: "Jam Buka",
+    icon: ClockIcon,
+    snippet: "Buka setiap hari 08:00 - 22:00",
+  },
+]
+
+export function PosReceiptView({
+  settings,
+  onSaveSettings,
+  hardware,
+  onSaveHardware,
+  onOpenPrinter,
+  onBack,
+}: {
+  settings: PosReceiptSettings
+  onSaveSettings: (next: PosReceiptSettings) => void
+  hardware: PosHardwareSettings
+  onSaveHardware: (next: PosHardwareSettings) => void
+  onOpenPrinter?: () => void
+  onBack?: () => void
+}) {
+  const [draft, setDraft] = React.useState<PosReceiptSettings>(settings)
+  const [mobileTab, setMobileTab] = React.useState<"editor" | "preview">(
+    "editor"
+  )
+  const [openSections, setOpenSections] = React.useState<
+    Record<SectionKey, boolean>
+  >({
+    kop: true,
+    kontak: false,
+    pesan: true,
+    free: false,
+    lainnya: false,
+    printer: true,
+  })
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = React.useState(false)
+  const [printing, setPrinting] = React.useState(false)
+
+  React.useEffect(() => {
+    setDraft(settings)
+  }, [settings])
+
+  const isDirty = React.useMemo(
+    () => JSON.stringify(draft) !== JSON.stringify(settings),
+    [draft, settings]
+  )
+
+  const toggleSection = (key: SectionKey) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  const handleAttemptBack = () => {
+    if (isDirty) {
+      setConfirmDiscardOpen(true)
+      return
+    }
+    onBack?.()
+  }
+
+  const handleSave = () => {
+    if (!isDirty) return
+    onSaveSettings(draft)
+    toast.success("Kustomisasi struk disimpan")
+  }
+
+  const handleResetDefault = () => {
+    setDraft({
+      ...DEFAULT_RECEIPT_SETTINGS,
+      storeName: settings.storeName,
+      paperWidth: hardware.paperWidth,
+    })
+    toast.info("Dikembalikan ke default — tekan Simpan untuk menerapkan")
+  }
+
+  const applyPreset = (preset: "minimal" | "lengkap" | "promo") => {
+    if (preset === "minimal") {
+      setDraft((p) => ({
+        ...p,
+        showLogo: false,
+        showAddress: false,
+        showPhone: true,
+        showHeaderMessage: false,
+        showFooterMessage: true,
+        showQrCode: false,
+        showCashier: false,
+        showPaymentMethod: true,
+        freeSection: "",
+      }))
+      toast.info("Preset Minimalis diterapkan")
+    } else if (preset === "lengkap") {
+      setDraft((p) => ({
+        ...p,
+        showLogo: true,
+        showAddress: true,
+        showPhone: true,
+        showHeaderMessage: true,
+        showFooterMessage: true,
+        showQrCode: true,
+        showCashier: true,
+        showPaymentMethod: true,
+      }))
+      toast.info("Preset Lengkap diterapkan")
+    } else {
+      setDraft((p) => ({
+        ...p,
+        showLogo: true,
+        showHeaderMessage: true,
+        showFooterMessage: true,
+        showQrCode: true,
+        freeSection:
+          p.freeSection.trim() ||
+          "Diskon 10% untuk kunjungan berikutnya!\nWi-Fi: TokoGuest | Pass: 12345678",
+      }))
+      setOpenSections((prev) => ({ ...prev, free: true }))
+      toast.info("Preset Promosi diterapkan")
+    }
+  }
+
+  const handleChangePaperWidth = (size: PaperWidth) => {
+    setDraft((p) => ({ ...p, paperWidth: size }))
+    onSaveHardware({ ...hardware, paperWidth: size })
+    toast.success(`Lebar kertas printer disinkronkan ke ${size}`)
+  }
+
+  const insertSnippet = (snippet: string) => {
+    setDraft((prev) => ({
+      ...prev,
+      freeSection: prev.freeSection.trim()
+        ? `${prev.freeSection.trimEnd()}\n${snippet}`
+        : snippet,
+    }))
+  }
+
+  const activePrinterSummary =
+    hardware.printerConnection === "LAN"
+      ? `LAN • ${hardware.printerIp}:${hardware.printerPort}`
+      : hardware.printerConnection === "Bluetooth"
+        ? `Bluetooth • ${hardware.printerBluetoothAddr}`
+        : `USB • ${hardware.printerNameOrPort || "Belum dipilih"}`
+
+  const receiptNumber = draft.receiptPrefix.trim()
+    ? `${draft.receiptPrefix.trim().toUpperCase()}-#98B2`
+    : "#98B2"
+
+  const handleTestPrint = async () => {
+    const lines = [
+      draft.storeName || "TOKO",
+      draft.showAddress ? draft.storeAddress : "",
+      draft.showPhone ? `Telp: ${draft.storePhone}` : "",
+      draft.showHeaderMessage ? draft.headerMessage : "",
+      "------------------------",
+      `No. Struk: ${receiptNumber}`,
+      draft.showCashier ? "Kasir: Kasir Utama" : "",
+      draft.showPaymentMethod ? "Bayar: Tunai" : "",
+      "------------------------",
+      "Kopi Susu Gula Aren",
+      "2 x Rp 18.000   Rp 36.000",
+      "Roti Bakar Cokelat",
+      "1 x Rp 15.000   Rp 15.000",
+      "------------------------",
+      "Total Tagihan   Rp 51.000",
+      "Bayar          Rp 100.000",
+      "Kembalian       Rp 49.000",
+      draft.freeSection.trim() ? "------------------------" : "",
+      draft.freeSection.trim(),
+      draft.website.trim(),
+      draft.showFooterMessage ? draft.footerMessage : "",
+      draft.showWatermark ? "Powered by TauriPOS" : "",
+    ]
+      .filter(Boolean)
+      .join("\n")
+
+    if (!isTauri()) {
+      toast.info(
+        "Test print langsung tersedia saat dijalankan di aplikasi Tauri."
+      )
+      return
+    }
+
+    setPrinting(true)
+    try {
+      if (hardware.printerConnection === "LAN") {
+        await invoke("print_escpos_lan", {
+          ip: hardware.printerIp,
+          port: hardware.printerPort,
+          autoCut: hardware.autoCut,
+          text: lines,
+        })
+        toast.success(
+          `Test print terkirim ke ${hardware.printerIp}:${hardware.printerPort}`
+        )
+      } else if (hardware.printerConnection === "USB") {
+        await invoke("print_raw_system", {
+          printerName: hardware.printerNameOrPort,
+          text: lines,
+        })
+        toast.success(`Test print terkirim ke ${hardware.printerNameOrPort}`)
+      } else {
+        toast.info("Bluetooth SPP membutuhkan plugin native Android.")
+      }
+    } catch (err) {
+      toast.error(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Test print gagal"
+      )
+    } finally {
+      setPrinting(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4 px-4 pb-8 lg:px-6">
+      {/* Sticky Header */}
+      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-[#F9FBEF]/95 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60 dark:bg-background/90">
+        <div className="flex min-w-0 items-center gap-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={handleAttemptBack}
+              aria-label="Kembali"
+              className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-900 transition-colors hover:bg-black/5 active:scale-95 dark:text-foreground dark:hover:bg-accent"
+            >
+              <ChevronLeftIcon className="size-5 stroke-[2.2]" />
+            </button>
+          )}
+          <h1 className="truncate text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+            Kustomisasi Struk
+          </h1>
+        </div>
+
+        <button
+          type="button"
+          disabled={!isDirty}
+          onClick={handleSave}
+          className={cn(
+            "shrink-0 rounded-full px-3.5 py-1.5 text-[14px] font-bold transition-colors",
+            isDirty
+              ? "bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A] active:scale-95"
+              : "cursor-not-allowed text-neutral-400 dark:text-muted-foreground"
+          )}
+        >
+          Simpan
+        </button>
+      </div>
+
+      {/* Segmented Tab (Mobile Only) */}
+      <div
+        role="tablist"
+        aria-label="Mode tampilan kustomisasi struk"
+        className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#EEF1F4] p-1 lg:hidden dark:bg-muted"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "editor"}
+          onClick={() => setMobileTab("editor")}
+          className={cn(
+            "flex h-10 items-center justify-center gap-2 rounded-[11px] text-[13.5px] transition-all",
+            mobileTab === "editor"
+              ? "bg-white font-bold text-neutral-950 shadow-xs dark:bg-card dark:text-foreground"
+              : "font-medium text-neutral-500 dark:text-muted-foreground"
+          )}
+        >
+          <SlidersHorizontalIcon className="size-4" />
+          <span>Atur Struk</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "preview"}
+          onClick={() => setMobileTab("preview")}
+          className={cn(
+            "flex h-10 items-center justify-center gap-2 rounded-[11px] text-[13.5px] transition-all",
+            mobileTab === "preview"
+              ? "bg-white font-bold text-neutral-950 shadow-xs dark:bg-card dark:text-foreground"
+              : "font-medium text-neutral-500 dark:text-muted-foreground"
+          )}
+        >
+          <EyeIcon className="size-4" />
+          <span>Pratinjau</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+        {/* EDITOR */}
+        <div
+          className={cn(
+            "space-y-3 lg:col-span-7",
+            mobileTab === "preview" && "hidden lg:block"
+          )}
+        >
+          {/* Preset Cepat + Reset */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold tracking-wider text-neutral-400 uppercase">
+                <SparklesIcon className="size-3.5 text-[#86C900]" />
+                Preset:
+              </span>
+              {[
+                { id: "minimal" as const, label: "Minimalis" },
+                { id: "lengkap" as const, label: "Lengkap" },
+                { id: "promo" as const, label: "Promosi" },
+              ].map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyPreset(preset.id)}
+                  className="rounded-full border border-neutral-200/80 bg-neutral-50 px-3 py-1 text-[12px] font-semibold text-neutral-800 transition-colors hover:border-[#B5E354] hover:bg-[#F2FBE0] active:scale-95 dark:border-border dark:bg-muted dark:text-foreground"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={handleResetDefault}
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-bold text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:text-muted-foreground"
+            >
+              <RotateCcwIcon className="size-3.5" />
+              <span>Reset</span>
+            </button>
+          </div>
+
+          {/* 1. Kop Struk & Logo */}
+          <AccordionCard
+            title="Kop Struk & Logo"
+            icon={StoreIcon}
+            iconClassName="bg-[#F2FBE0] text-[#6FA800] dark:bg-lime-500/20 dark:text-lime-400"
+            open={openSections.kop}
+            onToggle={() => toggleSection("kop")}
+          >
+            <ToggleSwitch
+              checked={draft.showLogo}
+              onChange={(showLogo) => setDraft((p) => ({ ...p, showLogo }))}
+              label="Tampilkan Logo Toko"
+              description="Avatar logo toko di bagian atas struk."
+            />
+            <div className="space-y-1.5">
+              <Label htmlFor="rcpt-store-name" className="text-[13px] font-bold">
+                Nama Toko di Struk
+              </Label>
+              <Input
+                id="rcpt-store-name"
+                value={draft.storeName}
+                onChange={(e) =>
+                  setDraft((p) => ({ ...p, storeName: e.target.value }))
+                }
+                className="h-11 rounded-[12px]"
+              />
+            </div>
+          </AccordionCard>
+
+          {/* 2. Informasi Kontak */}
+          <AccordionCard
+            title="Informasi Kontak"
+            icon={PhoneIcon}
+            iconClassName="bg-[#ECF3FF] text-[#3B82F6] dark:bg-blue-500/15 dark:text-blue-400"
+            open={openSections.kontak}
+            onToggle={() => toggleSection("kontak")}
+          >
+            <ToggleSwitch
+              checked={draft.showAddress}
+              onChange={(showAddress) =>
+                setDraft((p) => ({ ...p, showAddress }))
+              }
+              label="Tampilkan Alamat Toko"
+              description="Menyertakan alamat di bagian atas struk."
+            />
+            {draft.showAddress && (
+              <Input
+                value={draft.storeAddress}
+                onChange={(e) =>
+                  setDraft((p) => ({ ...p, storeAddress: e.target.value }))
+                }
+                placeholder="Alamat toko..."
+                className="h-11 rounded-[12px]"
+              />
+            )}
+            <ToggleSwitch
+              checked={draft.showPhone}
+              onChange={(showPhone) => setDraft((p) => ({ ...p, showPhone }))}
+              label="Tampilkan No. Telepon"
+              description="Menyertakan nomor kontak toko."
+            />
+            {draft.showPhone && (
+              <Input
+                value={draft.storePhone}
+                onChange={(e) =>
+                  setDraft((p) => ({ ...p, storePhone: e.target.value }))
+                }
+                placeholder="08..."
+                className="h-11 rounded-[12px]"
+              />
+            )}
+          </AccordionCard>
+
+          {/* 3. Pesan Tambahan */}
+          <AccordionCard
+            title="Pesan Tambahan (Greetings)"
+            icon={MessageSquareTextIcon}
+            iconClassName="bg-[#FFF4E0] text-[#D48A00] dark:bg-amber-500/15 dark:text-amber-400"
+            open={openSections.pesan}
+            onToggle={() => toggleSection("pesan")}
+          >
+            <ToggleSwitch
+              checked={draft.showHeaderMessage}
+              onChange={(showHeaderMessage) =>
+                setDraft((p) => ({ ...p, showHeaderMessage }))
+              }
+              label="Salam Pembuka"
+              description="Ucapan selamat datang di atas struk."
+            />
+            {draft.showHeaderMessage && (
+              <Input
+                value={draft.headerMessage}
+                onChange={(e) =>
+                  setDraft((p) => ({ ...p, headerMessage: e.target.value }))
+                }
+                className="h-11 rounded-[12px]"
+              />
+            )}
+            <ToggleSwitch
+              checked={draft.showFooterMessage}
+              onChange={(showFooterMessage) =>
+                setDraft((p) => ({ ...p, showFooterMessage }))
+              }
+              label="Catatan Kaki"
+              description="Pesan penutup di paling bawah struk."
+            />
+            {draft.showFooterMessage && (
+              <Input
+                value={draft.footerMessage}
+                onChange={(e) =>
+                  setDraft((p) => ({ ...p, footerMessage: e.target.value }))
+                }
+                className="h-11 rounded-[12px]"
+              />
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="rcpt-website" className="text-[13px] font-bold">
+                Website / Sosial Media
+              </Label>
+              <Input
+                id="rcpt-website"
+                value={draft.website}
+                onChange={(e) =>
+                  setDraft((p) => ({ ...p, website: e.target.value }))
+                }
+                placeholder="www.tokosaya.id"
+                className="h-11 rounded-[12px]"
+              />
+            </div>
+          </AccordionCard>
+
+          {/* 4. Area Bebas & QR Code */}
+          <AccordionCard
+            title="Area Bebas & QR Code"
+            icon={QrCodeIcon}
+            iconClassName="bg-[#F3EEFD] text-[#8B5CF6] dark:bg-purple-500/15 dark:text-purple-400"
+            open={openSections.free}
+            onToggle={() => toggleSection("free")}
+          >
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-[12px] border border-neutral-200/70 bg-neutral-50/80 p-1.5 dark:border-border dark:bg-muted/40">
+              {FREE_SNIPPETS.map((item) => {
+                const Icon = item.icon
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => insertSnippet(item.snippet)}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-neutral-200 bg-white px-2.5 text-[12px] font-semibold text-neutral-800 whitespace-nowrap transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+                  >
+                    <Icon className="size-3.5 text-neutral-500" />
+                    <span>{item.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <textarea
+              rows={3}
+              value={draft.freeSection}
+              onChange={(e) =>
+                setDraft((p) => ({ ...p, freeSection: e.target.value }))
+              }
+              placeholder="Promosi, Wi-Fi, jam buka, dll..."
+              className="w-full resize-none rounded-[12px] border border-neutral-200 bg-white px-3.5 py-2.5 text-[13.5px] outline-none placeholder:text-neutral-400 focus:border-[#A3E60D] focus:ring-2 focus:ring-[#A3E60D]/20 dark:border-border dark:bg-card"
+            />
+            <ToggleSwitch
+              checked={draft.showQrCode}
+              onChange={(showQrCode) => setDraft((p) => ({ ...p, showQrCode }))}
+              label="QR Code Struk Online"
+              description="Pindai untuk melihat struk digital."
+            />
+          </AccordionCard>
+
+          {/* 5. Lainnya */}
+          <AccordionCard
+            title="Detail Tambahan"
+            icon={HashIcon}
+            iconClassName="bg-[#F1F2F4] text-[#6B7280] dark:bg-neutral-500/20 dark:text-neutral-300"
+            open={openSections.lainnya}
+            onToggle={() => toggleSection("lainnya")}
+          >
+            <ToggleSwitch
+              checked={draft.showCashier}
+              onChange={(showCashier) =>
+                setDraft((p) => ({ ...p, showCashier }))
+              }
+              label="Tampilkan Nama Kasir"
+              description="Menyertakan staf yang melayani transaksi."
+            />
+            <ToggleSwitch
+              checked={draft.showPaymentMethod}
+              onChange={(showPaymentMethod) =>
+                setDraft((p) => ({ ...p, showPaymentMethod }))
+              }
+              label="Tampilkan Metode Pembayaran"
+              description="Tunai, QRIS, Kartu, atau Split."
+            />
+            <ToggleSwitch
+              checked={draft.showWatermark}
+              onChange={(showWatermark) =>
+                setDraft((p) => ({ ...p, showWatermark }))
+              }
+              label="Tampilkan Watermark TauriPOS"
+              description='Tulisan "Powered by TauriPOS" di bawah struk.'
+              badge={
+                <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700">
+                  <LockIcon className="size-2.5" />
+                  PRO
+                </span>
+              }
+            />
+          </AccordionCard>
+
+          {/* 6. Penomoran & Printer (Terhubung ke halaman Printer!) */}
+          <AccordionCard
+            title="Penomoran & Printer"
+            icon={PrinterIcon}
+            iconClassName="bg-[#E6F8FC] text-[#0891B2] dark:bg-cyan-500/15 dark:text-cyan-400"
+            open={openSections.printer}
+            onToggle={() => toggleSection("printer")}
+          >
+            {/* Status Printer Terhubung */}
+            <button
+              type="button"
+              onClick={onOpenPrinter}
+              className="flex w-full items-center justify-between gap-3 rounded-[14px] border border-neutral-100 bg-[#F8FAF6] px-3.5 py-2.5 text-left transition-colors hover:border-[#B5E354] dark:border-border dark:bg-muted/40"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "size-2 shrink-0 rounded-full",
+                      hardware.printerEnabled
+                        ? "bg-[#7BC100]"
+                        : "bg-neutral-400"
+                    )}
+                  />
+                  <span className="text-[12px] font-bold text-neutral-900 dark:text-foreground">
+                    {hardware.printerEnabled
+                      ? "Printer Aktif"
+                      : "Printer Nonaktif"}
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                  {activePrinterSummary}
+                </p>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-bold text-[#6FA800] dark:text-lime-400">
+                <Settings2Icon className="size-3.5" />
+                <span>Atur</span>
+                <ChevronRightIcon className="size-3.5" />
+              </span>
+            </button>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="rcpt-prefix" className="text-[13px] font-bold">
+                Prefix No. Struk
+              </Label>
+              <Input
+                id="rcpt-prefix"
+                value={draft.receiptPrefix}
+                onChange={(e) =>
+                  setDraft((p) => ({ ...p, receiptPrefix: e.target.value }))
+                }
+                placeholder="Opsional (misal: INV)"
+                className="h-11 rounded-[12px] font-mono"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[13px] font-bold text-neutral-950 dark:text-foreground">
+                Lebar Kertas (Sinkron dengan Printer)
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(["58mm", "80mm"] as PaperWidth[]).map((size) => {
+                  const isActive = hardware.paperWidth === size
+                  return (
+                    <button
+                      key={size}
+                      type="button"
+                      onClick={() => handleChangePaperWidth(size)}
+                      className={cn(
+                        "h-11 rounded-[12px] border text-[14px] transition-all active:scale-[0.98]",
+                        isActive
+                          ? "border-[#9DE100] bg-[#F4FDE2] font-extrabold text-[#6FA800] dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-300"
+                          : "border-neutral-200 bg-neutral-50 font-bold text-neutral-600 hover:bg-neutral-100 dark:border-border dark:bg-muted/40 dark:text-muted-foreground"
+                      )}
+                    >
+                      {size}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={printing || !hardware.printerEnabled}
+              onClick={handleTestPrint}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13.5px] font-bold text-[#7BC100] transition-colors hover:bg-[#F8FDE9] active:scale-[0.99] disabled:opacity-50 dark:border-border dark:bg-card dark:text-lime-400"
+            >
+              {printing ? (
+                <Loader2Icon className="size-4 animate-spin" />
+              ) : (
+                <PrinterIcon className="size-4 stroke-[2]" />
+              )}
+              <span>Test Print Struk</span>
+            </button>
+          </AccordionCard>
+        </div>
+
+        {/* PRATINJAU REAL-TIME */}
+        <div
+          className={cn(
+            "lg:sticky lg:top-20 lg:col-span-5",
+            mobileTab === "editor" && "hidden lg:block"
+          )}
+        >
+          <p className="mb-3 text-center text-[11px] font-bold tracking-[0.16em] text-neutral-600 uppercase dark:text-muted-foreground">
+            Pratinjau Real-Time ({hardware.paperWidth})
+          </p>
+
+          <div
+            className={cn(
+              "mx-auto overflow-hidden rounded-[6px] border border-neutral-100 bg-white shadow-[0_10px_30px_rgba(0,0,0,0.08)] dark:border-border dark:bg-card",
+              hardware.paperWidth === "58mm" ? "max-w-[300px]" : "max-w-[360px]"
+            )}
+          >
+            <div className="h-1 w-full bg-[#E3F7B5]" />
+
+            <div className="space-y-3 px-5 py-6 text-neutral-900 dark:text-foreground">
+              <div className="flex flex-col items-center text-center">
+                {draft.showLogo && (
+                  <div className="mb-3">
+                    <BrandLogoMark size="lg" />
+                  </div>
+                )}
+                <p className="text-[16px] font-extrabold tracking-tight">
+                  {draft.storeName.trim() || "Nama Toko"}
+                </p>
+                {draft.showAddress && draft.storeAddress.trim() && (
+                  <p className="mt-0.5 text-[11px] text-neutral-500 dark:text-muted-foreground">
+                    {draft.storeAddress}
+                  </p>
+                )}
+                {draft.showPhone && draft.storePhone.trim() && (
+                  <p className="mt-0.5 text-[11.5px] text-neutral-500 dark:text-muted-foreground">
+                    Telp: {draft.storePhone}
+                  </p>
+                )}
+                {draft.showHeaderMessage && draft.headerMessage.trim() && (
+                  <span className="mt-2.5 inline-block rounded-md bg-neutral-100 px-2.5 py-1 text-[11px] italic text-neutral-600 dark:bg-muted dark:text-muted-foreground">
+                    {draft.headerMessage}
+                  </span>
+                )}
+              </div>
+
+              <div className="border-t border-dashed border-neutral-300 dark:border-border" />
+
+              <div className="space-y-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2 font-mono">
+                  <span>No. Struk: {receiptNumber}</span>
+                  <span className="text-neutral-500">18/05/26 16:50</span>
+                </div>
+                {draft.showCashier && (
+                  <div className="flex items-center justify-between text-neutral-500">
+                    <span>Kasir</span>
+                    <span>Kasir Utama</span>
+                  </div>
+                )}
+                {draft.showPaymentMethod && (
+                  <div className="flex items-center justify-between text-neutral-500">
+                    <span>Pembayaran</span>
+                    <span>Tunai</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-dashed border-neutral-300 dark:border-border" />
+
+              <div className="space-y-2.5 text-[12px]">
+                <div>
+                  <p className="font-bold">Kopi Susu Gula Aren</p>
+                  <div className="flex items-center justify-between text-neutral-500 dark:text-muted-foreground">
+                    <span>2 x Rp 18.000</span>
+                    <span className="font-bold text-neutral-900 tabular-nums dark:text-foreground">
+                      Rp 36.000
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <p className="font-bold">Roti Bakar Cokelat</p>
+                  <div className="flex items-center justify-between text-neutral-500 dark:text-muted-foreground">
+                    <span>1 x Rp 15.000</span>
+                    <span className="font-bold text-neutral-900 tabular-nums dark:text-foreground">
+                      Rp 15.000
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-dashed border-neutral-300 dark:border-border" />
+
+              <div className="space-y-1 text-[12px]">
+                <div className="flex justify-between text-neutral-500">
+                  <span>Subtotal</span>
+                  <span className="tabular-nums">Rp 51.000</span>
+                </div>
+                <div className="flex justify-between text-[13.5px] font-extrabold">
+                  <span>Total Tagihan</span>
+                  <span className="tabular-nums">Rp 51.000</span>
+                </div>
+                <div className="flex justify-between text-neutral-500">
+                  <span>Bayar</span>
+                  <span className="tabular-nums">Rp 100.000</span>
+                </div>
+                <div className="flex justify-between font-bold">
+                  <span className="text-neutral-500">Kembalian</span>
+                  <span className="text-[#8AD000] tabular-nums">Rp 49.000</span>
+                </div>
+              </div>
+
+              {draft.freeSection.trim() && (
+                <>
+                  <div className="border-t border-dashed border-neutral-300 dark:border-border" />
+                  <p className="whitespace-pre-line text-center text-[11px] leading-relaxed text-neutral-600 dark:text-muted-foreground">
+                    {draft.freeSection.trim()}
+                  </p>
+                </>
+              )}
+
+              <div className="border-t border-dashed border-neutral-300 dark:border-border" />
+
+              <div className="flex flex-col items-center text-center">
+                {draft.showQrCode && (
+                  <>
+                    <div className="flex size-16 items-center justify-center rounded-xl border border-neutral-200 bg-white p-2 shadow-xs">
+                      <QrCodeIcon className="size-11 text-neutral-900" />
+                    </div>
+                    <p className="mt-2 text-[9.5px] text-neutral-400">
+                      Pindai QR untuk struk online
+                    </p>
+                  </>
+                )}
+                <div className="mt-2.5 flex items-center gap-1.5">
+                  <BrandLogoMark size="sm" />
+                  <span className="text-[11.5px] font-extrabold">
+                    {draft.storeName.trim() || "Nama Toko"}
+                  </span>
+                </div>
+                {draft.website.trim() && (
+                  <p className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-neutral-500">
+                    <GlobeIcon className="size-3" />
+                    <span>{draft.website}</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="border-t border-dashed border-neutral-300 dark:border-border" />
+
+              <div className="space-y-0.5 text-center">
+                {draft.showFooterMessage && draft.footerMessage.trim() && (
+                  <p className="text-[11.5px] font-bold">
+                    {draft.footerMessage}
+                  </p>
+                )}
+                {draft.showWatermark && (
+                  <p className="text-[10px] text-neutral-400">
+                    Powered by TauriPOS
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Konfirmasi Buang Perubahan */}
+      <Drawer open={confirmDiscardOpen} onOpenChange={setConfirmDiscardOpen}>
+        <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+          <DrawerHeader className="px-4 pt-4 pb-2 text-left">
+            <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Buang Perubahan?
+            </DrawerTitle>
+            <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
+              Ada kustomisasi struk yang belum disimpan. Jika keluar sekarang,
+              perubahan tersebut akan hilang.
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerFooter className="flex-row gap-2.5 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <DrawerClose
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 flex-1 rounded-[14px] font-bold"
+                />
+              }
+            >
+              Lanjut Edit
+            </DrawerClose>
+            <Button
+              type="button"
+              onClick={() => {
+                setConfirmDiscardOpen(false)
+                onBack?.()
+              }}
+              className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
+            >
+              Buang Perubahan
+            </Button>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
+    </div>
+  )
+}

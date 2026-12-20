@@ -28,9 +28,11 @@ import {
 import { cn } from "@/lib/utils"
 import {
   BluetoothIcon,
+  ChevronRightIcon,
   Loader2Icon,
   PlusIcon,
   PrinterIcon,
+  ReceiptTextIcon,
   RefreshCwIcon,
   SaveIcon,
   UsbIcon,
@@ -50,9 +52,11 @@ const CONNECTION_OPTIONS: {
 export function PosHardwareView({
   hardware,
   onSaveHardware,
+  onOpenReceipt,
 }: {
   hardware: PosHardwareSettings
   onSaveHardware: (next: PosHardwareSettings) => void
+  onOpenReceipt?: () => void
 }) {
   const [draft, setDraft] = React.useState<PosHardwareSettings>(hardware)
   const [detectedPrinters, setDetectedPrinters] = React.useState<string[]>([])
@@ -467,6 +471,30 @@ export function PosHardwareView({
           />
         </label>
       </div>
+
+      {/* Shortcut ke Kustomisasi Struk */}
+      {onOpenReceipt && (
+        <button
+          type="button"
+          onClick={onOpenReceipt}
+          className="flex w-full items-center justify-between gap-3 rounded-[20px] border border-neutral-100 bg-white px-4 py-3.5 text-left shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-colors hover:border-[#B5E354] active:scale-[0.99] dark:border-border dark:bg-card"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-[#F2FBE0] text-[#6FA800] dark:bg-lime-500/20 dark:text-lime-400">
+              <ReceiptTextIcon className="size-4.5 stroke-[2]" />
+            </div>
+            <div>
+              <p className="text-[14px] font-bold text-neutral-950 dark:text-foreground">
+                Kustomisasi Struk
+              </p>
+              <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
+                Lebar kertas {draft.paperWidth} tersinkronisasi
+              </p>
+            </div>
+          </div>
+          <ChevronRightIcon className="size-4.5 shrink-0 text-neutral-400" />
+        </button>
+      )}
 
       {/* Aksi */}
       <div className="grid grid-cols-2 gap-2.5 pt-1">

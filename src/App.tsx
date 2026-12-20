@@ -8,6 +8,7 @@ import { PosDashboardView } from "@/components/pos-dashboard-view";
 import { PosHistoryView } from "@/components/pos-history-view";
 import { PosMenuView } from "@/components/pos-menu-view";
 import { PosNotificationsView } from "@/components/pos-notifications-view";
+import { PosReceiptView } from "@/components/pos-receipt-view";
 import { PosHardwareView } from "@/components/pos-hardware-view";
 import { PosReportsView } from "@/components/pos-reports-view";
 import { PosSettingsView } from "@/components/pos-settings-view";
@@ -46,6 +47,10 @@ import {
   DEFAULT_HARDWARE_SETTINGS,
   type PosHardwareSettings,
 } from "@/lib/pos-hardware";
+import {
+  DEFAULT_RECEIPT_SETTINGS,
+  type PosReceiptSettings,
+} from "@/lib/pos-receipt";
 import {
   DEFAULT_ROLE_PERMISSIONS,
   INITIAL_POS_USERS,
@@ -176,6 +181,29 @@ export function App() {
     }
   };
 
+  const [receiptSettings, setReceiptSettings] = useState<PosReceiptSettings>(
+    () => {
+      try {
+        const saved = localStorage.getItem("tauri-pos-receipt-settings");
+        if (saved) {
+          return { ...DEFAULT_RECEIPT_SETTINGS, ...JSON.parse(saved) };
+        }
+      } catch {
+        // Abaikan error pembacaan localStorage
+      }
+      return DEFAULT_RECEIPT_SETTINGS;
+    }
+  );
+
+  const handleSaveReceiptSettings = (next: PosReceiptSettings) => {
+    setReceiptSettings(next);
+    try {
+      localStorage.setItem("tauri-pos-receipt-settings", JSON.stringify(next));
+    } catch {
+      // Abaikan error penyimpanan localStorage
+    }
+  };
+
   const lowStockCount = products.filter(
     (product) => !product.archived && product.stock <= product.minStock
   ).length;
@@ -212,7 +240,8 @@ export function App() {
           {activeMenu !== "katalog" &&
             activeMenu !== "stok" &&
             activeMenu !== "mutasi" &&
-            activeMenu !== "notifikasi" && (
+            activeMenu !== "notifikasi" &&
+            activeMenu !== "struk" && (
               <SiteHeader
                 activeId={activeMenu}
                 lowStockCount={lowStockCount}
@@ -232,7 +261,8 @@ export function App() {
                   activeMenu === "katalog" ||
                   activeMenu === "stok" ||
                   activeMenu === "mutasi" ||
-                  activeMenu === "notifikasi"
+                  activeMenu === "notifikasi" ||
+                  activeMenu === "struk"
                     ? "flex flex-col gap-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:pb-6"
                     : "flex flex-col gap-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6"
                 }
@@ -305,6 +335,7 @@ export function App() {
                   <PosHardwareView
                     hardware={hardwareSettings}
                     onSaveHardware={handleSaveHardwareSettings}
+                    onOpenReceipt={() => navigateTo("struk")}
                   />
                 ) : activeMenu === "pengguna" ? (
                   <PosUsersView
@@ -328,6 +359,19 @@ export function App() {
                       )
                     }
                     onNavigate={navigateTo}
+                  />
+                ) : activeMenu === "struk" ? (
+                  <PosReceiptView
+                    settings={receiptSettings}
+                    onSaveSettings={handleSaveReceiptSettings}
+                    hardware={hardwareSettings}
+                    onSaveHardware={handleSaveHardwareSettings}
+                    onOpenPrinter={() => navigateTo("perangkat")}
+                    onBack={() =>
+                      setActiveMenu(
+                        previousMenu !== activeMenu ? previousMenu : "dashboard"
+                      )
+                    }
                   />
                 ) : activeMenu === "pengaturan" ? (
                   <PosSettingsView

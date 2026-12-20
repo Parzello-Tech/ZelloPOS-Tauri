@@ -12,6 +12,7 @@ export type PosMenuId =
   | "pengaturan"
   | "menu"
   | "notifikasi"
+  | "struk"
 
 export interface PosMenuMeta {
   id: PosMenuId
@@ -171,6 +172,17 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
       "Peringatan otomatis stok menipis dan antrean sinkronisasi",
       "Riwayat broadcast toko dan void kasir",
       "Kotak masuk akun dan pembaruan sistem",
+    ],
+  },
+  struk: {
+    id: "struk",
+    title: "Kustomisasi Struk",
+    subtitle: "Atur tampilan logo, pesan, QR code, dan pratinjau struk.",
+    milestone: "Operasional & Printer",
+    capabilities: [
+      "Kop struk, logo, kontak, dan pesan pembuka/penutup",
+      "Area bebas (promo, Wi-Fi, jam buka) dan QR code struk",
+      "Pratinjau thermal real-time dan uji cetak langsung",
     ],
   },
 }

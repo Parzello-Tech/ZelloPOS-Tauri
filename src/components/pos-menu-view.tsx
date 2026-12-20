@@ -177,7 +177,7 @@ export function PosMenuView({
           id: "kustomisasi-struk",
           label: "Kustomisasi Struk",
           icon: ReceiptTextIcon,
-          onClick: () => onNavigate("pengaturan"),
+          onClick: () => onNavigate("struk"),
         },
         {
           id: "notifikasi-pengingat",

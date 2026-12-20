@@ -124,7 +124,7 @@ const DRAWER_GROUPS: DrawerNavGroup[] = [
       },
       {
         id: "kustomisasi-struk",
-        target: "pengaturan",
+        target: "struk",
         label: "Kustomisasi Struk",
         icon: ReceiptTextIcon,
         matchActive: true,
