@@ -175,15 +175,17 @@ export function App() {
           storeName={storeSettings.storeName}
         />
         <SidebarInset>
-          <SiteHeader
-            activeId={activeMenu}
-            lowStockCount={lowStockCount}
-            pendingSyncCount={pendingSyncCount}
-            onNavigate={setActiveMenu}
-          />
+          {activeMenu !== "katalog" && (
+            <SiteHeader
+              activeId={activeMenu}
+              lowStockCount={lowStockCount}
+              pendingSyncCount={pendingSyncCount}
+              onNavigate={setActiveMenu}
+            />
+          )}
           <div className="flex flex-1 flex-col">
             <div className="@container/main flex flex-1 flex-col gap-2">
-              <div className="flex flex-col gap-4 pt-2 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6">
+              <div className="flex flex-col gap-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6">
                 {activeMenu === "dashboard" ? (
                   <PosDashboardView
                     products={products}
@@ -206,6 +208,7 @@ export function App() {
                     setProducts={setProducts}
                     categories={categories}
                     setCategories={setCategories}
+                    onBack={() => setActiveMenu("dashboard")}
                   />
                 ) : activeMenu === "stok" ? (
                   <PosStockView
