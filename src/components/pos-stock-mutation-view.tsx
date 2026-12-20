@@ -1,4 +1,5 @@
 import * as React from "react"
+import { PageAppBar } from "@/components/page-app-bar"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -17,7 +18,6 @@ import {
   ArrowUpDownIcon,
   ArrowUpRightIcon,
   CalendarIcon,
-  ChevronLeftIcon,
   PackageSearchIcon,
   RotateCcwIcon,
   SearchIcon,
@@ -187,65 +187,49 @@ export function PosStockMutationView({
   return (
     <div className="flex flex-col gap-3.5 px-4 lg:px-6">
       {/* Sticky Header Riwayat Stok */}
-      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
-        <div className="flex min-w-0 items-center gap-3">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label="Kembali"
-              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
-            >
-              <ChevronLeftIcon className="size-5 stroke-[2.2]" />
-            </button>
-          )}
-          <div className="min-w-0">
-            <h1 className="truncate text-[18px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-              Riwayat Stok
-            </h1>
-            <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-              Audit mutasi &amp; aktivitas stok produk
-            </p>
-          </div>
-        </div>
-
-        <Select
-          value={sortMode}
-          onValueChange={(val) => {
-            if (
-              val === "newest" ||
-              val === "oldest" ||
-              val === "largest" ||
-              val === "smallest"
-            ) {
-              setSortMode(val)
-            }
-          }}
-        >
-          <SelectTrigger
-            className={cn(
-              "w-[116px] shrink-0 rounded-full border px-3 text-[12.5px] font-bold data-[size=default]:h-10",
-              sortMode !== "newest"
-                ? "border-[#B5E354] bg-[#F2FBE0] text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
-                : "border-neutral-200/80 bg-neutral-100/80 text-neutral-800 dark:border-border dark:bg-muted dark:text-foreground"
-            )}
+      <PageAppBar
+        title="Riwayat Stok"
+        subtitle="Audit mutasi & aktivitas stok produk"
+        onBack={onBack}
+        right={
+          <Select
+            value={sortMode}
+            onValueChange={(val) => {
+              if (
+                val === "newest" ||
+                val === "oldest" ||
+                val === "largest" ||
+                val === "smallest"
+              ) {
+                setSortMode(val)
+              }
+            }}
           >
-            <ArrowUpDownIcon
+            <SelectTrigger
               className={cn(
-                "size-3.5 shrink-0 stroke-[2.2]",
-                sortMode !== "newest" ? "text-[#6FA800]" : "text-neutral-500"
+                "w-[116px] shrink-0 rounded-full border px-3 text-[12.5px] font-bold data-[size=default]:h-10",
+                sortMode !== "newest"
+                  ? "border-[#B5E354] bg-[#F2FBE0] text-neutral-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-200"
+                  : "border-neutral-200/80 bg-neutral-100/80 text-neutral-800 dark:border-border dark:bg-muted dark:text-foreground"
               )}
-            />
-            <SelectValue>{sortLabel}</SelectValue>
-          </SelectTrigger>
-          <SelectContent align="end">
-            <SelectItem value="newest">Terbaru</SelectItem>
-            <SelectItem value="oldest">Terlama</SelectItem>
-            <SelectItem value="largest">Mutasi Terbesar</SelectItem>
-            <SelectItem value="smallest">Mutasi Terkecil</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+            >
+              <ArrowUpDownIcon
+                className={cn(
+                  "size-3.5 shrink-0 stroke-[2.2]",
+                  sortMode !== "newest" ? "text-[#6FA800]" : "text-neutral-500"
+                )}
+              />
+              <SelectValue>{sortLabel}</SelectValue>
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value="newest">Terbaru</SelectItem>
+              <SelectItem value="oldest">Terlama</SelectItem>
+              <SelectItem value="largest">Mutasi Terbesar</SelectItem>
+              <SelectItem value="smallest">Mutasi Terkecil</SelectItem>
+            </SelectContent>
+          </Select>
+        }
+      />
 
       {/* Baris Cari + Periode */}
       <div className="flex items-center gap-2">

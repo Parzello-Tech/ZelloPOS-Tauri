@@ -4,6 +4,7 @@ import * as React from "react"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import { QRCodeSVG } from "qrcode.react"
 import { toast } from "sonner"
+import { PageAppBar } from "@/components/page-app-bar"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -28,7 +29,6 @@ import { cn } from "@/lib/utils"
 import {
   BoldIcon,
   ChevronDownIcon,
-  ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
   EyeIcon,
@@ -444,37 +444,26 @@ export function PosReceiptView({
   return (
     <div className="flex flex-col gap-4 px-4 pb-8 lg:px-6">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-[#F9FBEF]/95 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60 dark:bg-background/90">
-        <div className="flex min-w-0 items-center gap-3">
-          {onBack && (
-            <button
-              type="button"
-              onClick={handleAttemptBack}
-              aria-label="Kembali"
-              className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-900 transition-colors hover:bg-black/5 active:scale-95 dark:text-foreground dark:hover:bg-accent"
-            >
-              <ChevronLeftIcon className="size-5 stroke-[2.2]" />
-            </button>
-          )}
-          <h1 className="truncate text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-            Kustomisasi Struk
-          </h1>
-        </div>
-
-        <button
-          type="button"
-          disabled={!isDirty}
-          onClick={handleSave}
-          className={cn(
-            "shrink-0 rounded-full px-3.5 py-1.5 text-[14px] font-bold transition-colors",
-            isDirty
-              ? "bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A] active:scale-95"
-              : "cursor-not-allowed text-neutral-400 dark:text-muted-foreground"
-          )}
-        >
-          Simpan
-        </button>
-      </div>
+      <PageAppBar
+        title="Kustomisasi Struk"
+        variant="tinted"
+        onBack={onBack ? handleAttemptBack : undefined}
+        right={
+          <button
+            type="button"
+            disabled={!isDirty}
+            onClick={handleSave}
+            className={cn(
+              "shrink-0 rounded-full px-3.5 py-1.5 text-[14px] font-bold transition-colors",
+              isDirty
+                ? "bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A] active:scale-95"
+                : "cursor-not-allowed text-neutral-400 dark:text-muted-foreground"
+            )}
+          >
+            Simpan
+          </button>
+        }
+      />
 
       {/* Segmented Tab (Mobile Only) */}
       <div

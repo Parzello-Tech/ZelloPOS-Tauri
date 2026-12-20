@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
+import { PageAppBar } from "@/components/page-app-bar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,7 +18,6 @@ import { type PosMenuId } from "@/lib/pos-menu"
 import { cn } from "@/lib/utils"
 import {
   AlertTriangleIcon,
-  ArrowLeftIcon,
   BanIcon,
   BellIcon,
   BellOffIcon,
@@ -262,78 +262,69 @@ export function PosNotificationsView({
   return (
     <div className="flex flex-col gap-3.5 px-4 lg:px-6">
       {/* Sticky Header Pusat Notifikasi */}
-      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/95 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60">
-        <div className="flex min-w-0 items-center gap-3">
-          <button
-            type="button"
-            onClick={() => (onBack ? onBack() : onNavigate?.("dashboard"))}
-            aria-label="Kembali"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-900 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-foreground dark:hover:bg-accent"
-          >
-            <ArrowLeftIcon className="size-5 stroke-[2.2]" />
-          </button>
-          <h1 className="truncate text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-            Pusat Notifikasi
-          </h1>
-        </div>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label="Opsi notifikasi"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-800 outline-none transition-colors hover:bg-neutral-100 active:scale-95 dark:text-foreground dark:hover:bg-accent"
-          >
-            <MoreVerticalIcon className="size-5 stroke-[2]" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56 rounded-2xl p-1.5">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-                Aksi Notifikasi
-              </DropdownMenuLabel>
-              <DropdownMenuItem
-                onClick={markAllRead}
-                className="rounded-xl py-2"
-              >
-                <CheckCheckIcon className="size-4 text-[#6FA800]" />
-                <span>Tandai Semua Dibaca</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={clearAll}
-                className="rounded-xl py-2 text-red-500 focus:text-red-600"
-              >
-                <Trash2Icon className="size-4" />
-                <span>Hapus Semua</span>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-                Tema Tampilan
-              </DropdownMenuLabel>
-              <DropdownMenuItem
-                onClick={() => setTheme("light")}
-                className="rounded-xl"
-              >
-                <SunIcon className="size-4" />
-                <span>Mode Terang</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => setTheme("dark")}
-                className="rounded-xl"
-              >
-                <MoonIcon className="size-4" />
-                <span>Mode Gelap</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => setTheme("system")}
-                className="rounded-xl"
-              >
-                <MonitorIcon className="size-4" />
-                <span>Ikuti Sistem</span>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <PageAppBar
+        title="Pusat Notifikasi"
+        backIcon="arrow"
+        onBack={() => (onBack ? onBack() : onNavigate?.("dashboard"))}
+        right={
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="Opsi notifikasi"
+              className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-800 outline-none transition-colors hover:bg-neutral-100 active:scale-95 dark:text-foreground dark:hover:bg-accent"
+            >
+              <MoreVerticalIcon className="size-5 stroke-[2]" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56 rounded-2xl p-1.5">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+                  Aksi Notifikasi
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  onClick={markAllRead}
+                  className="rounded-xl py-2"
+                >
+                  <CheckCheckIcon className="size-4 text-[#6FA800]" />
+                  <span>Tandai Semua Dibaca</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={clearAll}
+                  className="rounded-xl py-2 text-red-500 focus:text-red-600"
+                >
+                  <Trash2Icon className="size-4" />
+                  <span>Hapus Semua</span>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+                  Tema Tampilan
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  onClick={() => setTheme("light")}
+                  className="rounded-xl"
+                >
+                  <SunIcon className="size-4" />
+                  <span>Mode Terang</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setTheme("dark")}
+                  className="rounded-xl"
+                >
+                  <MoonIcon className="size-4" />
+                  <span>Mode Gelap</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setTheme("system")}
+                  className="rounded-xl"
+                >
+                  <MonitorIcon className="size-4" />
+                  <span>Ikuti Sistem</span>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      />
 
       {/* Segmented Tabs: Toko / Mailbox Akun */}
       <div

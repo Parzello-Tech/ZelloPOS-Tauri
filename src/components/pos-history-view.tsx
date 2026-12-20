@@ -11,6 +11,7 @@ import {
   XAxis,
 } from "recharts"
 import { toast } from "sonner"
+import { PageAppBar } from "@/components/page-app-bar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -30,14 +31,12 @@ import {
 import { cn } from "@/lib/utils"
 import {
   ArrowDownWideNarrowIcon,
-  ArrowLeftIcon,
   ArrowUpNarrowWideIcon,
   BanIcon,
   BoxIcon,
   CalendarIcon,
   ChartNoAxesCombinedIcon,
   CheckIcon,
-  ChevronLeftIcon,
   CopyIcon,
   CrownIcon,
   DownloadIcon,
@@ -287,6 +286,9 @@ export function PosHistoryView({
   onSaveHardware,
   onOpenPrinter,
   onDetailModeChange,
+  initialTxId = null,
+  initialReceiptOpen = false,
+  onViewStateChange,
 }: {
   products: PosProduct[]
   storeName?: string
@@ -295,6 +297,9 @@ export function PosHistoryView({
   onSaveHardware?: (next: PosHardwareSettings) => void
   onOpenPrinter?: () => void
   onDetailModeChange?: (isDetail: boolean) => void
+  initialTxId?: string | null
+  initialReceiptOpen?: boolean
+  onViewStateChange?: (txId: string | null, receiptOpen: boolean) => void
 }) {
   const [activeTab, setActiveTab] = React.useState<HistoryTab>("list")
   const [searchQuery, setSearchQuery] = React.useState("")
@@ -307,11 +312,20 @@ export function PosHistoryView({
   const [analyticsPeriod, setAnalyticsPeriod] =
     React.useState<AnalyticsPeriod>("semua")
   const [selectedTx, setSelectedTx] = React.useState<TransactionRecord | null>(
-    null
+    () =>
+      initialTxId
+        ? (SAMPLE_TRANSACTIONS.find((t) => t.id === initialTxId) ?? null)
+        : null
   )
-  const [receiptOpen, setReceiptOpen] = React.useState(false)
+  const [receiptOpen, setReceiptOpen] = React.useState(
+    () => Boolean(initialTxId && initialReceiptOpen)
+  )
   const [printingReceipt, setPrintingReceipt] = React.useState(false)
   const [detectedPrinters, setDetectedPrinters] = React.useState<string[]>([])
+
+  React.useEffect(() => {
+    onViewStateChange?.(selectedTx?.id ?? null, receiptOpen)
+  }, [selectedTx, receiptOpen, onViewStateChange])
 
   React.useEffect(() => {
     if (!receiptOpen || !isTauri()) return
@@ -651,31 +665,23 @@ export function PosHistoryView({
     return (
       <div className="mx-auto flex w-full max-w-lg flex-col gap-5 px-4 pb-8 lg:px-6">
         {/* Sticky Header Struk Digital */}
-        <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-[#F7FCEE]/95 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60 dark:bg-background/90">
-          <div className="flex min-w-0 items-center gap-3">
+        <PageAppBar
+          title="Struk Digital"
+          variant="tinted"
+          onBack={() => setReceiptOpen(false)}
+          backAriaLabel="Kembali ke detail transaksi"
+          right={
             <button
               type="button"
-              onClick={() => setReceiptOpen(false)}
-              aria-label="Kembali ke detail transaksi"
-              className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-900 transition-colors hover:bg-black/5 active:scale-95 dark:text-foreground dark:hover:bg-accent"
+              onClick={() => onOpenPrinter?.()}
+              aria-label="Pengaturan printer"
+              title="Atur Printer"
+              className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-800 transition-colors hover:bg-black/5 active:scale-95 dark:text-foreground dark:hover:bg-accent"
             >
-              <ChevronLeftIcon className="size-5 stroke-[2.2]" />
+              <Settings2Icon className="size-5 stroke-[1.9]" />
             </button>
-            <h1 className="truncate text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Struk Digital
-            </h1>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onOpenPrinter?.()}
-            aria-label="Pengaturan printer"
-            title="Atur Printer"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-800 transition-colors hover:bg-black/5 active:scale-95 dark:text-foreground dark:hover:bg-accent"
-          >
-            <Settings2Icon className="size-5 stroke-[1.9]" />
-          </button>
-        </div>
+          }
+        />
 
         {/* Kartu Struk Digital */}
         <div className="rounded-[24px] border border-neutral-100 bg-white px-6 py-7 shadow-[0_6px_28px_rgba(0,0,0,0.04)] dark:border-border dark:bg-card">
@@ -984,22 +990,13 @@ export function PosHistoryView({
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-24 lg:px-6 lg:pb-8">
         {/* Sticky Header Detail Transaksi */}
-        <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/95 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60">
-          <button
-            type="button"
-            onClick={() => setSelectedTx(null)}
-            aria-label="Kembali ke riwayat"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-900 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-foreground dark:hover:bg-accent"
-          >
-            <ArrowLeftIcon className="size-5 stroke-[2.2]" />
-          </button>
-
-          <h1 className="truncate text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-            Detail Transaksi
-          </h1>
-
-          <span className="size-9 shrink-0" aria-hidden="true" />
-        </div>
+        <PageAppBar
+          title="Detail Transaksi"
+          centerTitle
+          backIcon="arrow"
+          onBack={() => setSelectedTx(null)}
+          backAriaLabel="Kembali ke riwayat"
+        />
 
         {/* Hero Status Card */}
         <div className="flex flex-col items-center rounded-[24px] border border-neutral-100 bg-white px-6 py-7 text-center shadow-[0_3px_14px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">

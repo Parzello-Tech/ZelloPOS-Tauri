@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ThemeProvider } from "next-themes";
 import "./App.css";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -94,14 +94,28 @@ function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
 
 export function App() {
   const [activeMenu, setActiveMenu] = useState<PosMenuId>("dashboard");
-  const [previousMenu, setPreviousMenu] = useState<PosMenuId>("dashboard");
+  const navHistoryRef = useRef<PosMenuId[]>([]);
   const [isTxDetailOpen, setIsTxDetailOpen] = useState(false);
+  const [historyViewState, setHistoryViewState] = useState<{
+    txId: string | null;
+    receiptOpen: boolean;
+  }>({ txId: null, receiptOpen: false });
 
   const navigateTo = (nextId: PosMenuId) => {
-    if (nextId !== activeMenu) {
-      setPreviousMenu(activeMenu);
-      setActiveMenu(nextId);
+    if (nextId === activeMenu) return;
+    navHistoryRef.current = [...navHistoryRef.current.slice(-19), activeMenu];
+    setActiveMenu(nextId);
+  };
+
+  const goBack = () => {
+    const stack = navHistoryRef.current;
+    if (stack.length === 0) {
+      setActiveMenu("dashboard");
+      return;
     }
+    const target = stack[stack.length - 1];
+    navHistoryRef.current = stack.slice(0, -1);
+    setActiveMenu(target === activeMenu ? "dashboard" : target);
   };
   const [catalogInitialSubPage, setCatalogInitialSubPage] = useState<
     "list" | "categories"
@@ -116,14 +130,14 @@ export function App() {
     setCategoriesFromDashboard(false);
     setCatalogInitialSubPage("list");
     setCatalogSubPageKey((k) => k + 1);
-    setActiveMenu("katalog");
+    navigateTo("katalog");
   };
 
   const openCatalogCategories = (fromDashboard = false) => {
     setCategoriesFromDashboard(fromDashboard);
     setCatalogInitialSubPage("categories");
     setCatalogSubPageKey((k) => k + 1);
-    setActiveMenu("katalog");
+    navigateTo("katalog");
   };
   const [products, setProducts] = useState<PosProduct[]>(INITIAL_POS_PRODUCTS);
   const [categories, setCategories] = useState<PosCategory[]>(
@@ -249,11 +263,7 @@ export function App() {
                 lowStockCount={lowStockCount}
                 pendingSyncCount={pendingSyncCount}
                 onNavigate={navigateTo}
-                onBack={() =>
-                  setActiveMenu(
-                    previousMenu !== activeMenu ? previousMenu : "dashboard"
-                  )
-                }
+                onBack={goBack}
               />
             )}
           <div className="flex flex-1 flex-col">
@@ -295,6 +305,15 @@ export function App() {
                     onSaveHardware={handleSaveHardwareSettings}
                     onOpenPrinter={() => navigateTo("perangkat")}
                     onDetailModeChange={setIsTxDetailOpen}
+                    initialTxId={historyViewState.txId}
+                    initialReceiptOpen={historyViewState.receiptOpen}
+                    onViewStateChange={(txId, receiptOpen) =>
+                      setHistoryViewState((prev) =>
+                        prev.txId === txId && prev.receiptOpen === receiptOpen
+                          ? prev
+                          : { txId, receiptOpen }
+                      )
+                    }
                   />
                 ) : activeMenu === "katalog" ? (
                   <PosCatalogView
@@ -302,12 +321,12 @@ export function App() {
                     setProducts={setProducts}
                     categories={categories}
                     setCategories={setCategories}
-                    onBack={() => setActiveMenu("dashboard")}
+                    onBack={goBack}
                     onCategoriesBack={
                       categoriesFromDashboard
                         ? () => {
                             setCategoriesFromDashboard(false);
-                            setActiveMenu("dashboard");
+                            goBack();
                           }
                         : undefined
                     }
@@ -321,8 +340,8 @@ export function App() {
                     setProducts={setProducts}
                     stockMovements={stockMovements}
                     setStockMovements={setStockMovements}
-                    onBack={() => setActiveMenu("dashboard")}
-                    onOpenHistory={() => setActiveMenu("mutasi")}
+                    onBack={goBack}
+                    onOpenHistory={() => navigateTo("mutasi")}
                   />
                 ) : activeMenu === "mutasi" ? (
                   <PosStockMutationView
@@ -330,7 +349,7 @@ export function App() {
                     setProducts={setProducts}
                     stockMovements={stockMovements}
                     setStockMovements={setStockMovements}
-                    onBack={() => setActiveMenu("stok")}
+                    onBack={goBack}
                   />
                 ) : activeMenu === "laporan" ? (
                   <PosReportsView
@@ -364,11 +383,7 @@ export function App() {
                   <PosNotificationsView
                     products={products}
                     pendingSyncCount={pendingSyncCount}
-                    onBack={() =>
-                      setActiveMenu(
-                        previousMenu !== activeMenu ? previousMenu : "dashboard"
-                      )
-                    }
+                    onBack={goBack}
                     onNavigate={navigateTo}
                   />
                 ) : activeMenu === "struk" ? (
@@ -378,11 +393,7 @@ export function App() {
                     hardware={hardwareSettings}
                     onSaveHardware={handleSaveHardwareSettings}
                     onOpenPrinter={() => navigateTo("perangkat")}
-                    onBack={() =>
-                      setActiveMenu(
-                        previousMenu !== activeMenu ? previousMenu : "dashboard"
-                      )
-                    }
+                    onBack={goBack}
                   />
                 ) : activeMenu === "pengaturan" ? (
                   <PosSettingsView

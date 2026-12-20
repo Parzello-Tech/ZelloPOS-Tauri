@@ -1,5 +1,6 @@
 import * as React from "react"
 import { toast } from "sonner"
+import { PageAppBar } from "@/components/page-app-bar"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -22,7 +23,6 @@ import {
   ArrowUpDownIcon,
   BoxIcon,
   CheckIcon,
-  ChevronLeftIcon,
   HistoryIcon,
   MinusIcon,
   PackageSearchIcon,
@@ -185,38 +185,22 @@ export function PosStockView({
   return (
     <div className="flex flex-col gap-3.5 px-4 lg:px-6">
       {/* Sticky Header Kelola Stok */}
-      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
-        <div className="flex min-w-0 items-center gap-3">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label="Kembali"
-              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
-            >
-              <ChevronLeftIcon className="size-5 stroke-[2.2]" />
-            </button>
-          )}
-          <div className="min-w-0">
-            <h1 className="truncate text-[18px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-              Kelola Stok
-            </h1>
-            <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-              Pantau dan perbarui stok produk Anda
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenHistory}
-          aria-label="Riwayat stok"
-          title="Riwayat Stok"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
-        >
-          <HistoryIcon className="size-5 stroke-[1.9]" />
-        </button>
-      </div>
+      <PageAppBar
+        title="Kelola Stok"
+        subtitle="Pantau dan perbarui stok produk Anda"
+        onBack={onBack}
+        right={
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            aria-label="Riwayat stok"
+            title="Riwayat Stok"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+          >
+            <HistoryIcon className="size-5 stroke-[1.9]" />
+          </button>
+        }
+      />
 
       {/* Baris Cari + Sortir */}
       <div className="flex items-center gap-2">
