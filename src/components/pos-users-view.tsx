@@ -14,6 +14,13 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  addStaffMemberInSupabase,
+  deleteStaffMemberInSupabase,
+  fetchStoreInviteCodeFromSupabase,
+  regenerateInviteCodeInSupabase,
+  updateStaffMemberInSupabase,
+} from "@/lib/staff-service"
+import {
   type PosUser,
   type RolePermissionsMap,
   type UserRole,
@@ -83,11 +90,17 @@ function roleDisplayLabel(role: UserRole) {
 }
 
 export function PosUsersView({
+  storeId,
+  inviteCode: propInviteCode,
+  onInviteCodeChange,
   users,
   setUsers,
   onOpenPerformance,
   onBack,
 }: {
+  storeId?: string | null
+  inviteCode?: string | null
+  onInviteCodeChange?: (next: string) => void
   users: PosUser[]
   setUsers: React.Dispatch<React.SetStateAction<PosUser[]>>
   permissions: RolePermissionsMap
@@ -95,9 +108,28 @@ export function PosUsersView({
   onOpenPerformance?: () => void
   onBack?: () => void
 }) {
-  const [inviteCode, setInviteCode] = React.useState("LF2SCMXQ")
+  const [inviteCode, setInviteCode] = React.useState(propInviteCode ?? "")
   const [showInviteCode, setShowInviteCode] = React.useState(false)
   const [confirmRegenOpen, setConfirmRegenOpen] = React.useState(false)
+  const [isMutating, setIsMutating] = React.useState(false)
+
+  React.useEffect(() => {
+    setInviteCode(propInviteCode ?? "")
+  }, [propInviteCode])
+
+  // Pastikan invite_code selalu terbaru dari tabel public.stores di Supabase
+  React.useEffect(() => {
+    if (!storeId) return
+    let cancelled = false
+    void fetchStoreInviteCodeFromSupabase(storeId).then((code) => {
+      if (cancelled || code === null) return
+      setInviteCode(code)
+      onInviteCodeChange?.(code)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [storeId, onInviteCodeChange])
   const [searchQuery, setSearchQuery] = React.useState("")
   const [roleFilter, setRoleFilter] = React.useState<RoleChipFilter>("all")
   const [formOpen, setFormOpen] = React.useState(false)
@@ -130,6 +162,10 @@ export function PosUsersView({
   }, [users, searchQuery, roleFilter])
 
   const handleCopyInvite = async () => {
+    if (!inviteCode) {
+      toast.info("Belum ada kode undangan. Tekan Regenerate untuk membuat kode.")
+      return
+    }
     try {
       await navigator.clipboard.writeText(inviteCode)
       toast.success("Kode undangan disalin")
@@ -138,11 +174,23 @@ export function PosUsersView({
     }
   }
 
-  const handleRegenerateInvite = () => {
+  const handleRegenerateInvite = async () => {
+    if (isMutating) return
     const next = generateInviteCode()
-    setInviteCode(next)
-    setConfirmRegenOpen(false)
-    toast.success("Kode undangan toko diperbarui")
+    setIsMutating(true)
+    try {
+      const res = await regenerateInviteCodeInSupabase(storeId, next)
+      if (res.error) {
+        toast.error(`Gagal memperbarui kode undangan: ${res.error}`)
+        return
+      }
+      setInviteCode(next)
+      onInviteCodeChange?.(next)
+      setConfirmRegenOpen(false)
+      toast.success("Kode undangan toko diperbarui")
+    } finally {
+      setIsMutating(false)
+    }
   }
 
   const openCreateForm = () => {
@@ -162,14 +210,31 @@ export function PosUsersView({
     setFormOpen(true)
   }
 
-  const handleSaveUser = () => {
+  const handleSaveUser = async () => {
+    if (isMutating) return
     if (form.id) {
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === form.id ? { ...u, role: form.role, active: form.active } : u
+      setIsMutating(true)
+      try {
+        const res = await updateStaffMemberInSupabase({
+          storeId,
+          memberId: form.id,
+          role: form.role,
+          active: form.active,
+        })
+        if (res.error) {
+          toast.error(`Gagal memperbarui staf: ${res.error}`)
+          return
+        }
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === form.id ? { ...u, role: form.role, active: form.active } : u
+          )
         )
-      )
-      toast.success(`Data "${form.name}" diperbarui`)
+        toast.success(`Data "${form.name}" diperbarui`)
+        setFormOpen(false)
+      } finally {
+        setIsMutating(false)
+      }
     } else {
       const email = form.username.trim().toLowerCase()
       if (!email) {
@@ -181,31 +246,44 @@ export function PosUsersView({
         toast.error(`Email "${email}" sudah terdaftar`)
         return
       }
-      const derivedName = email
-        .split("@")[0]
-        .replace(/[._-]+/g, " ")
-        .replace(/\b\w/g, (c) => c.toUpperCase())
-      const nextUser: PosUser = {
-        id: `usr-${Date.now()}`,
-        name: derivedName || "Staf Baru",
-        username: email,
-        role: form.role,
-        pin: form.pin || "1234",
-        active: true,
-        lastLogin: "Belum pernah login",
+      setIsMutating(true)
+      try {
+        const res = await addStaffMemberInSupabase({
+          storeId,
+          email,
+          role: form.role,
+        })
+        if (res.error || !res.user) {
+          toast.error(res.error || "Gagal menambahkan staf")
+          return
+        }
+        setUsers((prev) => [...prev, res.user!])
+        toast.success(`"${res.user.name}" berhasil ditambahkan ke toko`)
+        setFormOpen(false)
+      } finally {
+        setIsMutating(false)
       }
-      setUsers((prev) => [...prev, nextUser])
-      toast.success(`Undangan dikirim ke "${email}"`)
     }
-
-    setFormOpen(false)
   }
 
-  const confirmDelete = () => {
-    if (!deleteTarget) return
-    setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id))
-    toast.success(`Staf "${deleteTarget.name}" dihapus`)
-    setDeleteTarget(null)
+  const confirmDelete = async () => {
+    if (!deleteTarget || isMutating) return
+    setIsMutating(true)
+    try {
+      const res = await deleteStaffMemberInSupabase({
+        storeId,
+        memberId: deleteTarget.id,
+      })
+      if (res.error) {
+        toast.error(`Gagal menghapus staf: ${res.error}`)
+        return
+      }
+      setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id))
+      toast.success(`Staf "${deleteTarget.name}" dihapus`)
+      setDeleteTarget(null)
+    } finally {
+      setIsMutating(false)
+    }
   }
 
   return (
@@ -244,11 +322,16 @@ export function PosUsersView({
         <div className="flex items-center justify-between gap-2 rounded-[12px] bg-neutral-50 px-3.5 py-2.5 dark:bg-muted/50">
           <span
             className={cn(
-              "font-mono text-[16px] font-bold tracking-[0.26em] text-neutral-950 sm:tracking-[0.34em] dark:text-foreground",
+              "font-mono text-[16px] font-bold text-neutral-950 dark:text-foreground",
+              inviteCode ? "tracking-[0.26em] sm:tracking-[0.34em]" : "text-[13px] tracking-normal text-neutral-400",
               showInviteCode ? "select-all" : "select-none"
             )}
           >
-            {showInviteCode ? inviteCode : "••••••••"}
+            {!inviteCode
+              ? "Belum dibuat"
+              : showInviteCode
+                ? inviteCode
+                : "••••••••"}
           </span>
           <div className="flex shrink-0 items-center gap-0.5">
             <button

@@ -170,6 +170,7 @@ import {
   loadReceiptSettingsFromLocalStore,
   saveReceiptSettingsToSupabase,
 } from "@/lib/receipt-service";
+import { loadStoreStaffFromLocal } from "@/lib/staff-service";
 import { runFullSync, startAutoSyncWatcher } from "@/lib/sync-engine";
 import { mapBusinessCategoryToDb } from "@/lib/supabase-mappers";
 import {
@@ -622,11 +623,17 @@ export function App() {
       );
       setSyncQueue(savedSync ?? INITIAL_SYNC_QUEUE);
 
+      const loadedStaff = await loadStoreStaffFromLocal(activeStoreKey);
       const savedUsers = localDb.readStoreScopedJson<PosUser[]>(
         "ui_users",
         activeStoreKey
       );
-      setUsers(savedUsers ?? INITIAL_POS_USERS);
+      setUsers(
+        loadedStaff.users.length > 0
+          ? loadedStaff.users
+          : (savedUsers ?? INITIAL_POS_USERS)
+      );
+      setActiveStoreInviteCode(loadedStaff.inviteCode);
 
       const savedPerms = localDb.readStoreScopedJson<RolePermissionsMap>(
         "ui_role_permissions",
@@ -749,11 +756,14 @@ export function App() {
           : INITIAL_POS_CATEGORIES
       );
       setStockMovements(dbStock.map(mapDbStockHistoryToUi));
-      const loadedReceipt = await loadReceiptSettingsFromLocalStore(
-        selectedStoreId
-      );
+      const [loadedReceipt, loadedStaff] = await Promise.all([
+        loadReceiptSettingsFromLocalStore(selectedStoreId),
+        loadStoreStaffFromLocal(selectedStoreId),
+      ]);
       setReceiptSettings(loadedReceipt.settings);
       setActiveStoreLogoUrl(loadedReceipt.storeLogoUrl);
+      if (loadedStaff.users.length > 0) setUsers(loadedStaff.users);
+      setActiveStoreInviteCode(loadedStaff.inviteCode);
       setSyncRevision((v) => v + 1);
     } finally {
       setIsManualRefreshing(false);
@@ -765,16 +775,19 @@ export function App() {
     if (!isAuthenticated || !selectedStoreId) return;
     let active = true;
     const refreshFromLocalDb = async () => {
-      const [dbProducts, dbCategories, dbStock, loadedReceipt] =
+      const [dbProducts, dbCategories, dbStock, loadedReceipt, loadedStaff] =
         await Promise.all([
           localDb.listProducts(selectedStoreId),
           localDb.listCategories(selectedStoreId),
           localDb.listStockHistory(selectedStoreId),
           loadReceiptSettingsFromLocalStore(selectedStoreId),
+          loadStoreStaffFromLocal(selectedStoreId),
         ]);
       if (!active) return;
       setReceiptSettings(loadedReceipt.settings);
       setActiveStoreLogoUrl(loadedReceipt.storeLogoUrl);
+      if (loadedStaff.users.length > 0) setUsers(loadedStaff.users);
+      setActiveStoreInviteCode(loadedStaff.inviteCode);
       const catNameById = new Map(dbCategories.map((c) => [c.id, c.name]));
       setProducts(
         dbProducts.map((row) => {
@@ -834,6 +847,9 @@ export function App() {
   const [activeStoreLogoUrl, setActiveStoreLogoUrl] = useState<string | null>(
     null
   );
+  const [activeStoreInviteCode, setActiveStoreInviteCode] = useState<
+    string | null
+  >(null);
   const [receiptSettings, setReceiptSettings] = useState<PosReceiptSettings>(
     () => {
       try {
@@ -1092,6 +1108,9 @@ export function App() {
                   />
                 ) : activeMenu === "pengguna" ? (
                   <PosUsersView
+                    storeId={selectedStoreId}
+                    inviteCode={activeStoreInviteCode}
+                    onInviteCodeChange={setActiveStoreInviteCode}
                     users={users}
                     setUsers={setUsers}
                     permissions={rolePermissions}

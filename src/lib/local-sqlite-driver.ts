@@ -50,7 +50,8 @@ export async function sqliteUpsertStore(store: Store): Promise<void> {
      ON CONFLICT(id) DO UPDATE SET
        name=excluded.name, address=excluded.address, phone=excluded.phone,
        business_type=excluded.business_type, province=excluded.province, city=excluded.city,
-       logo_url=excluded.logo_url, settings_json=excluded.settings_json, deleted_at=excluded.deleted_at`,
+       invite_code=excluded.invite_code, logo_url=excluded.logo_url,
+       settings_json=excluded.settings_json, deleted_at=excluded.deleted_at`,
     [
       store.id,
       store.owner_id,
