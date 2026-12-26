@@ -67,7 +67,7 @@ Seluruh tabel memiliki **RLS aktif (`rls_enabled = true`)**.
 
 ### B. Toko & Keanggotaan
 - **`public.stores`**: `id (PK)`, `owner_id (FK auth.users & public.users)`, `name`, `address`, `phone`, `email`, `business_type`, `country` (default `'Indonesia'`), `province`, `city`, `is_public`, `invite_code (unique)`, `logo_url`, `settings (jsonb)`, `created_at`, `deleted_at`.
-  - Default `settings`: `features` (`kds`, `tables`, `customers`, `promotions`, `reservations`), `financial` (`tax_rate`, `tax_enabled`, `service_charge_rate`, `service_charge_enabled`), `operational` (`auto_print`, `business_model`, `low_stock_threshold`).
+  - Default `settings`: `features` (`kds`, `tables`, `customers`, `promotions`, `reservations`), `financial` (`tax_rate`, `tax_enabled`, `service_charge_rate`, `service_charge_enabled`), `operational` (`auto_print`, `business_model`, `low_stock_threshold`), dan **`receipt`** (`ReceiptSettingsJson`: `show_logo`, `store_name`, `show_address`, `store_address`, `show_phone`, `store_phone`, `show_header_message`, `header_message`, `show_footer_message`, `footer_message`, `website`, `free_section`, `show_qr_code`, `show_cashier`, `show_payment_method`, `show_watermark`, `receipt_prefix`, `paper_width`).
 - **`public.store_members`**: `id (PK)`, `user_id (FK users)`, `store_id (FK stores)`, `role` (`'Owner' | 'Karyawan' | 'Pelanggan'`), `status` (`'active' | 'pending'`), `created_at`.
 
 ### C. Katalog & Stok

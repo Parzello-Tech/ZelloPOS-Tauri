@@ -52,17 +52,6 @@ interface TopProductRow {
   estimatedProfit: number
 }
 
-const DAILY_RECAP_DATA: DailyRecapRow[] = []
-
-const PAYMENT_METHOD_SUMMARY: {
-  method: string
-  amount: number
-  count: number
-  share: string
-}[] = []
-
-const TOP_PRODUCTS_TODAY: TopProductRow[] = []
-
 const chartConfig = {
   cash: {
     label: "Tunai",
@@ -92,19 +81,40 @@ function downloadCsvFile(filename: string, headers: string[], rows: (string | nu
   URL.revokeObjectURL(url)
 }
 
+import { localDb } from "@/lib/local-db-store"
+import {
+  type Transaction,
+  type TransactionItem as DbTransactionItem,
+} from "@/types/database"
+
 export function PosReportsView({
   products,
   stockMovements,
+  storeId = "default",
   onBack,
 }: {
   products: PosProduct[]
   stockMovements: PosStockMovement[]
+  storeId?: string
   onBack?: () => void
 }) {
   const [period, setPeriod] = React.useState<ReportPeriod>("all")
   const [activeTab, setActiveTab] = React.useState<
     "harian" | "produk" | "stok"
   >("harian")
+  const [dbRecords, setDbRecords] = React.useState<
+    { transaction: Transaction; items: DbTransactionItem[] }[]
+  >([])
+
+  React.useEffect(() => {
+    let cancelled = false
+    void localDb.listTransactionsWithItems(storeId).then((rows) => {
+      if (!cancelled) setDbRecords(rows)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [storeId])
 
   const periodLabel =
     period === "all"
@@ -115,35 +125,63 @@ export function PosReportsView({
           ? "7 Hari"
           : "30 Hari"
 
-  const recapRows = React.useMemo(() => {
-    if (period === "today") return DAILY_RECAP_DATA.slice(0, 1)
-    return DAILY_RECAP_DATA
-  }, [period])
+  const filteredRecords = React.useMemo(() => {
+    const now = new Date()
+    const startOfDay = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate()
+    ).getTime()
+    return dbRecords.filter(({ transaction }) => {
+      if (transaction.status !== "Berhasil") return false
+      if (period === "all") return true
+      const ts = transaction.created_at
+        ? new Date(transaction.created_at).getTime()
+        : 0
+      if (!ts) return false
+      if (period === "today") return ts >= startOfDay
+      if (period === "7d") return ts >= startOfDay - 6 * 86400000
+      return ts >= startOfDay - 29 * 86400000
+    })
+  }, [dbRecords, period])
+
+  const recapRows = React.useMemo<DailyRecapRow[]>(() => {
+    const byDate = new Map<string, DailyRecapRow>()
+    for (const { transaction } of filteredRecords) {
+      const dateKey = (transaction.created_at ?? new Date().toISOString()).slice(
+        0,
+        10
+      )
+      const existing = byDate.get(dateKey) ?? {
+        date: dateKey,
+        transactions: 0,
+        cash: 0,
+        nonCash: 0,
+        discount: 0,
+        tax: 0,
+        netTotal: 0,
+      }
+      const amt = Number(transaction.total_amount || 0)
+      existing.transactions += 1
+      if (transaction.payment_method === "Tunai") {
+        existing.cash += amt
+      } else {
+        existing.nonCash += amt
+      }
+      existing.discount += Number(transaction.discount_total || 0)
+      existing.netTotal += amt
+      byDate.set(dateKey, existing)
+    }
+    return Array.from(byDate.values()).sort((a, b) =>
+      b.date.localeCompare(a.date)
+    )
+  }, [filteredRecords])
 
   const kpi = React.useMemo(() => {
-    const baseNet = DAILY_RECAP_DATA.reduce((s, r) => s + r.netTotal, 0)
-    const baseTx = DAILY_RECAP_DATA.reduce((s, r) => s + r.transactions, 0)
-    const baseDiscount = DAILY_RECAP_DATA.reduce((s, r) => s + r.discount, 0)
-    const baseTax = DAILY_RECAP_DATA.reduce((s, r) => s + r.tax, 0)
-
-    const scale =
-      period === "today" ? null : period === "7d" ? 1 : period === "30d" ? 4.1 : 12
-    const netSales =
-      scale === null
-        ? DAILY_RECAP_DATA[0].netTotal
-        : Math.round(baseNet * scale)
-    const transactions =
-      scale === null
-        ? DAILY_RECAP_DATA[0].transactions
-        : Math.round(baseTx * scale)
-    const totalDiscount =
-      scale === null
-        ? DAILY_RECAP_DATA[0].discount
-        : Math.round(baseDiscount * scale)
-    const totalTax =
-      scale === null
-        ? DAILY_RECAP_DATA[0].tax
-        : Math.round(baseTax * scale)
+    const netSales = recapRows.reduce((s, r) => s + r.netTotal, 0)
+    const transactions = recapRows.reduce((s, r) => s + r.transactions, 0)
+    const totalDiscount = recapRows.reduce((s, r) => s + r.discount, 0)
+    const totalTax = recapRows.reduce((s, r) => s + r.tax, 0)
     const estimatedProfit = Math.round(netSales * 0.42)
     const avgBasket = transactions > 0 ? Math.round(netSales / transactions) : 0
 
@@ -155,27 +193,51 @@ export function PosReportsView({
       estimatedProfit,
       avgBasket,
     }
-  }, [period])
+  }, [recapRows])
 
-  const topProducts = React.useMemo(() => {
-    const multiplier =
-      period === "today" ? 1 : period === "7d" ? 6.5 : period === "30d" ? 26 : 75
-    return TOP_PRODUCTS_TODAY.map((row) => ({
-      ...row,
-      qtySold: Math.round(row.qtySold * multiplier),
-      revenue: Math.round(row.revenue * multiplier),
-      estimatedProfit: Math.round(row.estimatedProfit * multiplier),
-    }))
-  }, [period])
+  const topProducts = React.useMemo<TopProductRow[]>(() => {
+    const map = new Map<string, TopProductRow>()
+    for (const { items } of filteredRecords) {
+      for (const item of items) {
+        const key = item.product_id ?? item.product_name
+        const existing = map.get(key) ?? {
+          sku: item.product_sku ?? "-",
+          name: item.product_name,
+          category: "-",
+          qtySold: 0,
+          revenue: 0,
+          estimatedProfit: 0,
+        }
+        const sub = Number(item.subtotal || 0)
+        const cost = Number(item.cost_price || 0) * Number(item.quantity || 0)
+        existing.qtySold += Number(item.quantity || 0)
+        existing.revenue += sub
+        existing.estimatedProfit += cost > 0 ? sub - cost : Math.round(sub * 0.42)
+        map.set(key, existing)
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue)
+  }, [filteredRecords])
 
   const paymentSummary = React.useMemo(() => {
-    const multiplier = period === "today" ? 1 : period === "7d" ? 6.4 : 26.2
-    return PAYMENT_METHOD_SUMMARY.map((item) => ({
-      ...item,
-      amount: Math.round(item.amount * multiplier),
-      count: Math.round(item.count * multiplier),
+    const map = new Map<string, { amount: number; count: number }>()
+    let total = 0
+    for (const { transaction } of filteredRecords) {
+      const method = transaction.payment_method ?? "Tunai"
+      const amt = Number(transaction.total_amount || 0)
+      total += amt
+      const curr = map.get(method) ?? { amount: 0, count: 0 }
+      curr.amount += amt
+      curr.count += 1
+      map.set(method, curr)
+    }
+    return Array.from(map.entries()).map(([method, v]) => ({
+      method,
+      amount: v.amount,
+      count: v.count,
+      share: total > 0 ? `${Math.round((v.amount / total) * 100)}%` : "0%",
     }))
-  }, [period])
+  }, [filteredRecords])
 
   const handleExportActiveCsv = () => {
     const dateStamp = new Date().toISOString().slice(0, 10)
@@ -389,7 +451,7 @@ export function PosReportsView({
             </p>
           </div>
           <ChartContainer config={chartConfig} className="h-[230px] w-full">
-            <BarChart data={[...DAILY_RECAP_DATA].reverse()}>
+            <BarChart data={[...recapRows].reverse()}>
               <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.4} />
               <XAxis
                 dataKey="date"

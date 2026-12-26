@@ -497,6 +497,26 @@ export function App() {
         setStoreSettings({ ...DEFAULT_STORE_SETTINGS, ...savedStoreSettings });
       }
 
+      const savedHardware = localDb.readStoreScopedJson<PosHardwareSettings>(
+        "hardware_settings",
+        activeStoreKey
+      );
+      setHardwareSettings(
+        savedHardware
+          ? { ...DEFAULT_HARDWARE_SETTINGS, ...savedHardware }
+          : DEFAULT_HARDWARE_SETTINGS
+      );
+
+      const savedReceipt = localDb.readStoreScopedJson<PosReceiptSettings>(
+        "receipt_settings",
+        activeStoreKey
+      );
+      setReceiptSettings(
+        savedReceipt
+          ? { ...DEFAULT_RECEIPT_SETTINGS, ...savedReceipt }
+          : DEFAULT_RECEIPT_SETTINGS
+      );
+
       dbHydratedRef.current = activeStoreKey;
     })();
     return () => {
@@ -559,14 +579,7 @@ export function App() {
 
   const handleSaveHardwareSettings = (next: PosHardwareSettings) => {
     setHardwareSettings(next);
-    try {
-      localStorage.setItem(
-        "tauri-pos-hardware-settings",
-        JSON.stringify(next)
-      );
-    } catch {
-      // Abaikan error penyimpanan localStorage
-    }
+    localDb.writeStoreScopedJson("hardware_settings", activeStoreKey, next);
   };
 
   const [receiptSettings, setReceiptSettings] = useState<PosReceiptSettings>(
@@ -585,11 +598,7 @@ export function App() {
 
   const handleSaveReceiptSettings = (next: PosReceiptSettings) => {
     setReceiptSettings(next);
-    try {
-      localStorage.setItem("tauri-pos-receipt-settings", JSON.stringify(next));
-    } catch {
-      // Abaikan error penyimpanan localStorage
-    }
+    localDb.writeStoreScopedJson("receipt_settings", activeStoreKey, next);
   };
 
   const lowStockCount = products.filter(
@@ -693,6 +702,7 @@ export function App() {
                 {activeMenu === "dashboard" ? (
                   <PosDashboardView
                     products={products}
+                    storeId={activeStoreKey}
                     onNavigate={navigateTo}
                     onOpenProducts={openCatalogList}
                     onOpenCategories={() => openCatalogCategories(true)}
@@ -733,6 +743,7 @@ export function App() {
                 ) : activeMenu === "transaksi" ? (
                   <PosHistoryView
                     products={products}
+                    storeId={activeStoreKey}
                     storeName={storeSettings.storeName}
                     receiptSettings={receiptSettings}
                     hardware={hardwareSettings}
@@ -790,6 +801,7 @@ export function App() {
                   <PosReportsView
                     products={products}
                     stockMovements={stockMovements}
+                    storeId={activeStoreKey}
                     onBack={goBack}
                   />
                 ) : activeMenu === "sync" ? (
@@ -815,7 +827,11 @@ export function App() {
                     onBack={goBack}
                   />
                 ) : activeMenu === "kinerja-staf" ? (
-                  <PosStaffPerformanceView users={users} onBack={goBack} />
+                  <PosStaffPerformanceView
+                    users={users}
+                    storeId={activeStoreKey}
+                    onBack={goBack}
+                  />
                 ) : activeMenu === "langganan" ? (
                   <PosSubscriptionView onBack={goBack} />
                 ) : activeMenu === "pengingat" ? (

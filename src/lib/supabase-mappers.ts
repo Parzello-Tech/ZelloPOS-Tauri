@@ -8,12 +8,14 @@ import {
   type PosStockMovement,
   type StockMovementType,
 } from "@/lib/pos-catalog"
+import { type PosReceiptSettings } from "@/lib/pos-receipt"
 import { type PosStoreSettings } from "@/lib/pos-settings"
 import { type PosUser } from "@/lib/pos-users"
 import { type BusinessCategoryId } from "@/components/pos-create-store-view"
 import {
   type AppUser,
   type Product,
+  type ReceiptSettingsJson,
   type StockChangeType,
   type StockHistory,
   type Store,
@@ -221,5 +223,64 @@ export function mapSettingsToStorePatch(
         auto_print: ui.autoPrintReceipt,
       },
     },
+  }
+}
+
+// ============================================================
+// 5. RECEIPT SETTINGS MAPPERS (PosReceiptSettings <-> stores.settings.receipt)
+// ============================================================
+
+export function mapDbReceiptToUi(
+  receipt: ReceiptSettingsJson | null | undefined,
+  defaults: PosReceiptSettings
+): PosReceiptSettings {
+  if (!receipt) return defaults
+  return {
+    showLogo: receipt.show_logo ?? defaults.showLogo,
+    storeName: receipt.store_name ?? defaults.storeName,
+    showAddress: receipt.show_address ?? defaults.showAddress,
+    storeAddress: receipt.store_address ?? defaults.storeAddress,
+    showPhone: receipt.show_phone ?? defaults.showPhone,
+    storePhone: receipt.store_phone ?? defaults.storePhone,
+    showHeaderMessage:
+      receipt.show_header_message ?? defaults.showHeaderMessage,
+    headerMessage: receipt.header_message ?? defaults.headerMessage,
+    showFooterMessage:
+      receipt.show_footer_message ?? defaults.showFooterMessage,
+    footerMessage: receipt.footer_message ?? defaults.footerMessage,
+    website: receipt.website ?? defaults.website,
+    freeSection: receipt.free_section ?? defaults.freeSection,
+    showQrCode: receipt.show_qr_code ?? defaults.showQrCode,
+    showCashier: receipt.show_cashier ?? defaults.showCashier,
+    showPaymentMethod:
+      receipt.show_payment_method ?? defaults.showPaymentMethod,
+    showWatermark: receipt.show_watermark ?? defaults.showWatermark,
+    receiptPrefix: receipt.receipt_prefix ?? defaults.receiptPrefix,
+    paperWidth: receipt.paper_width ?? defaults.paperWidth,
+  }
+}
+
+export function mapUiReceiptToDb(
+  ui: PosReceiptSettings
+): ReceiptSettingsJson {
+  return {
+    show_logo: ui.showLogo,
+    store_name: ui.storeName,
+    show_address: ui.showAddress,
+    store_address: ui.storeAddress,
+    show_phone: ui.showPhone,
+    store_phone: ui.storePhone,
+    show_header_message: ui.showHeaderMessage,
+    header_message: ui.headerMessage,
+    show_footer_message: ui.showFooterMessage,
+    footer_message: ui.footerMessage,
+    website: ui.website,
+    free_section: ui.freeSection,
+    show_qr_code: ui.showQrCode,
+    show_cashier: ui.showCashier,
+    show_payment_method: ui.showPaymentMethod,
+    show_watermark: ui.showWatermark,
+    receipt_prefix: ui.receiptPrefix,
+    paper_width: ui.paperWidth,
   }
 }

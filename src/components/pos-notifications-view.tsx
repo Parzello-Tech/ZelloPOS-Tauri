@@ -49,73 +49,7 @@ interface NotificationItem {
   targetMenu?: PosMenuId
 }
 
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "n-1",
-    tab: "toko",
-    kind: "broadcast",
-    title: "Promo Akhir Pekan Aktif",
-    message: "Diskon 10% untuk semua kategori Minuman berlaku hingga Minggu.",
-    dateGroup: "MINGGU, 20 DESEMBER 2026",
-    timeLabel: "20 Des, 10:15",
-    read: false,
-    targetMenu: "kasir",
-  },
-  {
-    id: "n-2",
-    tab: "toko",
-    kind: "void",
-    title: "Void Transaksi Kasir",
-    message: "Transaksi #9B41E02 dibatalkan oleh supervisor (PIN terverifikasi).",
-    dateGroup: "MINGGU, 20 DESEMBER 2026",
-    timeLabel: "20 Des, 08:42",
-    read: false,
-    targetMenu: "transaksi",
-  },
-  {
-    id: "n-3",
-    tab: "toko",
-    kind: "promo",
-    title: "Voucher Pelanggan Baru",
-    message: "Kode voucher WELCOME10 siap digunakan pada transaksi kasir.",
-    dateGroup: "SABTU, 19 DESEMBER 2026",
-    timeLabel: "19 Des, 16:40",
-    read: true,
-    targetMenu: "kasir",
-  },
-  {
-    id: "n-4",
-    tab: "toko",
-    kind: "info",
-    title: "Rekap Harian Tersedia",
-    message: "Laporan penjualan 19 Des 2026 telah dirangkum otomatis.",
-    dateGroup: "SABTU, 19 DESEMBER 2026",
-    timeLabel: "19 Des, 22:00",
-    read: true,
-    targetMenu: "laporan",
-  },
-  {
-    id: "m-1",
-    tab: "mailbox",
-    kind: "info",
-    title: "Status Paket Bisnis Skalabel",
-    message: "Langganan toko aktif. Semua fitur offline-first tersedia penuh.",
-    dateGroup: "MINGGU, 20 DESEMBER 2026",
-    timeLabel: "20 Des, 07:00",
-    read: false,
-    targetMenu: "menu",
-  },
-  {
-    id: "m-2",
-    tab: "mailbox",
-    kind: "promo",
-    title: "Pembaruan Aplikasi v0.1.0",
-    message: "Fitur barcode Code 128B & riwayat stok kini siap digunakan.",
-    dateGroup: "RABU, 16 DESEMBER 2026",
-    timeLabel: "16 Des, 12:30",
-    read: true,
-  },
-]
+const INITIAL_NOTIFICATIONS: NotificationItem[] = []
 
 function notifIconMeta(kind: NotifKind) {
   switch (kind) {

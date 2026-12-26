@@ -67,6 +67,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
+import { localDb } from "@/lib/local-db-store"
 import {
   type Transaction,
   type TransactionItem,
@@ -106,8 +107,20 @@ export function PosCashierView({
   const [globalDiscountValue, setGlobalDiscountValue] = React.useState(0)
   const [taxEnabled, setTaxEnabled] = React.useState(true)
 
-  // Hold bills
-  const [holdBills, setHoldBills] = React.useState<PosHoldBill[]>([])
+  // Hold bills (dipersist per toko di localDb)
+  const [holdBills, setHoldBills] = React.useState<PosHoldBill[]>(
+    () => localDb.readStoreScopedJson<PosHoldBill[]>("hold_bills", storeId) ?? []
+  )
+
+  React.useEffect(() => {
+    setHoldBills(
+      localDb.readStoreScopedJson<PosHoldBill[]>("hold_bills", storeId) ?? []
+    )
+  }, [storeId])
+
+  React.useEffect(() => {
+    localDb.writeStoreScopedJson("hold_bills", storeId, holdBills)
+  }, [holdBills, storeId])
   const [holdSheetOpen, setHoldSheetOpen] = React.useState(false)
   const [holdLabel, setHoldLabel] = React.useState("")
 

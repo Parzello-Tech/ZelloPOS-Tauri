@@ -237,6 +237,23 @@ class LocalDbStore implements LocalPosRepository {
     )
   }
 
+  async listTransactionItems(transactionId: UUID): Promise<TransactionItem[]> {
+    return readTable<TransactionItem>("transaction_items").filter(
+      (i) => i.transaction_id === transactionId
+    )
+  }
+
+  async listTransactionsWithItems(
+    storeId: UUID
+  ): Promise<{ transaction: Transaction; items: TransactionItem[] }[]> {
+    const txs = await this.listTransactions(storeId)
+    const allItems = readTable<TransactionItem>("transaction_items")
+    return txs.map((transaction) => ({
+      transaction,
+      items: allItems.filter((i) => i.transaction_id === transaction.id),
+    }))
+  }
+
   // Shifts
   async getOpenShift(storeId: UUID): Promise<LocalShiftRow | null> {
     return (

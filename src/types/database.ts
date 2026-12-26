@@ -37,6 +37,27 @@ export type StockChangeType =
 // JSONB SHAPES
 // ============================================================
 
+export interface ReceiptSettingsJson {
+  show_logo?: boolean
+  store_name?: string
+  show_address?: boolean
+  store_address?: string
+  show_phone?: boolean
+  store_phone?: string
+  show_header_message?: boolean
+  header_message?: string
+  show_footer_message?: boolean
+  footer_message?: string
+  website?: string
+  free_section?: string
+  show_qr_code?: boolean
+  show_cashier?: boolean
+  show_payment_method?: boolean
+  show_watermark?: boolean
+  receipt_prefix?: string
+  paper_width?: "58mm" | "80mm"
+}
+
 export interface StoreSettingsJson {
   features?: {
     kds?: boolean
@@ -56,6 +77,7 @@ export interface StoreSettingsJson {
     business_model?: string
     low_stock_threshold?: number
   }
+  receipt?: ReceiptSettingsJson
 }
 
 /**

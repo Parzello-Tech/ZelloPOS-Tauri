@@ -40,78 +40,7 @@ interface PosTransactionRow {
   synced: boolean
 }
 
-const recentTransactions: PosTransactionRow[] = [
-  {
-    id: "INV-20261213-0068",
-    time: "21:48",
-    cashier: "Kasir Utama",
-    itemCount: 4,
-    paymentMethod: "QRIS",
-    total: 128000,
-    status: "Selesai",
-    synced: false,
-  },
-  {
-    id: "INV-20261213-0067",
-    time: "21:35",
-    cashier: "Kasir Utama",
-    itemCount: 2,
-    paymentMethod: "Tunai",
-    total: 54000,
-    status: "Selesai",
-    synced: false,
-  },
-  {
-    id: "HOLD-20261213-003",
-    time: "21:27",
-    cashier: "Kasir Utama",
-    itemCount: 5,
-    paymentMethod: "Belum Bayar",
-    total: 115000,
-    status: "Hold",
-    synced: false,
-  },
-  {
-    id: "INV-20261213-0066",
-    time: "21:14",
-    cashier: "Kasir Utama",
-    itemCount: 6,
-    paymentMethod: "Split",
-    total: 245000,
-    status: "Selesai",
-    synced: true,
-  },
-  {
-    id: "INV-20261213-0065",
-    time: "20:52",
-    cashier: "Kasir Utama",
-    itemCount: 1,
-    paymentMethod: "Kartu",
-    total: 185000,
-    status: "Refund",
-    synced: true,
-  },
-  {
-    id: "INV-20261213-0064",
-    time: "20:40",
-    cashier: "Kasir Utama",
-    itemCount: 3,
-    paymentMethod: "Tunai",
-    total: 76000,
-    status: "Void",
-    synced: true,
-  },
-  {
-    id: "INV-20261213-0063",
-    time: "20:19",
-    cashier: "Kasir Utama",
-    itemCount: 3,
-    paymentMethod: "Tunai",
-    total: 92000,
-    status: "Selesai",
-    synced: true,
-  },
-]
+const recentTransactions: PosTransactionRow[] = []
 
 function statusBadgeVariant(
   status: TransactionStatus

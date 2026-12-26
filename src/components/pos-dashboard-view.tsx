@@ -2,8 +2,10 @@
 
 import * as React from "react"
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts"
-import { type PosProduct } from "@/lib/pos-catalog"
+import { type PosProduct, formatRupiah } from "@/lib/pos-catalog"
+import { localDb } from "@/lib/local-db-store"
 import { type PosMenuId } from "@/lib/pos-menu"
+import { type Transaction } from "@/types/database"
 import { cn } from "@/lib/utils"
 import {
   BanknoteIcon,
@@ -42,63 +44,35 @@ const PERIOD_METRICS: Record<
 > = {
   hari_ini: {
     omzetLabel: "Omzet Hari Ini",
-    omzetValue: "Rp 485.000",
+    omzetValue: "Rp 0",
     transaksiLabel: "Transaksi Hari Ini",
-    transaksiValue: "18",
-    chartSubtitle: "Tren omzet per jam hari ini",
-    chartData: [
-      { day: "08:00", omzet: 45000 },
-      { day: "10:00", omzet: 120000 },
-      { day: "12:00", omzet: 185000 },
-      { day: "14:00", omzet: 62000 },
-      { day: "16:00", omzet: 28000 },
-      { day: "18:00", omzet: 45000 },
-    ],
+    transaksiValue: "0",
+    chartSubtitle: "Belum ada transaksi hari ini",
+    chartData: [],
   },
   minggu_ini: {
     omzetLabel: "Omzet Minggu Ini",
-    omzetValue: "Rp 1.245.500",
+    omzetValue: "Rp 0",
     transaksiLabel: "Transaksi Minggu Ini",
-    transaksiValue: "49",
-    chartSubtitle: "Tren omzet 7 hari terakhir",
-    chartData: [
-      { day: "Sen", omzet: 180000 },
-      { day: "Sel", omzet: 340000 },
-      { day: "Rab", omzet: 495000 },
-      { day: "Kam", omzet: 220000 },
-      { day: "Jum", omzet: 95000 },
-      { day: "Sab", omzet: 125000 },
-      { day: "Min", omzet: 185000 },
-    ],
+    transaksiValue: "0",
+    chartSubtitle: "Belum ada transaksi minggu ini",
+    chartData: [],
   },
   bulan_ini: {
     omzetLabel: "Omzet Bulan Ini",
-    omzetValue: "Rp 1.620.000",
+    omzetValue: "Rp 0",
     transaksiLabel: "Transaksi Bulan Ini",
-    transaksiValue: "64",
-    chartSubtitle: "Tren omzet 4 minggu terakhir",
-    chartData: [
-      { day: "M1", omzet: 310000 },
-      { day: "M2", omzet: 620000 },
-      { day: "M3", omzet: 290000 },
-      { day: "M4", omzet: 400000 },
-    ],
+    transaksiValue: "0",
+    chartSubtitle: "Belum ada transaksi bulan ini",
+    chartData: [],
   },
   semua: {
     omzetLabel: "Omzet Keseluruhan",
-    omzetValue: "Rp 1.808.750",
+    omzetValue: "Rp 0",
     transaksiLabel: "Transaksi Keseluruhan",
-    transaksiValue: "75",
-    chartSubtitle: "Tren omzet 7 hari terakhir",
-    chartData: [
-      { day: "13 Des", omzet: 260000 },
-      { day: "14 Des", omzet: 520000 },
-      { day: "15 Des", omzet: 110000 },
-      { day: "16 Des", omzet: 68000 },
-      { day: "17 Des", omzet: 62000 },
-      { day: "18 Des", omzet: 82000 },
-      { day: "19 Des", omzet: 138000 },
-    ],
+    transaksiValue: "0",
+    chartSubtitle: "Belum ada transaksi",
+    chartData: [],
   },
 }
 
@@ -178,16 +152,31 @@ function RealtimeFooter() {
 
 export function PosDashboardView({
   products,
+  storeId = "default",
   onNavigate,
   onOpenProducts,
   onOpenCategories,
 }: {
   products: PosProduct[]
+  storeId?: string
   onNavigate: (id: PosMenuId) => void
   onOpenProducts?: () => void
   onOpenCategories?: () => void
 }) {
   const [period, setPeriod] = React.useState<PeriodFilter>("semua")
+  const [transactions, setTransactions] = React.useState<Transaction[]>([])
+
+  React.useEffect(() => {
+    let cancelled = false
+    void localDb.listTransactions(storeId).then((rows) => {
+      if (!cancelled) {
+        setTransactions(rows.filter((tx) => tx.status === "Berhasil"))
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [storeId])
 
   const activeProducts = React.useMemo(
     () => products.filter((product) => !product.archived),
@@ -200,7 +189,46 @@ export function PosDashboardView({
     [activeProducts]
   )
 
-  const metrics = PERIOD_METRICS[period]
+  const metrics = React.useMemo(() => {
+    const base = PERIOD_METRICS[period]
+    const now = new Date()
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    const filtered = transactions.filter((tx) => {
+      if (period === "semua") return true
+      const ts = tx.created_at ? new Date(tx.created_at).getTime() : 0
+      if (!ts) return false
+      if (period === "hari_ini") return ts >= startOfDay
+      if (period === "minggu_ini") return ts >= startOfDay - 6 * 86400000
+      return ts >= startOfDay - 29 * 86400000
+    })
+
+    const totalOmzet = filtered.reduce((sum, tx) => sum + Number(tx.total_amount || 0), 0)
+    const buckets = new Map<string, number>()
+    for (const tx of filtered) {
+      const d = tx.created_at ? new Date(tx.created_at) : now
+      const label =
+        period === "hari_ini"
+          ? `${String(d.getHours()).padStart(2, "0")}:00`
+          : d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" })
+      buckets.set(label, (buckets.get(label) ?? 0) + Number(tx.total_amount || 0))
+    }
+    const chartData = Array.from(buckets.entries()).map(([day, omzet]) => ({
+      day,
+      omzet,
+    }))
+
+    return {
+      omzetLabel: base.omzetLabel,
+      omzetValue: formatRupiah(totalOmzet),
+      transaksiLabel: base.transaksiLabel,
+      transaksiValue: String(filtered.length),
+      chartSubtitle:
+        filtered.length > 0
+          ? `Tren omzet (${filtered.length} transaksi)`
+          : base.chartSubtitle,
+      chartData,
+    }
+  }, [period, transactions])
 
   return (
     <div className="flex flex-col gap-6 px-4 lg:px-6">

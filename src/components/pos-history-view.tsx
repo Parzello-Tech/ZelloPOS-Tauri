@@ -113,14 +113,12 @@ interface TransactionRecord {
   dateKey: string // YYYY-MM-DD
   dateLabel: string // e.g. "30 OCT 2026"
   time: string
-  method: "QRIS" | "Tunai" | "Kartu"
+  method: "Tunai" | "QRIS" | "Transfer" | "Pending"
   amount: number
   status: "BERHASIL" | "REFUND" | "VOID"
   cashier: string
   items: TransactionItem[]
 }
-
-const SAMPLE_TRANSACTIONS: TransactionRecord[] = []
 
 const ANALYTICS_DATA: Record<
   AnalyticsPeriod,
@@ -185,8 +183,11 @@ function ReceiptBrandMark({ size = "lg" }: { size?: "lg" | "sm" }) {
   )
 }
 
+import { localDb } from "@/lib/local-db-store"
+
 export function PosHistoryView({
   products,
+  storeId = "default",
   storeName = "Tauri POS",
   receiptSettings = DEFAULT_RECEIPT_SETTINGS,
   hardware,
@@ -199,6 +200,7 @@ export function PosHistoryView({
   onViewStateChange,
 }: {
   products: PosProduct[]
+  storeId?: string
   storeName?: string
   receiptSettings?: PosReceiptSettings
   hardware?: PosHardwareSettings
@@ -210,6 +212,57 @@ export function PosHistoryView({
   initialReceiptOpen?: boolean
   onViewStateChange?: (txId: string | null, receiptOpen: boolean) => void
 }) {
+  const [dbTransactions, setDbTransactions] = React.useState<
+    TransactionRecord[]
+  >([])
+
+  React.useEffect(() => {
+    let cancelled = false
+    void localDb.listTransactionsWithItems(storeId).then((rows) => {
+      if (cancelled) return
+      const mapped: TransactionRecord[] = rows.map(({ transaction, items }) => {
+        const dt = transaction.created_at
+          ? new Date(transaction.created_at)
+          : new Date()
+        const dateKey = dt.toISOString().slice(0, 10)
+        const dateLabel = dt
+          .toLocaleDateString("en-GB", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          })
+          .toUpperCase()
+        const time = dt.toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+        const status: TransactionRecord["status"] =
+          transaction.status === "Dibatalkan" ? "VOID" : "BERHASIL"
+        return {
+          id:
+            transaction.local_id ??
+            `#${transaction.id.slice(0, 8).toUpperCase()}`,
+          uuid: transaction.id,
+          dateKey,
+          dateLabel,
+          time,
+          method: transaction.payment_method ?? "Tunai",
+          amount: Number(transaction.total_amount || 0),
+          status,
+          cashier: "Kasir",
+          items: items.map((i) => ({
+            name: i.product_name,
+            qty: Number(i.quantity || 1),
+            price: Number(i.unit_price || 0),
+          })),
+        }
+      })
+      setDbTransactions(mapped)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [storeId])
   const [activeTab, setActiveTab] = React.useState<HistoryTab>("list")
   const [searchQuery, setSearchQuery] = React.useState("")
   const [methodFilter, setMethodFilter] = React.useState<string>("Semua")
@@ -224,7 +277,7 @@ export function PosHistoryView({
   const [selectedTx, setSelectedTx] = React.useState<TransactionRecord | null>(
     () =>
       initialTxId
-        ? (SAMPLE_TRANSACTIONS.find((t) => t.id === initialTxId) ?? null)
+        ? (dbTransactions.find((t) => t.id === initialTxId) ?? null)
         : null
   )
   const [receiptOpen, setReceiptOpen] = React.useState(
@@ -288,10 +341,12 @@ export function PosHistoryView({
 
   const filteredTransactions = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    const list = SAMPLE_TRANSACTIONS.filter((tx) => {
+    const todayKey = new Date().toISOString().slice(0, 10)
+    const yesterdayKey = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+    const list = dbTransactions.filter((tx) => {
       if (methodFilter !== "Semua" && tx.method !== methodFilter) return false
-      if (dateFilter === "hari_ini" && tx.dateKey !== "2026-12-19") return false
-      if (dateFilter === "kemarin" && tx.dateKey !== "2026-12-18") return false
+      if (dateFilter === "hari_ini" && tx.dateKey !== todayKey) return false
+      if (dateFilter === "kemarin" && tx.dateKey !== yesterdayKey) return false
       if (dateFilter === "custom" && customDate && tx.dateKey !== customDate) {
         return false
       }
@@ -308,7 +363,7 @@ export function PosHistoryView({
       const keyB = `${b.dateKey} ${b.time}`
       return sortDesc ? keyB.localeCompare(keyA) : keyA.localeCompare(keyB)
     })
-  }, [searchQuery, methodFilter, dateFilter, customDate, sortDesc])
+  }, [dbTransactions, searchQuery, methodFilter, dateFilter, customDate, sortDesc])
 
   const totalPages = Math.max(
     1,

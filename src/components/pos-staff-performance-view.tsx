@@ -8,7 +8,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { localDb } from "@/lib/local-db-store"
 import { type PosUser } from "@/lib/pos-users"
+import { type StockHistory, type Transaction } from "@/types/database"
 import { cn } from "@/lib/utils"
 import {
   ActivityIcon,
@@ -37,8 +39,6 @@ interface StaffActivityItem {
   detail: string
 }
 
-const SAMPLE_ACTIVITIES: StaffActivityItem[] = []
-
 function formatRupiah(value: number) {
   return `Rp ${value.toLocaleString("id-ID")}`
 }
@@ -56,9 +56,11 @@ function roleLabel(role: string) {
 
 export function PosStaffPerformanceView({
   users,
+  storeId = "default",
   onBack,
 }: {
   users: PosUser[]
+  storeId?: string
   onBack?: () => void
 }) {
   const [activeTab, setActiveTab] = React.useState<PerformanceTab>("kinerja")
@@ -67,66 +69,144 @@ export function PosStaffPerformanceView({
   const [staffFilter, setStaffFilter] = React.useState<string>("all")
   const [categoryFilter, setCategoryFilter] =
     React.useState<ActivityCategory>("all")
+  const [transactions, setTransactions] = React.useState<Transaction[]>([])
+  const [stockHistory, setStockHistory] = React.useState<StockHistory[]>([])
 
-  const factor = period === "today" ? 1 : period === "7d" ? 6 : 22
+  React.useEffect(() => {
+    let cancelled = false
+    void Promise.all([
+      localDb.listTransactions(storeId),
+      localDb.listStockHistory(storeId),
+    ]).then(([txs, stocks]) => {
+      if (cancelled) return
+      setTransactions(txs)
+      setStockHistory(stocks)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [storeId])
+
+  const filteredTransactions = React.useMemo(() => {
+    const now = new Date()
+    const startOfDay = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate()
+    ).getTime()
+    return transactions.filter((tx) => {
+      const ts = tx.created_at ? new Date(tx.created_at).getTime() : 0
+      if (!ts) return false
+      if (period === "today") return ts >= startOfDay
+      if (period === "7d") return ts >= startOfDay - 6 * 86400000
+      return ts >= startOfDay - 29 * 86400000
+    })
+  }, [transactions, period])
 
   const performanceRows = React.useMemo(() => {
-    const baseStats = [
-      { tx: 24, omzet: 1420000, voidCount: 0, lastActive: "2 mnt lalu" },
-      { tx: 19, omzet: 980000, voidCount: 1, lastActive: "15 mnt lalu" },
-      { tx: 14, omzet: 760000, voidCount: 0, lastActive: "1 jam lalu" },
-      { tx: 11, omzet: 540000, voidCount: 2, lastActive: "3 jam lalu" },
-    ]
     return users
-      .map((u, idx) => {
-        const preset = baseStats[idx % baseStats.length]
-        const txCount = preset.tx * factor
-        const revenue = preset.omzet * factor
-        const voidCount =
-          preset.voidCount > 0
-            ? Math.max(1, Math.round(preset.voidCount * (factor === 1 ? 1 : factor / 3)))
-            : 0
+      .map((u) => {
+        const userTxs = filteredTransactions.filter(
+          (tx) => tx.cashier_id === u.id
+        )
+        const successTxs = userTxs.filter((tx) => tx.status === "Berhasil")
+        const voidCount = userTxs.filter(
+          (tx) => tx.status === "Dibatalkan"
+        ).length
+        const revenue = successTxs.reduce(
+          (s, tx) => s + Number(tx.total_amount || 0),
+          0
+        )
         return {
           id: u.id,
           name: u.name,
           username: u.username,
           role: roleLabel(u.role),
           active: u.active,
-          txCount,
+          txCount: successTxs.length,
           revenue,
           voidCount,
-          lastActive: u.lastLogin || preset.lastActive,
+          lastActive: u.lastLogin || "-",
         }
       })
       .sort((a, b) => b.revenue - a.revenue)
-  }, [users, factor])
+  }, [users, filteredTransactions])
 
   const totals = React.useMemo(() => {
-    const totalRevenue = performanceRows.reduce((s, r) => s + r.revenue, 0)
-    const totalTx = performanceRows.reduce((s, r) => s + r.txCount, 0)
+    const successTxs = filteredTransactions.filter(
+      (tx) => tx.status === "Berhasil"
+    )
+    const totalRevenue = successTxs.reduce(
+      (s, tx) => s + Number(tx.total_amount || 0),
+      0
+    )
+    const totalTx = successTxs.length
     const avgTx = totalTx > 0 ? Math.round(totalRevenue / totalTx) : 0
     return { totalRevenue, totalTx, avgTx }
-  }, [performanceRows])
+  }, [filteredTransactions])
 
   const maxRevenue = Math.max(1, ...performanceRows.map((r) => r.revenue))
 
-  const allActivities = React.useMemo(() => {
-    const names = new Set(SAMPLE_ACTIVITIES.map((a) => a.staffName))
-    const extra: StaffActivityItem[] = users
-      .filter((u) => !names.has(u.name))
-      .slice(0, 3)
-      .map((u, idx) => ({
-        id: `act-u-${u.id}`,
-        dateLabel: "Hari Ini",
-        time: `${12 + idx}:10`,
-        staffName: u.name,
-        staffRole: roleLabel(u.role),
-        category: "sistem",
-        title: "Akses perangkat kasir",
-        detail: `Login sebagai ${roleLabel(u.role)}`,
-      }))
-    return [...extra, ...SAMPLE_ACTIVITIES]
-  }, [users])
+  const allActivities = React.useMemo<StaffActivityItem[]>(() => {
+    const todayKey = new Date().toISOString().slice(0, 10)
+    const yesterdayKey = new Date(Date.now() - 86400000)
+      .toISOString()
+      .slice(0, 10)
+    const userById = new Map(users.map((u) => [u.id, u]))
+
+    const formatDateLabel = (iso: string | null) => {
+      if (!iso) return "Hari Ini"
+      const key = iso.slice(0, 10)
+      if (key === todayKey) return "Hari Ini"
+      if (key === yesterdayKey) return "Kemarin"
+      return new Date(iso).toLocaleDateString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    }
+
+    const formatTime = (iso: string | null) =>
+      iso
+        ? new Date(iso).toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "--:--"
+
+    const txActivities: StaffActivityItem[] = filteredTransactions.map((tx) => {
+      const staff = tx.cashier_id ? userById.get(tx.cashier_id) : undefined
+      const isVoid = tx.status === "Dibatalkan"
+      return {
+        id: `tx-${tx.id}`,
+        dateLabel: formatDateLabel(tx.created_at),
+        time: formatTime(tx.created_at),
+        staffName: staff?.name ?? "Kasir",
+        staffRole: staff ? roleLabel(staff.role) : "Karyawan",
+        category: isVoid ? "void" : "transaksi",
+        title: isVoid
+          ? `Void transaksi ${tx.local_id ?? tx.id.slice(0, 8)}`
+          : `Transaksi ${tx.local_id ?? tx.id.slice(0, 8)} selesai`,
+        detail: `${tx.payment_method ?? "Tunai"} • ${formatRupiah(Number(tx.total_amount || 0))}`,
+      }
+    })
+
+    const stockActivities: StaffActivityItem[] = stockHistory.map((st) => {
+      const staff = st.cashier_id ? userById.get(st.cashier_id) : undefined
+      return {
+        id: `st-${st.id}`,
+        dateLabel: formatDateLabel(st.created_at),
+        time: formatTime(st.created_at),
+        staffName: staff?.name ?? "Kasir",
+        staffRole: staff ? roleLabel(staff.role) : "Karyawan",
+        category: "stok",
+        title: `Mutasi stok ${st.product_name}`,
+        detail: `${st.old_stock} → ${st.new_stock} (${st.quantity_change >= 0 ? "+" : ""}${st.quantity_change})`,
+      }
+    })
+
+    return [...txActivities, ...stockActivities]
+  }, [users, filteredTransactions, stockHistory])
 
   const staffOptions = React.useMemo(
     () => Array.from(new Set(allActivities.map((a) => a.staffName))),
