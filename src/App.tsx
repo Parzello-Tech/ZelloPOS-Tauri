@@ -14,6 +14,7 @@ import { SiteHeader } from "@/components/site-header";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { Toaster } from "@/components/ui/sonner";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -165,6 +166,10 @@ import {
   signOutSupabase,
   userNeedsPasswordSetup,
 } from "@/lib/supabase-auth";
+import {
+  loadReceiptSettingsFromLocalStore,
+  saveReceiptSettingsToSupabase,
+} from "@/lib/receipt-service";
 import { runFullSync, startAutoSyncWatcher } from "@/lib/sync-engine";
 import { mapBusinessCategoryToDb } from "@/lib/supabase-mappers";
 import {
@@ -647,15 +652,12 @@ export function App() {
           : DEFAULT_HARDWARE_SETTINGS
       );
 
-      const savedReceipt = localDb.readStoreScopedJson<PosReceiptSettings>(
-        "receipt_settings",
+      const loadedReceipt = await loadReceiptSettingsFromLocalStore(
         activeStoreKey
       );
-      setReceiptSettings(
-        savedReceipt
-          ? { ...DEFAULT_RECEIPT_SETTINGS, ...savedReceipt }
-          : DEFAULT_RECEIPT_SETTINGS
-      );
+      if (cancelled) return;
+      setReceiptSettings(loadedReceipt.settings);
+      setActiveStoreLogoUrl(loadedReceipt.storeLogoUrl);
 
       dbHydratedRef.current = activeStoreKey;
     })();
@@ -747,6 +749,11 @@ export function App() {
           : INITIAL_POS_CATEGORIES
       );
       setStockMovements(dbStock.map(mapDbStockHistoryToUi));
+      const loadedReceipt = await loadReceiptSettingsFromLocalStore(
+        selectedStoreId
+      );
+      setReceiptSettings(loadedReceipt.settings);
+      setActiveStoreLogoUrl(loadedReceipt.storeLogoUrl);
       setSyncRevision((v) => v + 1);
     } finally {
       setIsManualRefreshing(false);
@@ -758,12 +765,16 @@ export function App() {
     if (!isAuthenticated || !selectedStoreId) return;
     let active = true;
     const refreshFromLocalDb = async () => {
-      const [dbProducts, dbCategories, dbStock] = await Promise.all([
-        localDb.listProducts(selectedStoreId),
-        localDb.listCategories(selectedStoreId),
-        localDb.listStockHistory(selectedStoreId),
-      ]);
+      const [dbProducts, dbCategories, dbStock, loadedReceipt] =
+        await Promise.all([
+          localDb.listProducts(selectedStoreId),
+          localDb.listCategories(selectedStoreId),
+          localDb.listStockHistory(selectedStoreId),
+          loadReceiptSettingsFromLocalStore(selectedStoreId),
+        ]);
       if (!active) return;
+      setReceiptSettings(loadedReceipt.settings);
+      setActiveStoreLogoUrl(loadedReceipt.storeLogoUrl);
       const catNameById = new Map(dbCategories.map((c) => [c.id, c.name]));
       setProducts(
         dbProducts.map((row) => {
@@ -820,6 +831,9 @@ export function App() {
     localDb.writeStoreScopedJson("hardware_settings", activeStoreKey, next);
   };
 
+  const [activeStoreLogoUrl, setActiveStoreLogoUrl] = useState<string | null>(
+    null
+  );
   const [receiptSettings, setReceiptSettings] = useState<PosReceiptSettings>(
     () => {
       try {
@@ -836,7 +850,11 @@ export function App() {
 
   const handleSaveReceiptSettings = (next: PosReceiptSettings) => {
     setReceiptSettings(next);
-    localDb.writeStoreScopedJson("receipt_settings", activeStoreKey, next);
+    void saveReceiptSettingsToSupabase(activeStoreKey, next).then((res) => {
+      if (res.error) {
+        toast.error(`Gagal menyimpan struk ke Supabase: ${res.error}`);
+      }
+    });
   };
 
   const lowStockCount = products.filter(
@@ -996,6 +1014,7 @@ export function App() {
                     products={products}
                     storeId={activeStoreKey}
                     storeName={storeSettings.storeName}
+                    storeLogoUrl={activeStoreLogoUrl}
                     receiptSettings={receiptSettings}
                     hardware={hardwareSettings}
                     onSaveHardware={handleSaveHardwareSettings}
@@ -1113,6 +1132,7 @@ export function App() {
                     onSaveSettings={handleSaveReceiptSettings}
                     hardware={hardwareSettings}
                     onSaveHardware={handleSaveHardwareSettings}
+                    storeLogoUrl={activeStoreLogoUrl}
                     onOpenPrinter={() => navigateTo("perangkat")}
                     onBack={goBack}
                   />

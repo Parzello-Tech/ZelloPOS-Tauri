@@ -11,6 +11,7 @@ import {
   XAxis,
 } from "recharts"
 import { toast } from "sonner"
+import { CachedImage } from "@/components/cached-image"
 import { PageAppBar } from "@/components/page-app-bar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -148,7 +149,36 @@ const ANALYTICS_DATA: Record<
   },
 }
 
-function ReceiptBrandMark({ size = "lg" }: { size?: "lg" | "sm" }) {
+function ReceiptBrandMark({
+  size = "lg",
+  logoUrl,
+  storeName,
+}: {
+  size?: "lg" | "sm"
+  logoUrl?: string | null
+  storeName?: string
+}) {
+  const [imgError, setImgError] = React.useState(false)
+
+  React.useEffect(() => {
+    setImgError(false)
+  }, [logoUrl])
+
+  if (logoUrl && !imgError) {
+    return (
+      <CachedImage
+        src={logoUrl}
+        alt={storeName || "Logo Toko"}
+        loading="eager"
+        onError={() => setImgError(true)}
+        className={cn(
+          "shrink-0 rounded-full border border-neutral-100 object-cover shadow-xs dark:border-border",
+          size === "lg" ? "size-14" : "size-6"
+        )}
+      />
+    )
+  }
+
   return (
     <div
       className={cn(
@@ -169,6 +199,7 @@ export function PosHistoryView({
   products,
   storeId = "default",
   storeName = "Tauri POS",
+  storeLogoUrl,
   receiptSettings = DEFAULT_RECEIPT_SETTINGS,
   hardware,
   onSaveHardware,
@@ -182,6 +213,7 @@ export function PosHistoryView({
   products: PosProduct[]
   storeId?: string
   storeName?: string
+  storeLogoUrl?: string | null
   receiptSettings?: PosReceiptSettings
   hardware?: PosHardwareSettings
   onSaveHardware?: (next: PosHardwareSettings) => void
@@ -406,6 +438,8 @@ export function PosHistoryView({
 
   if (selectedTx && receiptOpen) {
     const displayStore = receiptSettings.storeName.trim() || storeName
+    const prefix = receiptSettings.receiptPrefix.trim()
+    const displayTxNo = prefix ? `${prefix}${selectedTx.id}` : selectedTx.id
     const receiptUrl = `https://parzello-pos.vercel.app/receipt/${selectedTx.uuid}`
     const receiptText = [
       displayStore,
@@ -413,7 +447,7 @@ export function PosHistoryView({
       receiptSettings.showPhone ? `Telp: ${receiptSettings.storePhone}` : "",
       receiptSettings.showHeaderMessage ? receiptSettings.headerMessage : "",
       "------------------------",
-      `No. Transaksi: ${selectedTx.id}`,
+      `No. Transaksi: ${displayTxNo}`,
       `Tanggal: ${selectedTx.dateLabel}, ${selectedTx.time}`,
       receiptSettings.showCashier ? `Kasir: ${selectedTx.cashier}` : "",
       receiptSettings.showPaymentMethod ? `Metode: ${selectedTx.method}` : "",
@@ -660,7 +694,11 @@ export function PosHistoryView({
           <div className="flex flex-col items-center text-center">
             {receiptSettings.showLogo && (
               <div className="mb-3">
-                <ReceiptBrandMark size="lg" />
+                <ReceiptBrandMark
+                  size="lg"
+                  logoUrl={storeLogoUrl}
+                  storeName={displayStore}
+                />
               </div>
             )}
             <p className="text-[20px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
@@ -693,7 +731,7 @@ export function PosHistoryView({
                 No. Transaksi
               </span>
               <span className="font-mono font-extrabold text-neutral-950 dark:text-foreground">
-                {selectedTx.id}
+                {displayTxNo}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -821,7 +859,11 @@ export function PosHistoryView({
             )}
 
             <div className="mt-3.5 flex items-center gap-1.5">
-              <ReceiptBrandMark size="sm" />
+              <ReceiptBrandMark
+                size="sm"
+                logoUrl={storeLogoUrl}
+                storeName={displayStore}
+              />
               <span className="text-[12.5px] font-extrabold text-neutral-950 dark:text-foreground">
                 {displayStore}
               </span>

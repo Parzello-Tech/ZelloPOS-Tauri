@@ -231,32 +231,65 @@ export function mapSettingsToStorePatch(
 // ============================================================
 
 export function mapDbReceiptToUi(
-  receipt: ReceiptSettingsJson | null | undefined,
+  receipt:
+    | ReceiptSettingsJson
+    | (Partial<ReceiptSettingsJson> & Record<string, unknown>)
+    | null
+    | undefined,
   defaults: PosReceiptSettings
 ): PosReceiptSettings {
   if (!receipt) return defaults
+  const raw = receipt as Record<string, unknown>
+  const rawPaper =
+    typeof raw.paper_width === "string" ? raw.paper_width : undefined
+  const normalizedPaper: PosReceiptSettings["paperWidth"] =
+    rawPaper === "58" || rawPaper === "58mm"
+      ? "58mm"
+      : rawPaper === "80" || rawPaper === "80mm"
+        ? "80mm"
+        : defaults.paperWidth
+
   return {
     showLogo: receipt.show_logo ?? defaults.showLogo,
-    storeName: receipt.store_name ?? defaults.storeName,
+    storeName:
+      (typeof receipt.store_name === "string" && receipt.store_name) ||
+      defaults.storeName,
     showAddress: receipt.show_address ?? defaults.showAddress,
-    storeAddress: receipt.store_address ?? defaults.storeAddress,
+    storeAddress:
+      receipt.store_address ??
+      (typeof raw.address === "string" ? raw.address : undefined) ??
+      defaults.storeAddress,
     showPhone: receipt.show_phone ?? defaults.showPhone,
-    storePhone: receipt.store_phone ?? defaults.storePhone,
+    storePhone:
+      receipt.store_phone ??
+      (typeof raw.phone === "string" ? raw.phone : undefined) ??
+      defaults.storePhone,
     showHeaderMessage:
       receipt.show_header_message ?? defaults.showHeaderMessage,
     headerMessage: receipt.header_message ?? defaults.headerMessage,
     showFooterMessage:
       receipt.show_footer_message ?? defaults.showFooterMessage,
     footerMessage: receipt.footer_message ?? defaults.footerMessage,
-    website: receipt.website ?? defaults.website,
-    freeSection: receipt.free_section ?? defaults.freeSection,
+    website:
+      receipt.website ??
+      (typeof raw.website_url === "string" ? raw.website_url : undefined) ??
+      defaults.website,
+    freeSection:
+      receipt.free_section ??
+      (typeof raw.free_text === "string" ? raw.free_text : undefined) ??
+      defaults.freeSection,
     showQrCode: receipt.show_qr_code ?? defaults.showQrCode,
     showCashier: receipt.show_cashier ?? defaults.showCashier,
     showPaymentMethod:
       receipt.show_payment_method ?? defaults.showPaymentMethod,
     showWatermark: receipt.show_watermark ?? defaults.showWatermark,
-    receiptPrefix: receipt.receipt_prefix ?? defaults.receiptPrefix,
-    paperWidth: receipt.paper_width ?? defaults.paperWidth,
+    receiptPrefix:
+      receipt.receipt_prefix ??
+      (typeof raw.receipt_number_prefix === "string"
+        ? raw.receipt_number_prefix
+        : undefined) ??
+      defaults.receiptPrefix,
+    paperWidth: normalizedPaper,
   }
 }
 

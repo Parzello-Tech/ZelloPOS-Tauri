@@ -5,6 +5,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core"
 import { QRCodeSVG } from "qrcode.react"
 import { toast } from "sonner"
 import { PageAppBar } from "@/components/page-app-bar"
+import { CachedImage } from "@/components/cached-image"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -159,7 +160,36 @@ function AccordionCard({
   )
 }
 
-function BrandLogoMark({ size = "lg" }: { size?: "lg" | "sm" }) {
+function BrandLogoMark({
+  size = "lg",
+  logoUrl,
+  storeName,
+}: {
+  size?: "lg" | "sm"
+  logoUrl?: string | null
+  storeName?: string
+}) {
+  const [imgError, setImgError] = React.useState(false)
+
+  React.useEffect(() => {
+    setImgError(false)
+  }, [logoUrl])
+
+  if (logoUrl && !imgError) {
+    return (
+      <CachedImage
+        src={logoUrl}
+        alt={storeName || "Logo Toko"}
+        loading="eager"
+        onError={() => setImgError(true)}
+        className={cn(
+          "shrink-0 rounded-full border border-neutral-100 object-cover shadow-xs dark:border-border",
+          size === "lg" ? "size-14" : "size-6"
+        )}
+      />
+    )
+  }
+
   return (
     <div
       className={cn(
@@ -217,6 +247,7 @@ export function PosReceiptView({
   onSaveSettings,
   hardware,
   onSaveHardware,
+  storeLogoUrl,
   onOpenPrinter,
   onBack,
 }: {
@@ -224,6 +255,7 @@ export function PosReceiptView({
   onSaveSettings: (next: PosReceiptSettings) => void
   hardware: PosHardwareSettings
   onSaveHardware: (next: PosHardwareSettings) => void
+  storeLogoUrl?: string | null
   onOpenPrinter?: () => void
   onBack?: () => void
 }) {
@@ -870,7 +902,11 @@ export function PosReceiptView({
               <div className="flex flex-col items-center text-center">
                 {draft.showLogo && (
                   <div className="mb-3">
-                    <BrandLogoMark size="lg" />
+                    <BrandLogoMark
+                      size="lg"
+                      logoUrl={storeLogoUrl}
+                      storeName={draft.storeName}
+                    />
                   </div>
                 )}
                 <p className="text-[16px] font-extrabold tracking-tight">
@@ -987,7 +1023,11 @@ export function PosReceiptView({
                   </>
                 )}
                 <div className="mt-2.5 flex items-center gap-1.5">
-                  <BrandLogoMark size="sm" />
+                  <BrandLogoMark
+                    size="sm"
+                    logoUrl={storeLogoUrl}
+                    storeName={draft.storeName}
+                  />
                   <span className="text-[11.5px] font-extrabold">
                     {draft.storeName.trim() || "Nama Toko"}
                   </span>
