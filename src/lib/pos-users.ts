@@ -116,41 +116,4 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
   },
 }
 
-export const INITIAL_POS_USERS: PosUser[] = [
-  {
-    id: "usr-1",
-    name: "Kasir Utama",
-    username: "admin",
-    role: "Owner",
-    pin: "123456",
-    active: true,
-    lastLogin: "Hari ini, 20:15",
-  },
-  {
-    id: "usr-2",
-    name: "Rina Wulandari",
-    username: "rina.spv",
-    role: "Karyawan",
-    pin: "2580",
-    active: true,
-    lastLogin: "Hari ini, 14:02",
-  },
-  {
-    id: "usr-3",
-    name: "Dimas Pratama",
-    username: "dimas.kasir",
-    role: "Karyawan",
-    pin: "1122",
-    active: true,
-    lastLogin: "Kemarin, 21:40",
-  },
-  {
-    id: "usr-4",
-    name: "Siti Rahma",
-    username: "siti.kasir",
-    role: "Karyawan",
-    pin: "3344",
-    active: false,
-    lastLogin: "10 Des 2026",
-  },
-]
+export const INITIAL_POS_USERS: PosUser[] = []

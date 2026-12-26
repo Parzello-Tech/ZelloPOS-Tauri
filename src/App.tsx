@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ThemeProvider } from "next-themes";
 import "./App.css";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -156,6 +156,14 @@ import {
   DEFAULT_RECEIPT_SETTINGS,
   type PosReceiptSettings,
 } from "@/lib/pos-receipt";
+import { localDb } from "@/lib/local-db-store";
+import { mapBusinessCategoryToDb } from "@/lib/supabase-mappers";
+import {
+  mapDbProductToUi,
+  mapDbStockHistoryToUi,
+  mapUiProductToDb,
+  mapUiStockTypeToDb,
+} from "@/lib/supabase-mappers";
 import {
   DEFAULT_ROLE_PERMISSIONS,
   INITIAL_POS_USERS,
@@ -276,6 +284,32 @@ export function App() {
 
   const handleSelectStore = (outlet: PosOutletItem) => {
     setSelectedStoreId(outlet.id);
+    void localDb.upsertStore({
+      id: outlet.id,
+      owner_id: null,
+      name: outlet.name,
+      address: null,
+      phone: null,
+      email: null,
+      business_type: mapBusinessCategoryToDb("retail"),
+      country: "Indonesia",
+      province: null,
+      city: null,
+      is_public: false,
+      invite_code: null,
+      logo_url: null,
+      settings: {
+        financial: {
+          tax_enabled: storeSettings.taxEnabled,
+          tax_rate: storeSettings.taxRate,
+        },
+        operational: {
+          auto_print: storeSettings.autoPrintReceipt,
+        },
+      },
+      created_at: new Date().toISOString(),
+      deleted_at: null,
+    });
     try {
       localStorage.setItem("tauri-pos-selected-store-id", outlet.id);
       localStorage.setItem("tauri-pos-active-outlet", outlet.name);
@@ -351,6 +385,9 @@ export function App() {
     setCatalogSubPageKey((k) => k + 1);
     navigateTo("katalog");
   };
+  const activeStoreKey = selectedStoreId ?? "default";
+  const dbHydratedRef = useRef<string | null>(null);
+
   const [products, setProducts] = useState<PosProduct[]>(INITIAL_POS_PRODUCTS);
   const [categories, setCategories] = useState<PosCategory[]>(
     INITIAL_POS_CATEGORIES
@@ -373,6 +410,7 @@ export function App() {
 
   const handleSaveStoreSettings = (next: PosStoreSettings) => {
     setStoreSettings(next);
+    localDb.writeStoreScopedJson("store_settings", activeStoreKey, next);
     try {
       localStorage.setItem("tauri-pos-store-settings", JSON.stringify(next));
     } catch {
@@ -395,6 +433,129 @@ export function App() {
   const [rolePermissions, setRolePermissions] = useState<RolePermissionsMap>(
     DEFAULT_ROLE_PERMISSIONS
   );
+
+  // Hydrate seluruh state UI dari Database Lokal terisolasi per toko
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      await localDb.init();
+      const [dbProducts, dbCategories, dbStockHistory] = await Promise.all([
+        localDb.listProducts(activeStoreKey),
+        localDb.listCategories(activeStoreKey),
+        localDb.listStockHistory(activeStoreKey),
+      ]);
+      if (cancelled) return;
+
+      if (dbProducts.length > 0) {
+        setProducts(dbProducts.map(mapDbProductToUi));
+      } else {
+        setProducts(INITIAL_POS_PRODUCTS);
+        void localDb.replaceProducts(
+          activeStoreKey,
+          INITIAL_POS_PRODUCTS.map((p) =>
+            mapUiProductToDb(p, activeStoreKey) as never
+          )
+        );
+      }
+
+      if (dbCategories.length > 0) {
+        setCategories(dbCategories.map((c) => c.name));
+      } else {
+        setCategories(INITIAL_POS_CATEGORIES);
+        void localDb.replaceCategories(activeStoreKey, INITIAL_POS_CATEGORIES);
+      }
+
+      if (dbStockHistory.length > 0) {
+        setStockMovements(dbStockHistory.map(mapDbStockHistoryToUi));
+      } else {
+        setStockMovements(INITIAL_STOCK_MOVEMENTS);
+      }
+
+      const savedSync = localDb.readStoreScopedJson<PosSyncItem[]>(
+        "ui_sync_queue",
+        activeStoreKey
+      );
+      setSyncQueue(savedSync ?? INITIAL_SYNC_QUEUE);
+
+      const savedUsers = localDb.readStoreScopedJson<PosUser[]>(
+        "ui_users",
+        activeStoreKey
+      );
+      setUsers(savedUsers ?? INITIAL_POS_USERS);
+
+      const savedPerms = localDb.readStoreScopedJson<RolePermissionsMap>(
+        "ui_role_permissions",
+        activeStoreKey
+      );
+      setRolePermissions(savedPerms ?? DEFAULT_ROLE_PERMISSIONS);
+
+      const savedStoreSettings = localDb.readStoreScopedJson<PosStoreSettings>(
+        "store_settings",
+        activeStoreKey
+      );
+      if (savedStoreSettings) {
+        setStoreSettings({ ...DEFAULT_STORE_SETTINGS, ...savedStoreSettings });
+      }
+
+      dbHydratedRef.current = activeStoreKey;
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStoreKey]);
+
+  // Auto-persist perubahan state UI ke Database Lokal
+  useEffect(() => {
+    if (dbHydratedRef.current !== activeStoreKey) return;
+    void localDb.replaceProducts(
+      activeStoreKey,
+      products.map((p) => mapUiProductToDb(p, activeStoreKey) as never)
+    );
+  }, [products, activeStoreKey]);
+
+  useEffect(() => {
+    if (dbHydratedRef.current !== activeStoreKey) return;
+    void localDb.replaceCategories(activeStoreKey, categories);
+  }, [categories, activeStoreKey]);
+
+  useEffect(() => {
+    if (dbHydratedRef.current !== activeStoreKey) return;
+    void localDb.replaceStockHistory(
+      activeStoreKey,
+      stockMovements.map((m) => ({
+        id: m.id,
+        store_id: activeStoreKey,
+        product_id: m.productId || null,
+        product_name: m.productName,
+        change_type: mapUiStockTypeToDb(m.type),
+        quantity_change: m.delta,
+        old_stock: m.beforeStock,
+        new_stock: m.afterStock,
+        reference_id: null,
+        cashier_id: null,
+        created_at: m.timestamp,
+      }))
+    );
+  }, [stockMovements, activeStoreKey]);
+
+  useEffect(() => {
+    if (dbHydratedRef.current !== activeStoreKey) return;
+    localDb.writeStoreScopedJson("ui_sync_queue", activeStoreKey, syncQueue);
+  }, [syncQueue, activeStoreKey]);
+
+  useEffect(() => {
+    if (dbHydratedRef.current !== activeStoreKey) return;
+    localDb.writeStoreScopedJson("ui_users", activeStoreKey, users);
+  }, [users, activeStoreKey]);
+
+  useEffect(() => {
+    if (dbHydratedRef.current !== activeStoreKey) return;
+    localDb.writeStoreScopedJson(
+      "ui_role_permissions",
+      activeStoreKey,
+      rolePermissions
+    );
+  }, [rolePermissions, activeStoreKey]);
 
   const handleSaveHardwareSettings = (next: PosHardwareSettings) => {
     setHardwareSettings(next);
@@ -541,9 +702,33 @@ export function App() {
                     products={products}
                     setProducts={setProducts}
                     categories={categories}
+                    storeId={activeStoreKey}
                     onStockSale={(movements) =>
                       setStockMovements((prev) => [...movements, ...prev])
                     }
+                    onTransactionSaved={(tx, items) => {
+                      void localDb.saveTransactionAtomic(tx, items);
+                      setSyncQueue((prev) => [
+                        {
+                          id: tx.local_id ?? tx.id,
+                          idempotencyKey: tx.id,
+                          entityType: "Transaksi",
+                          summary: `${tx.local_id ?? tx.id} • ${tx.payment_method ?? "Tunai"} • Rp ${Math.round(tx.total_amount).toLocaleString("id-ID")}`,
+                          createdAt: new Date().toLocaleTimeString("id-ID", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          }),
+                          retryCount: 0,
+                          maxRetries: 5,
+                          status: "Tertunda",
+                          payload: {
+                            transaction: tx,
+                            itemsCount: items.length,
+                          },
+                        },
+                        ...prev,
+                      ]);
+                    }}
                   />
                 ) : activeMenu === "transaksi" ? (
                   <PosHistoryView

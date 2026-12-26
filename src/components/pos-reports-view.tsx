@@ -52,121 +52,16 @@ interface TopProductRow {
   estimatedProfit: number
 }
 
-const DAILY_RECAP_DATA: DailyRecapRow[] = [
-  {
-    date: "2026-12-13",
-    transactions: 68,
-    cash: 2150000,
-    nonCash: 2700000,
-    discount: 185000,
-    tax: 480600,
-    netTotal: 4850000,
-  },
-  {
-    date: "2026-12-12",
-    transactions: 61,
-    cash: 1980000,
-    nonCash: 2270000,
-    discount: 140000,
-    tax: 421200,
-    netTotal: 4250000,
-  },
-  {
-    date: "2026-12-11",
-    transactions: 64,
-    cash: 2360000,
-    nonCash: 2280000,
-    discount: 165000,
-    tax: 459800,
-    netTotal: 4640000,
-  },
-  {
-    date: "2026-12-10",
-    transactions: 58,
-    cash: 2190000,
-    nonCash: 2120000,
-    discount: 120000,
-    tax: 427100,
-    netTotal: 4310000,
-  },
-  {
-    date: "2026-12-09",
-    transactions: 54,
-    cash: 2040000,
-    nonCash: 1960000,
-    discount: 95000,
-    tax: 396400,
-    netTotal: 4000000,
-  },
-  {
-    date: "2026-12-08",
-    transactions: 50,
-    cash: 1890000,
-    nonCash: 1810000,
-    discount: 110000,
-    tax: 366600,
-    netTotal: 3700000,
-  },
-  {
-    date: "2026-12-07",
-    transactions: 72,
-    cash: 2640000,
-    nonCash: 2540000,
-    discount: 210000,
-    tax: 513300,
-    netTotal: 5180000,
-  },
-]
+const DAILY_RECAP_DATA: DailyRecapRow[] = []
 
-const PAYMENT_METHOD_SUMMARY = [
-  { method: "Tunai", amount: 2150000, count: 32, share: "44%" },
-  { method: "QRIS", amount: 1620000, count: 23, share: "33%" },
-  { method: "Transfer", amount: 780000, count: 9, share: "16%" },
-  { method: "Pending", amount: 300000, count: 4, share: "7%" },
-]
+const PAYMENT_METHOD_SUMMARY: {
+  method: string
+  amount: number
+  count: number
+  share: string
+}[] = []
 
-const TOP_PRODUCTS_TODAY: TopProductRow[] = [
-  {
-    sku: "KOP-001",
-    name: "Kopi Susu Gula Aren",
-    category: "Minuman",
-    qtySold: 54,
-    revenue: 1296000,
-    estimatedProfit: 567000,
-  },
-  {
-    sku: "MAK-002",
-    name: "Rice Bowl Chicken Teriyaki",
-    category: "Makanan",
-    qtySold: 28,
-    revenue: 980000,
-    estimatedProfit: 406000,
-  },
-  {
-    sku: "MAK-001",
-    name: "Nasi Goreng Spesial",
-    category: "Makanan",
-    qtySold: 25,
-    revenue: 800000,
-    estimatedProfit: 335000,
-  },
-  {
-    sku: "KOP-002",
-    name: "Americano",
-    category: "Minuman",
-    qtySold: 31,
-    revenue: 589000,
-    estimatedProfit: 310000,
-  },
-  {
-    sku: "PKT-001",
-    name: "Paket Sarapan (Kopi + Croissant)",
-    category: "Paket",
-    qtySold: 12,
-    revenue: 504000,
-    estimatedProfit: 204000,
-  },
-]
+const TOP_PRODUCTS_TODAY: TopProductRow[] = []
 
 const chartConfig = {
   cash: {

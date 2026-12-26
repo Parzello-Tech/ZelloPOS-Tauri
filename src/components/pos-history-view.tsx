@@ -120,116 +120,7 @@ interface TransactionRecord {
   items: TransactionItem[]
 }
 
-const SAMPLE_TRANSACTIONS: TransactionRecord[] = [
-  {
-    id: "#14A59583",
-    uuid: "14a59583-8b12-4c7e-9d01-a1b2c3d4e501",
-    dateKey: "2026-12-19",
-    dateLabel: "19 DEC 2026",
-    time: "21:49",
-    method: "QRIS",
-    amount: 45000,
-    status: "BERHASIL",
-    cashier: "Kasir Utama",
-    items: [
-      { name: "Kopi Susu Gula Aren", qty: 1, price: 22000 },
-      { name: "Croissant Butter", qty: 1, price: 23000 },
-    ],
-  },
-  {
-    id: "#8B312C09",
-    uuid: "8b312c09-541f-4e92-a30b-c2d3e4f50602",
-    dateKey: "2026-12-19",
-    dateLabel: "19 DEC 2026",
-    time: "18:22",
-    method: "Tunai",
-    amount: 64000,
-    status: "BERHASIL",
-    cashier: "Kasir Utama",
-    items: [
-      { name: "Nasi Goreng Spesial", qty: 2, price: 32000 },
-    ],
-  },
-  {
-    id: "#1A936E41",
-    uuid: "1a936e41-3724-4baf-b2a0-f7b3a4267a03",
-    dateKey: "2026-12-18",
-    dateLabel: "18 DEC 2026",
-    time: "20:14",
-    method: "Tunai",
-    amount: 30000,
-    status: "BERHASIL",
-    cashier: "Kasir Utama",
-    items: [{ name: "Matcha Latte", qty: 1, price: 30000 }],
-  },
-  {
-    id: "#B0B1D25",
-    uuid: "b0b1d25a-7f88-41cd-9e21-d4e5f6070804",
-    dateKey: "2026-12-17",
-    dateLabel: "17 DEC 2026",
-    time: "15:18",
-    method: "Tunai",
-    amount: 25000,
-    status: "BERHASIL",
-    cashier: "Kasir Utama",
-    items: [{ name: "Teh Tarik", qty: 1, price: 25000 }],
-  },
-  {
-    id: "#7C44F901",
-    uuid: "7c44f901-2d31-48f0-b65a-e5f607180905",
-    dateKey: "2026-12-15",
-    dateLabel: "15 DEC 2026",
-    time: "12:05",
-    method: "QRIS",
-    amount: 88000,
-    status: "BERHASIL",
-    cashier: "Kasir Utama",
-    items: [
-      { name: "Kopi Susu Gula Aren", qty: 2, price: 22000 },
-      { name: "Rice Bowl Teriyaki", qty: 1, price: 44000 },
-    ],
-  },
-  {
-    id: "#5D90E112",
-    uuid: "5d90e112-9a4b-4c6e-811f-f60718291006",
-    dateKey: "2026-12-12",
-    dateLabel: "12 DEC 2026",
-    time: "14:40",
-    method: "Kartu",
-    amount: 112000,
-    status: "BERHASIL",
-    cashier: "Kasir Utama",
-    items: [
-      { name: "Paket Sarapan", qty: 2, price: 56000 },
-    ],
-  },
-  {
-    id: "#2F18A730",
-    uuid: "2f18a730-6b7c-4d2e-9a88-0718293a1107",
-    dateKey: "2026-12-08",
-    dateLabel: "08 DEC 2026",
-    time: "09:30",
-    method: "Tunai",
-    amount: 18000,
-    status: "REFUND",
-    cashier: "Kasir Utama",
-    items: [{ name: "Americano", qty: 1, price: 18000 }],
-  },
-  {
-    id: "#9E71B445",
-    uuid: "9e71b445-3c4d-4e5f-b123-18293a4b1208",
-    dateKey: "2026-11-30",
-    dateLabel: "30 NOV 2026",
-    time: "17:12",
-    method: "QRIS",
-    amount: 54000,
-    status: "BERHASIL",
-    cashier: "Kasir Utama",
-    items: [
-      { name: "Kentang Goreng", qty: 2, price: 27000 },
-    ],
-  },
-]
+const SAMPLE_TRANSACTIONS: TransactionRecord[] = []
 
 const ANALYTICS_DATA: Record<
   AnalyticsPeriod,
@@ -240,46 +131,19 @@ const ANALYTICS_DATA: Record<
 > = {
   hari_ini: {
     subtitle: "HARIAN",
-    points: [
-      { label: "08:00", value: 45000 },
-      { label: "10:00", value: 120000 },
-      { label: "12:00", value: 185000 },
-      { label: "14:00", value: 92000 },
-      { label: "16:00", value: 64000 },
-      { label: "18:00", value: 110000 },
-    ],
+    points: [],
   },
   minggu_ini: {
     subtitle: "MINGGUAN",
-    points: [
-      { label: "Sen", value: 180000 },
-      { label: "Sel", value: 340000 },
-      { label: "Rab", value: 495000 },
-      { label: "Kam", value: 210000 },
-      { label: "Jum", value: 140000 },
-      { label: "Sab", value: 175000 },
-      { label: "Min", value: 230000 },
-    ],
+    points: [],
   },
   bulan_ini: {
     subtitle: "MINGGUAN",
-    points: [
-      { label: "M1", value: 320000 },
-      { label: "M2", value: 640000 },
-      { label: "M3", value: 280000 },
-      { label: "M4", value: 420000 },
-    ],
+    points: [],
   },
   semua: {
     subtitle: "BULANAN",
-    points: [
-      { label: "Apr 26", value: 420000 },
-      { label: "May 26", value: 960000 },
-      { label: "Jun 26", value: 190000 },
-      { label: "Aug 26", value: 68000 },
-      { label: "Sep 26", value: 64000 },
-      { label: "Oct 26", value: 210000 },
-    ],
+    points: [],
   },
 }
 

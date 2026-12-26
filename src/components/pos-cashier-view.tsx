@@ -67,16 +67,25 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
+import {
+  type Transaction,
+  type TransactionItem,
+} from "@/types/database"
+
 export function PosCashierView({
   products,
   setProducts,
   categories,
+  storeId = "default",
   onStockSale,
+  onTransactionSaved,
 }: {
   products: PosProduct[]
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
   categories: string[]
+  storeId?: string
   onStockSale?: (movements: PosStockMovement[]) => void
+  onTransactionSaved?: (tx: Transaction, items: TransactionItem[]) => void
 }) {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [activeCategory, setActiveCategory] = React.useState<string>("Semua")
@@ -98,44 +107,7 @@ export function PosCashierView({
   const [taxEnabled, setTaxEnabled] = React.useState(true)
 
   // Hold bills
-  const [holdBills, setHoldBills] = React.useState<PosHoldBill[]>([
-    {
-      id: "HOLD-001",
-      label: "Meja 2 - Budi",
-      createdAt: "21:20",
-      items: [
-        {
-          key: "prod-1:var-1a",
-          productId: "prod-1",
-          variantId: "var-1a",
-          name: "Kopi Susu Gula Aren",
-          variantName: "Regular (Ice)",
-          sku: "KOP-001-R",
-          image: "/products/kopi-susu.svg",
-          unitPrice: 22000,
-          qty: 2,
-          discountType: "nominal",
-          discountValue: 0,
-          maxStock: 18,
-        },
-        {
-          key: "prod-7",
-          productId: "prod-7",
-          name: "Croissant Butter",
-          sku: "SNK-001",
-          image: "/products/croissant.svg",
-          unitPrice: 24000,
-          qty: 1,
-          discountType: "nominal",
-          discountValue: 0,
-          maxStock: 9,
-        },
-      ],
-      globalDiscountType: "nominal",
-      globalDiscountValue: 0,
-      taxEnabled: true,
-    },
-  ])
+  const [holdBills, setHoldBills] = React.useState<PosHoldBill[]>([])
   const [holdSheetOpen, setHoldSheetOpen] = React.useState(false)
   const [holdLabel, setHoldLabel] = React.useState("")
 
@@ -562,6 +534,80 @@ export function PosCashierView({
     ) {
       hwNotes.push("Laci kas dibuka")
     }
+
+    const txId =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `tx-${Date.now()}`
+    const nowIso = new Date().toISOString()
+    const mappedMethod: Transaction["payment_method"] =
+      paymentMode === "tunai"
+        ? "Tunai"
+        : paymentMode === "qris"
+          ? "QRIS"
+          : paymentMode === "transfer"
+            ? "Transfer"
+            : splitLines.some((s) => s.method === "Tunai" && s.amount > 0)
+              ? "Tunai"
+              : "QRIS"
+
+    const txRecord: Transaction = {
+      id: txId,
+      local_id: `INV-${nowIso.slice(0, 10).replace(/-/g, "")}-${String(Date.now()).slice(-4)}`,
+      store_id: storeId,
+      cashier_id: null,
+      table_id: null,
+      customer_id: null,
+      total_amount: grandTotal,
+      discount_total: globalDiscountAmount,
+      voucher_info:
+        paymentMode === "split" ? { split_lines: splitLines } : {},
+      payment_method: mappedMethod,
+      cash_paid:
+        paymentMode === "tunai"
+          ? cashReceived
+          : paymentMode === "split"
+            ? totalSplitPaid
+            : grandTotal,
+      change_amount: change,
+      status: "Berhasil",
+      notes: paymentRef.trim() || null,
+      created_at: nowIso,
+    }
+
+    const txItems: TransactionItem[] = cart.map((item) => ({
+      id:
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `txi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      transaction_id: txId,
+      product_id: item.productId || null,
+      product_name: item.name,
+      product_sku: item.sku || null,
+      unit_price: item.unitPrice,
+      cost_price: 0,
+      quantity: item.qty,
+      subtotal: calcItemNetTotal(item),
+      selected_variants: item.variantName
+        ? {
+            id: item.variantId ?? item.variantName,
+            name: item.variantName,
+            sku: item.sku,
+            price: item.unitPrice,
+          }
+        : null,
+      discount_applied:
+        item.discountValue > 0
+          ? {
+              type: item.discountType === "percent" ? "percentage" : "fixed",
+              value: item.discountValue,
+            }
+          : null,
+      notes: null,
+      status: "Pending",
+    }))
+
+    onTransactionSaved?.(txRecord, txItems)
 
     clearCart()
     setCheckoutOpen(false)

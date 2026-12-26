@@ -14,6 +14,8 @@ import {
   type CreatedStorePayload,
 } from "@/components/pos-create-store-view"
 import { useAppLang, type AppLang } from "@/hooks/use-app-lang"
+import { localDb } from "@/lib/local-db-store"
+import { mapBusinessCategoryToDb } from "@/lib/supabase-mappers"
 import { cn } from "@/lib/utils"
 
 export interface PosOutletItem {
@@ -85,27 +87,7 @@ const COPY: Record<
   },
 }
 
-const INITIAL_OUTLETS: PosOutletItem[] = [
-  {
-    id: "eatstedi",
-    name: "Eatstedi",
-    role: "OWNER",
-    typeLabel: "Outlet",
-  },
-  {
-    id: "parzival-xd",
-    name: "Parzival XD",
-    role: "KARYAWAN",
-    typeLabel: "Outlet",
-  },
-  {
-    id: "parzello-tech",
-    name: "Parzello Tech",
-    role: "OWNER",
-    typeLabel: "Outlet",
-    hasBrandLogo: true,
-  },
-]
+const INITIAL_OUTLETS: PosOutletItem[] = []
 
 const STORAGE_OUTLETS_KEY = "tauri-pos-outlets"
 
@@ -204,6 +186,24 @@ export function PosSelectStoreView({
       role: "OWNER",
       typeLabel: "Outlet",
     }
+    void localDb.upsertStore({
+      id: created.id,
+      owner_id: null,
+      name: payload.name,
+      address: payload.address,
+      phone: null,
+      email: null,
+      business_type: mapBusinessCategoryToDb(payload.category),
+      country: "Indonesia",
+      province: payload.provinceName,
+      city: payload.regencyName,
+      is_public: false,
+      invite_code: null,
+      logo_url: null,
+      settings: {},
+      created_at: new Date().toISOString(),
+      deleted_at: null,
+    })
     const next = [...outlets, created]
     persistOutlets(next)
     setCreateMode(false)
