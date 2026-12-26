@@ -157,6 +157,7 @@ import {
   type PosReceiptSettings,
 } from "@/lib/pos-receipt";
 import { localDb } from "@/lib/local-db-store";
+import { startAutoSyncWatcher } from "@/lib/sync-engine";
 import { mapBusinessCategoryToDb } from "@/lib/supabase-mappers";
 import {
   mapDbProductToUi,
@@ -577,6 +578,12 @@ export function App() {
     );
   }, [rolePermissions, activeStoreKey]);
 
+  // Auto-sync background saat online & setiap 60 detik
+  useEffect(() => {
+    if (!isAuthenticated || !selectedStoreId) return;
+    return startAutoSyncWatcher(() => selectedStoreId, 60_000);
+  }, [isAuthenticated, selectedStoreId]);
+
   const handleSaveHardwareSettings = (next: PosHardwareSettings) => {
     setHardwareSettings(next);
     localDb.writeStoreScopedJson("hardware_settings", activeStoreKey, next);
@@ -808,6 +815,7 @@ export function App() {
                   <PosSyncView
                     syncQueue={syncQueue}
                     setSyncQueue={setSyncQueue}
+                    storeId={activeStoreKey}
                     onBack={goBack}
                   />
                 ) : activeMenu === "perangkat" ? (

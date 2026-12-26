@@ -59,13 +59,17 @@ function syncStatusBadgeVariant(
   }
 }
 
+import { runFullSync } from "@/lib/sync-engine"
+
 export function PosSyncView({
   syncQueue,
   setSyncQueue,
+  storeId = "default",
   onBack,
 }: {
   syncQueue: PosSyncItem[]
   setSyncQueue: React.Dispatch<React.SetStateAction<PosSyncItem[]>>
+  storeId?: string
   onBack?: () => void
 }) {
   const [isOnline, setIsOnline] = React.useState<boolean>(() =>
@@ -143,16 +147,9 @@ export function PosSyncView({
     }, 350)
   }
 
-  const syncAllPending = () => {
+  const syncAllPending = async () => {
     if (!isOnline) {
       toast.error("Koneksi sedang offline. Aktifkan internet untuk sinkronisasi.")
-      return
-    }
-    const targetCount = syncQueue.filter(
-      (i) => i.status === "Tertunda" || i.status === "Gagal"
-    ).length
-    if (targetCount === 0) {
-      toast.info("Semua data lokal sudah tersinkron")
       return
     }
 
@@ -165,22 +162,71 @@ export function PosSyncView({
       )
     )
 
-    window.setTimeout(() => {
-      const nowStr = new Date().toLocaleTimeString("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
+    const result = await runFullSync(storeId)
+    const nowStr = new Date().toLocaleTimeString("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+    setIsSyncingAll(false)
+
+    if (result.skippedReason === "unauthenticated") {
       setSyncQueue((prev) =>
         prev.map((item) =>
           item.status === "Mengunggah"
-            ? { ...item, status: "Tersinkron", errorMessage: undefined }
+            ? {
+                ...item,
+                status: "Tertunda",
+                errorMessage: "Sesi Supabase belum aktif (login cloud diperlukan).",
+              }
             : item
         )
       )
-      setLastSyncedAt(nowStr)
-      setIsSyncingAll(false)
-      toast.success(`${targetCount} antrean berhasil diunggah tanpa duplikasi`)
-    }, 600)
+      toast.info(
+        "Sesi Supabase belum aktif. Data tetap aman tersimpan di antrean lokal."
+      )
+      return
+    }
+
+    if (result.skippedReason === "offline") {
+      setSyncQueue((prev) =>
+        prev.map((item) =>
+          item.status === "Mengunggah" ? { ...item, status: "Tertunda" } : item
+        )
+      )
+      toast.error("Koneksi terputus. Sinkronisasi dijadwalkan ulang saat online.")
+      return
+    }
+
+    if (result.failed > 0 || result.errors.length > 0) {
+      setSyncQueue((prev) =>
+        prev.map((item) =>
+          item.status === "Mengunggah"
+            ? {
+                ...item,
+                status: "Gagal",
+                retryCount: item.retryCount + 1,
+                errorMessage: result.errors[0] ?? "Gagal terhubung ke Supabase",
+              }
+            : item
+        )
+      )
+      toast.error(
+        `Sync sebagian gagal (${result.pushed} sukses, ${result.failed} gagal).`
+      )
+      return
+    }
+
+    setSyncQueue((prev) =>
+      prev.map((item) =>
+        item.status === "Mengunggah"
+          ? { ...item, status: "Tersinkron", errorMessage: undefined }
+          : item
+      )
+    )
+    setLastSyncedAt(nowStr)
+    toast.success(
+      `Sinkronisasi selesai (${result.pushed} diunggah, ${result.pulledProducts} produk diperbarui).`
+    )
   }
 
   const clearSyncedItems = () => {
