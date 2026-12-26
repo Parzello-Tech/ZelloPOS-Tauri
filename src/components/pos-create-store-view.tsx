@@ -13,6 +13,7 @@ import {
   StoreIcon,
   UtensilsIcon,
 } from "lucide-react"
+import { LanguageSwitcher } from "@/components/language-switcher"
 import {
   Sheet,
   SheetContent,
@@ -20,6 +21,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { useAppLang, type AppLang } from "@/hooks/use-app-lang"
 import wilayahData from "@/lib/indonesia-wilayah.json"
 import { cn } from "@/lib/utils"
 
@@ -76,6 +78,94 @@ const BUSINESS_CATEGORIES: CategoryOption[] = [
   },
 ]
 
+const CREATE_STORE_COPY: Record<
+  AppLang,
+  {
+    heroTitle: string
+    heroSubtitle: string
+    step1Title: string
+    step1Subtitle: string
+    next: string
+    step2Title: string
+    nameLabel: string
+    namePlaceholder: string
+    provinceLabel: string
+    provincePlaceholder: string
+    regencyLabel: string
+    regencyDisabled: string
+    regencyPlaceholder: string
+    addressLabel: string
+    addressPlaceholder: string
+    submit: string
+    provinceSheetTitle: string
+    provinceSheetDesc: string
+    provinceSearch: string
+    provinceEmpty: string
+    regencySheetTitle: string
+    regencySearch: string
+    regencyEmpty: string
+    back: string
+    backStep1: string
+  }
+> = {
+  ID: {
+    heroTitle: "Selamat Datang!",
+    heroSubtitle:
+      "Satu langkah lagi untuk memulai bisnis Anda. Mari buat toko pertama Anda.",
+    step1Title: "Pilih Kategori Bisnis",
+    step1Subtitle: "Pilih kategori yang paling sesuai dengan bisnis Anda.",
+    next: "Lanjut",
+    step2Title: "Informasi Toko",
+    nameLabel: "Nama Toko / Outlet",
+    namePlaceholder: "Contoh: Kopi Kenangan Jaya",
+    provinceLabel: "Provinsi",
+    provincePlaceholder: "Pilih Provinsi",
+    regencyLabel: "Kota / Kabupaten",
+    regencyDisabled: "Pilih provinsi dulu",
+    regencyPlaceholder: "Pilih Kota / Kabupaten",
+    addressLabel: "Alamat Lengkap",
+    addressPlaceholder: "Jl. Merdeka No. 123",
+    submit: "Konfirmasi & Mulai",
+    provinceSheetTitle: "Pilih Provinsi",
+    provinceSheetDesc: "38 provinsi • Data offline wilayah.id",
+    provinceSearch: "Cari provinsi...",
+    provinceEmpty: "Provinsi tidak ditemukan.",
+    regencySheetTitle: "Pilih Kota / Kabupaten",
+    regencySearch: "Cari kota atau kabupaten...",
+    regencyEmpty: "Kota / kabupaten tidak ditemukan.",
+    back: "Kembali",
+    backStep1: "Kembali ke pilih kategori",
+  },
+  EN: {
+    heroTitle: "Welcome!",
+    heroSubtitle:
+      "One last step to start your business. Let's create your first store.",
+    step1Title: "Choose Business Category",
+    step1Subtitle: "Select the category that best fits your business.",
+    next: "Continue",
+    step2Title: "Store Information",
+    nameLabel: "Store / Outlet Name",
+    namePlaceholder: "Example: Sunrise Coffee Shop",
+    provinceLabel: "Province",
+    provincePlaceholder: "Select Province",
+    regencyLabel: "City / Regency",
+    regencyDisabled: "Select a province first",
+    regencyPlaceholder: "Select City / Regency",
+    addressLabel: "Full Address",
+    addressPlaceholder: "123 Merdeka Street",
+    submit: "Confirm & Start",
+    provinceSheetTitle: "Select Province",
+    provinceSheetDesc: "38 provinces • Offline wilayah.id data",
+    provinceSearch: "Search province...",
+    provinceEmpty: "No province found.",
+    regencySheetTitle: "Select City / Regency",
+    regencySearch: "Search city or regency...",
+    regencyEmpty: "No city or regency found.",
+    back: "Back",
+    backStep1: "Back to category selection",
+  },
+}
+
 const STATIC_PROVINCES: WilayahItem[] = wilayahData.provinces
 const STATIC_REGENCIES: Record<string, WilayahItem[]> = wilayahData.regencies
 
@@ -86,6 +176,8 @@ export function PosCreateStoreView({
   onBack: () => void
   onComplete: (payload: CreatedStorePayload) => void
 }) {
+  const [lang, setLang] = useAppLang()
+  const t = CREATE_STORE_COPY[lang]
   const [step, setStep] = React.useState<1 | 2>(1)
   const [category, setCategory] = React.useState<BusinessCategoryId>("fnb")
   const [storeName, setStoreName] = React.useState("")
@@ -177,16 +269,17 @@ export function PosCreateStoreView({
 
   return (
     <div className="flex min-h-dvh w-full flex-col bg-[#FAFAFA] px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-neutral-950 dark:bg-background dark:text-foreground">
-      {/* Top Bar: Back Button */}
-      <header className="flex w-full items-center">
+      {/* Top Bar: Back Button & Language Switcher */}
+      <header className="flex w-full items-center justify-between">
         <button
           type="button"
           onClick={onBack}
-          aria-label="Kembali"
+          aria-label={t.back}
           className="flex size-10 items-center justify-center rounded-full border border-neutral-100 bg-white text-neutral-900 shadow-[0_2px_12px_rgba(0,0,0,0.06)] transition-all hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
         >
           <ChevronLeftIcon className="size-5 stroke-[2.2]" />
         </button>
+        <LanguageSwitcher lang={lang} onChange={setLang} />
       </header>
 
       <main className="mx-auto flex w-full max-w-[400px] flex-1 flex-col pt-3 pb-4">
@@ -196,11 +289,10 @@ export function PosCreateStoreView({
             <StoreIcon className="size-7 stroke-[2]" />
           </div>
           <h1 className="text-[26px] leading-tight font-bold tracking-tight text-neutral-950 dark:text-foreground">
-            Selamat Datang!
+            {t.heroTitle}
           </h1>
           <p className="mt-2 max-w-[330px] text-[13px] leading-[1.45] text-neutral-700 dark:text-muted-foreground">
-            Satu langkah lagi untuk memulai bisnis Anda. Mari buat toko pertama
-            Anda.
+            {t.heroSubtitle}
           </p>
         </div>
 
@@ -217,10 +309,10 @@ export function PosCreateStoreView({
           {step === 1 ? (
             <div className="p-6">
               <h2 className="text-[21px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
-                Pilih Kategori Bisnis
+                {t.step1Title}
               </h2>
               <p className="mt-1.5 text-[13px] text-neutral-600 dark:text-muted-foreground">
-                Pilih kategori yang paling sesuai dengan bisnis Anda.
+                {t.step1Subtitle}
               </p>
 
               <div className="mt-5 flex flex-col gap-3">
@@ -277,7 +369,7 @@ export function PosCreateStoreView({
                 onClick={() => setStep(2)}
                 className="mt-6 flex h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-[#9AE600] text-[14.5px] font-bold text-neutral-950 transition-all hover:bg-[#8ED600] active:scale-[0.985]"
               >
-                <span>Lanjut</span>
+                <span>{t.next}</span>
                 <ArrowRightIcon className="size-4 stroke-[2.3]" />
               </button>
             </div>
@@ -288,13 +380,13 @@ export function PosCreateStoreView({
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  aria-label="Kembali ke pilih kategori"
+                  aria-label={t.backStep1}
                   className="flex size-8 items-center justify-center rounded-full text-neutral-900 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-foreground dark:hover:bg-accent"
                 >
                   <ChevronLeftIcon className="size-5 stroke-[2.2]" />
                 </button>
                 <h2 className="text-[21px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
-                  Informasi Toko
+                  {t.step2Title}
                 </h2>
               </div>
 
@@ -305,14 +397,14 @@ export function PosCreateStoreView({
                     htmlFor="create-store-name"
                     className="block text-[11.5px] font-bold tracking-[0.04em] text-neutral-900 uppercase dark:text-foreground"
                   >
-                    Nama Toko / Outlet
+                    {t.nameLabel}
                   </label>
                   <input
                     id="create-store-name"
                     type="text"
                     value={storeName}
                     onChange={(e) => setStoreName(e.target.value)}
-                    placeholder="Contoh: Kopi Kenangan Jaya"
+                    placeholder={t.namePlaceholder}
                     className="h-[50px] w-full rounded-[20px] border border-neutral-200/80 bg-[#F3F4F6] px-4 text-[14px] text-neutral-950 placeholder:text-[#8E939E] outline-none transition-shadow focus:border-[#9AE600] focus:ring-2 focus:ring-[#9AE600]/30 dark:border-border dark:bg-muted dark:text-foreground"
                   />
                 </div>
@@ -320,7 +412,7 @@ export function PosCreateStoreView({
                 {/* Provinsi */}
                 <div className="space-y-2">
                   <label className="block text-[11.5px] font-bold tracking-[0.04em] text-neutral-900 uppercase dark:text-foreground">
-                    Provinsi
+                    {t.provinceLabel}
                   </label>
                   <button
                     type="button"
@@ -338,7 +430,7 @@ export function PosCreateStoreView({
                     >
                       {selectedProvince
                         ? selectedProvince.name
-                        : "Pilih Provinsi"}
+                        : t.provincePlaceholder}
                     </span>
                     <ChevronDownIcon className="size-4 shrink-0 text-[#8E939E]" />
                   </button>
@@ -347,7 +439,7 @@ export function PosCreateStoreView({
                 {/* Kota / Kabupaten */}
                 <div className="space-y-2">
                   <label className="block text-[11.5px] font-bold tracking-[0.04em] text-neutral-900 uppercase dark:text-foreground">
-                    Kota / Kabupaten
+                    {t.regencyLabel}
                   </label>
                   <button
                     type="button"
@@ -365,10 +457,10 @@ export function PosCreateStoreView({
                       )}
                     >
                       {!selectedProvince
-                        ? "Pilih provinsi dulu"
+                        ? t.regencyDisabled
                         : selectedRegency
                           ? selectedRegency.name
-                          : "Pilih Kota / Kabupaten"}
+                          : t.regencyPlaceholder}
                     </span>
                     <ChevronDownIcon className="size-4 shrink-0 text-[#8E939E]" />
                   </button>
@@ -380,14 +472,14 @@ export function PosCreateStoreView({
                     htmlFor="create-store-address"
                     className="block text-[11.5px] font-bold tracking-[0.04em] text-neutral-900 uppercase dark:text-foreground"
                   >
-                    Alamat Lengkap
+                    {t.addressLabel}
                   </label>
                   <textarea
                     id="create-store-address"
                     rows={3}
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    placeholder="Jl. Merdeka No. 123"
+                    placeholder={t.addressPlaceholder}
                     className="min-h-[84px] w-full resize-none rounded-[20px] border border-neutral-200/80 bg-[#F3F4F6] px-4 py-3 text-[14px] text-neutral-950 placeholder:text-[#8E939E] outline-none transition-shadow focus:border-[#9AE600] focus:ring-2 focus:ring-[#9AE600]/30 dark:border-border dark:bg-muted dark:text-foreground"
                   />
                 </div>
@@ -399,7 +491,7 @@ export function PosCreateStoreView({
                 className="mt-6 flex h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-[#9AE600] text-[14.5px] font-bold text-neutral-950 transition-all hover:bg-[#8ED600] active:scale-[0.985] disabled:opacity-70"
               >
                 {isSubmitting && <Loader2Icon className="size-4 animate-spin" />}
-                <span>Konfirmasi &amp; Mulai</span>
+                <span>{t.submit}</span>
               </button>
             </form>
           )}
@@ -414,10 +506,10 @@ export function PosCreateStoreView({
         >
           <SheetHeader className="text-left">
             <SheetTitle className="text-[18px] font-bold">
-              Pilih Provinsi
+              {t.provinceSheetTitle}
             </SheetTitle>
             <SheetDescription>
-              {STATIC_PROVINCES.length} provinsi • Data offline wilayah.id
+              {t.provinceSheetDesc}
             </SheetDescription>
           </SheetHeader>
 
@@ -427,7 +519,7 @@ export function PosCreateStoreView({
               type="text"
               value={provinceQuery}
               onChange={(e) => setProvinceQuery(e.target.value)}
-              placeholder="Cari provinsi..."
+              placeholder={t.provinceSearch}
               className="h-11 w-full rounded-full bg-[#F3F4F6] pr-4 pl-10 text-[14px] text-neutral-950 placeholder:text-[#8E939E] outline-none focus:ring-2 focus:ring-[#9AE600]/40 dark:bg-muted dark:text-foreground"
             />
           </div>
@@ -435,7 +527,7 @@ export function PosCreateStoreView({
           <div className="mt-3 flex-1 overflow-y-auto pr-1">
             {filteredProvinces.length === 0 ? (
               <p className="py-10 text-center text-sm text-neutral-500">
-                Provinsi tidak ditemukan.
+                {t.provinceEmpty}
               </p>
             ) : (
               <ul className="divide-y divide-neutral-100 dark:divide-border">
@@ -471,12 +563,12 @@ export function PosCreateStoreView({
         >
           <SheetHeader className="text-left">
             <SheetTitle className="text-[18px] font-bold">
-              Pilih Kota / Kabupaten
+              {t.regencySheetTitle}
             </SheetTitle>
             <SheetDescription>
               {selectedProvince
-                ? `Provinsi ${selectedProvince.name} • ${regencies.length} wilayah`
-                : "Pilih provinsi terlebih dahulu"}
+                ? `${selectedProvince.name} • ${regencies.length} wilayah`
+                : t.regencyDisabled}
             </SheetDescription>
           </SheetHeader>
 
@@ -486,7 +578,7 @@ export function PosCreateStoreView({
               type="text"
               value={regencyQuery}
               onChange={(e) => setRegencyQuery(e.target.value)}
-              placeholder="Cari kota atau kabupaten..."
+              placeholder={t.regencySearch}
               className="h-11 w-full rounded-full bg-[#F3F4F6] pr-4 pl-10 text-[14px] text-neutral-950 placeholder:text-[#8E939E] outline-none focus:ring-2 focus:ring-[#9AE600]/40 dark:bg-muted dark:text-foreground"
             />
           </div>
@@ -494,7 +586,7 @@ export function PosCreateStoreView({
           <div className="mt-3 flex-1 overflow-y-auto pr-1">
             {filteredRegencies.length === 0 ? (
               <p className="py-10 text-center text-sm text-neutral-500">
-                Kota / kabupaten tidak ditemukan.
+                {t.regencyEmpty}
               </p>
             ) : (
               <ul className="divide-y divide-neutral-100 dark:divide-border">

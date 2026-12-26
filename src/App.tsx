@@ -1,11 +1,7 @@
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { ThemeProvider } from "next-themes";
 import "./App.css";
 import { AppSidebar } from "@/components/app-sidebar";
-import { PosCashierView } from "@/components/pos-cashier-view";
-import { PosCatalogView } from "@/components/pos-catalog-view";
-import { PosDashboardView } from "@/components/pos-dashboard-view";
-import { PosHistoryView } from "@/components/pos-history-view";
 import { PosLoginView } from "@/components/pos-login-view";
 import { PosRegisterView } from "@/components/pos-register-view";
 import { PosForgotPasswordView } from "@/components/pos-forgot-password-view";
@@ -14,22 +10,6 @@ import {
   PosSelectStoreView,
   type PosOutletItem,
 } from "@/components/pos-select-store-view";
-import { PosMenuView } from "@/components/pos-menu-view";
-import { PosNotificationsView } from "@/components/pos-notifications-view";
-import { PosProfileView } from "@/components/pos-profile-view";
-import { PosStaffPerformanceView } from "@/components/pos-staff-performance-view";
-import { PosSubscriptionView } from "@/components/pos-subscription-view";
-import { PosRemindersView } from "@/components/pos-reminders-view";
-import { PosBroadcastView } from "@/components/pos-broadcast-view";
-import { PosAccountView } from "@/components/pos-account-view";
-import { PosReceiptView } from "@/components/pos-receipt-view";
-import { PosHardwareView } from "@/components/pos-hardware-view";
-import { PosReportsView } from "@/components/pos-reports-view";
-import { PosSettingsView } from "@/components/pos-settings-view";
-import { PosStockMutationView } from "@/components/pos-stock-mutation-view";
-import { PosStockView } from "@/components/pos-stock-view";
-import { PosSyncView } from "@/components/pos-sync-view";
-import { PosUsersView } from "@/components/pos-users-view";
 import { SiteHeader } from "@/components/site-header";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { Toaster } from "@/components/ui/sonner";
@@ -43,6 +23,117 @@ import {
 } from "@/components/ui/card";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const PosCashierView = lazy(() =>
+  import("@/components/pos-cashier-view").then((m) => ({
+    default: m.PosCashierView,
+  }))
+);
+const PosCatalogView = lazy(() =>
+  import("@/components/pos-catalog-view").then((m) => ({
+    default: m.PosCatalogView,
+  }))
+);
+const PosDashboardView = lazy(() =>
+  import("@/components/pos-dashboard-view").then((m) => ({
+    default: m.PosDashboardView,
+  }))
+);
+const PosHistoryView = lazy(() =>
+  import("@/components/pos-history-view").then((m) => ({
+    default: m.PosHistoryView,
+  }))
+);
+const PosMenuView = lazy(() =>
+  import("@/components/pos-menu-view").then((m) => ({
+    default: m.PosMenuView,
+  }))
+);
+const PosNotificationsView = lazy(() =>
+  import("@/components/pos-notifications-view").then((m) => ({
+    default: m.PosNotificationsView,
+  }))
+);
+const PosProfileView = lazy(() =>
+  import("@/components/pos-profile-view").then((m) => ({
+    default: m.PosProfileView,
+  }))
+);
+const PosStaffPerformanceView = lazy(() =>
+  import("@/components/pos-staff-performance-view").then((m) => ({
+    default: m.PosStaffPerformanceView,
+  }))
+);
+const PosSubscriptionView = lazy(() =>
+  import("@/components/pos-subscription-view").then((m) => ({
+    default: m.PosSubscriptionView,
+  }))
+);
+const PosRemindersView = lazy(() =>
+  import("@/components/pos-reminders-view").then((m) => ({
+    default: m.PosRemindersView,
+  }))
+);
+const PosBroadcastView = lazy(() =>
+  import("@/components/pos-broadcast-view").then((m) => ({
+    default: m.PosBroadcastView,
+  }))
+);
+const PosAccountView = lazy(() =>
+  import("@/components/pos-account-view").then((m) => ({
+    default: m.PosAccountView,
+  }))
+);
+const PosReceiptView = lazy(() =>
+  import("@/components/pos-receipt-view").then((m) => ({
+    default: m.PosReceiptView,
+  }))
+);
+const PosHardwareView = lazy(() =>
+  import("@/components/pos-hardware-view").then((m) => ({
+    default: m.PosHardwareView,
+  }))
+);
+const PosReportsView = lazy(() =>
+  import("@/components/pos-reports-view").then((m) => ({
+    default: m.PosReportsView,
+  }))
+);
+const PosSettingsView = lazy(() =>
+  import("@/components/pos-settings-view").then((m) => ({
+    default: m.PosSettingsView,
+  }))
+);
+const PosStockMutationView = lazy(() =>
+  import("@/components/pos-stock-mutation-view").then((m) => ({
+    default: m.PosStockMutationView,
+  }))
+);
+const PosStockView = lazy(() =>
+  import("@/components/pos-stock-view").then((m) => ({
+    default: m.PosStockView,
+  }))
+);
+const PosSyncView = lazy(() =>
+  import("@/components/pos-sync-view").then((m) => ({
+    default: m.PosSyncView,
+  }))
+);
+const PosUsersView = lazy(() =>
+  import("@/components/pos-users-view").then((m) => ({
+    default: m.PosUsersView,
+  }))
+);
+
+function ViewFallback() {
+  return (
+    <div className="space-y-4 px-4 pt-2 lg:px-6">
+      <Skeleton className="h-24 w-full rounded-2xl" />
+      <Skeleton className="h-48 w-full rounded-2xl" />
+    </div>
+  );
+}
 import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu";
 import {
   INITIAL_POS_CATEGORIES,
@@ -437,6 +528,7 @@ export function App() {
                     : "flex flex-col gap-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:pb-6"
                 }
               >
+                <Suspense fallback={<ViewFallback />}>
                 {activeMenu === "dashboard" ? (
                   <PosDashboardView
                     products={products}
@@ -580,6 +672,7 @@ export function App() {
                 ) : (
                   <PosModulePlaceholder menuId={activeMenu} />
                 )}
+                </Suspense>
               </div>
             </div>
           </div>

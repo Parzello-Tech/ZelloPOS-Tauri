@@ -8,10 +8,12 @@ import {
   TicketIcon,
   XIcon,
 } from "lucide-react"
+import { LanguageSwitcher } from "@/components/language-switcher"
 import {
   PosCreateStoreView,
   type CreatedStorePayload,
 } from "@/components/pos-create-store-view"
+import { useAppLang, type AppLang } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 
 export interface PosOutletItem {
@@ -20,6 +22,67 @@ export interface PosOutletItem {
   role: "OWNER" | "KARYAWAN"
   typeLabel: string
   hasBrandLogo?: boolean
+}
+
+const COPY: Record<
+  AppLang,
+  {
+    title: string
+    logoutLabel: string
+    sectionTitle: string
+    roleStaff: string
+    inviteButton: string
+    dividerText: string
+    createButton: string
+    inviteTitle: string
+    inviteSubtitle: string
+    inviteLabel: string
+    invitePlaceholder: string
+    inviteSubmit: string
+    closeModal: string
+    inviteEmptyError: string
+    inviteJoined: (name: string) => string
+    storeCreated: (name: string) => string
+  }
+> = {
+  ID: {
+    title: "Pilih Toko",
+    logoutLabel: "Keluar akun",
+    sectionTitle: "Outlet Anda",
+    roleStaff: "KARYAWAN",
+    inviteButton: "Punya Kode Undangan?",
+    dividerText: "atau kelola toko baru",
+    createButton: "Daftarkan Toko / Outlet Baru",
+    inviteTitle: "Gabung ke Toko",
+    inviteSubtitle:
+      "Masukkan 8 karakter kode undangan yang diberikan oleh pemilik toko Anda.",
+    inviteLabel: "Kode Undangan",
+    invitePlaceholder: "CONTOH: X7H2K9A1",
+    inviteSubmit: "Gabung Sekarang",
+    closeModal: "Tutup modal",
+    inviteEmptyError: "Masukkan kode undangan terlebih dahulu.",
+    inviteJoined: (name) => `Berhasil bergabung ke ${name}`,
+    storeCreated: (name) => `Toko "${name}" berhasil dibuat!`,
+  },
+  EN: {
+    title: "Select Store",
+    logoutLabel: "Sign out",
+    sectionTitle: "Your Outlets",
+    roleStaff: "STAFF",
+    inviteButton: "Have an Invite Code?",
+    dividerText: "or manage a new store",
+    createButton: "Register New Store / Outlet",
+    inviteTitle: "Join a Store",
+    inviteSubtitle:
+      "Enter the 8-character invitation code provided by your store owner.",
+    inviteLabel: "Invite Code",
+    invitePlaceholder: "EXAMPLE: X7H2K9A1",
+    inviteSubmit: "Join Now",
+    closeModal: "Close modal",
+    inviteEmptyError: "Please enter an invitation code first.",
+    inviteJoined: (name) => `Successfully joined ${name}`,
+    storeCreated: (name) => `Store "${name}" created successfully!`,
+  },
 }
 
 const INITIAL_OUTLETS: PosOutletItem[] = [
@@ -86,6 +149,9 @@ export function PosSelectStoreView({
   onSelectStore: (outlet: PosOutletItem) => void
   onLogout: () => void
 }) {
+  const [lang, setLang] = useAppLang()
+  const t = COPY[lang]
+
   const [outlets, setOutlets] = React.useState<PosOutletItem[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_OUTLETS_KEY)
@@ -116,7 +182,7 @@ export function PosSelectStoreView({
     e.preventDefault()
     const code = inviteCode.trim().toUpperCase()
     if (!code) {
-      toast.error("Masukkan kode undangan terlebih dahulu.")
+      toast.error(t.inviteEmptyError)
       return
     }
     const joined: PosOutletItem = {
@@ -128,7 +194,7 @@ export function PosSelectStoreView({
     persistOutlets([...outlets, joined])
     setInviteCode("")
     setInviteOpen(false)
-    toast.success(`Berhasil bergabung ke ${joined.name}`)
+    toast.success(t.inviteJoined(joined.name))
   }
 
   const handleCompleteCreateStore = (payload: CreatedStorePayload) => {
@@ -141,7 +207,7 @@ export function PosSelectStoreView({
     const next = [...outlets, created]
     persistOutlets(next)
     setCreateMode(false)
-    toast.success(`Toko "${payload.name}" berhasil dibuat!`)
+    toast.success(t.storeCreated(payload.name))
     onSelectStore(created)
   }
 
@@ -159,16 +225,19 @@ export function PosSelectStoreView({
       {/* Header */}
       <header className="flex w-full items-center justify-between px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-3">
         <h1 className="text-[20px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
-          Pilih Toko
+          {t.title}
         </h1>
-        <button
-          type="button"
-          onClick={onLogout}
-          aria-label="Keluar akun"
-          className="flex size-10 items-center justify-center rounded-full text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
-        >
-          <LogOutIcon className="size-[22px] stroke-[1.9]" />
-        </button>
+        <div className="flex items-center gap-2">
+          <LanguageSwitcher lang={lang} onChange={setLang} />
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label={t.logoutLabel}
+            className="flex size-9 items-center justify-center rounded-full text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
+          >
+            <LogOutIcon className="size-[20px] stroke-[1.9]" />
+          </button>
+        </div>
       </header>
 
       {/* Outlet List */}
@@ -176,7 +245,7 @@ export function PosSelectStoreView({
         <div className="mb-4 flex items-center justify-center gap-2 text-[#8E939E] dark:text-muted-foreground">
           <StoreIcon className="size-4 stroke-[1.9]" />
           <span className="text-[12px] font-bold tracking-[0.06em] uppercase">
-            Outlet Anda
+            {t.sectionTitle}
           </span>
         </div>
 
@@ -209,7 +278,7 @@ export function PosSelectStoreView({
                         : "bg-[#F1F2F4] font-bold text-[#6B7280] dark:bg-muted dark:text-muted-foreground"
                     )}
                   >
-                    {outlet.role}
+                    {outlet.role === "OWNER" ? "OWNER" : t.roleStaff}
                   </span>
                   <span className="text-[12.5px] font-medium text-[#9A9FA8] dark:text-muted-foreground">
                     {outlet.typeLabel}
@@ -232,13 +301,13 @@ export function PosSelectStoreView({
             className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#9AE600] text-[15px] font-bold text-neutral-950 transition-all hover:bg-[#8ED600] active:scale-[0.985]"
           >
             <TicketIcon className="size-[19px] stroke-[2]" />
-            <span>Punya Kode Undangan?</span>
+            <span>{t.inviteButton}</span>
           </button>
 
           <div className="my-4 flex items-center gap-3 px-6">
             <div className="h-px flex-1 bg-neutral-200/80 dark:bg-border" />
             <span className="text-[12px] font-normal text-[#9A9FA8] dark:text-muted-foreground">
-              atau kelola toko baru
+              {t.dividerText}
             </span>
             <div className="h-px flex-1 bg-neutral-200/80 dark:bg-border" />
           </div>
@@ -249,7 +318,7 @@ export function PosSelectStoreView({
             className="flex h-[52px] w-full items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#9AE600] bg-white text-[15px] font-bold text-neutral-950 transition-all hover:bg-[#F7FDEA] active:scale-[0.985] dark:bg-transparent dark:text-foreground dark:hover:bg-lime-500/10"
           >
             <PlusIcon className="size-4 stroke-[2.5]" />
-            <span>Daftarkan Toko / Outlet Baru</span>
+            <span>{t.createButton}</span>
           </button>
         </div>
       </footer>
@@ -270,7 +339,7 @@ export function PosSelectStoreView({
             <button
               type="button"
               onClick={() => setInviteOpen(false)}
-              aria-label="Tutup modal"
+              aria-label={t.closeModal}
               className="absolute top-4 right-4 flex size-9 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-accent"
             >
               <XIcon className="size-5 stroke-[1.9]" />
@@ -285,11 +354,10 @@ export function PosSelectStoreView({
                 id="invite-modal-title"
                 className="text-[20px] font-bold tracking-tight text-neutral-950 dark:text-foreground"
               >
-                Gabung ke Toko
+                {t.inviteTitle}
               </h2>
               <p className="mt-2 max-w-[300px] text-[13.5px] leading-[1.45] text-[#7E8490] dark:text-muted-foreground">
-                Masukkan 8 karakter kode undangan yang diberikan oleh pemilik
-                toko Anda.
+                {t.inviteSubtitle}
               </p>
             </div>
 
@@ -299,7 +367,7 @@ export function PosSelectStoreView({
                   htmlFor="invite-code-input"
                   className="block text-[11.5px] font-semibold tracking-[0.04em] text-[#8E939E] uppercase dark:text-muted-foreground"
                 >
-                  Kode Undangan
+                  {t.inviteLabel}
                 </label>
                 <input
                   id="invite-code-input"
@@ -308,7 +376,7 @@ export function PosSelectStoreView({
                   autoFocus
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                  placeholder="CONTOH: X7H2K9A1"
+                  placeholder={t.invitePlaceholder}
                   className="h-[50px] w-full rounded-full border border-neutral-200 bg-white px-5 text-[14px] font-medium text-neutral-950 uppercase placeholder:text-[#8E939E] outline-none transition-shadow focus:border-[#9AE600] focus:ring-2 focus:ring-[#9AE600]/30 dark:border-border dark:bg-muted dark:text-foreground"
                 />
               </div>
@@ -317,7 +385,7 @@ export function PosSelectStoreView({
                 type="submit"
                 className="flex h-[52px] w-full items-center justify-center rounded-full bg-[#9AE600] text-[15px] font-bold text-neutral-950 transition-all hover:bg-[#8ED600] active:scale-[0.985]"
               >
-                Gabung Sekarang
+                {t.inviteSubmit}
               </button>
             </form>
           </div>
