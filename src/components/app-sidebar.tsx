@@ -18,6 +18,9 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { type PosMenuId } from "@/lib/pos-menu"
+import { getSupabaseClient } from "@/lib/supabase-client"
+import { listMyStores } from "@/lib/supabase-auth"
+import { type PosOutletItem } from "@/components/pos-select-store-view"
 import { cn } from "@/lib/utils"
 import {
   ArrowRightIcon,
@@ -201,6 +204,13 @@ function OutletLogoMark() {
   )
 }
 
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return "US"
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+}
+
 export function AppSidebar({
   activeId,
   onSelect,
@@ -232,23 +242,104 @@ export function AppSidebar({
     }
     return primaryOutlet
   })
+  const [storedOutlets, setStoredOutlets] = React.useState<PosOutletItem[]>(() => {
+    try {
+      const saved = localStorage.getItem("tauri-pos-outlets")
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed)) return parsed
+      }
+    } catch {
+      // Abaikan error localStorage
+    }
+    return []
+  })
+  const [currentUser, setCurrentUser] = React.useState<{
+    name: string
+    email: string
+    avatarUrl: string | null
+  }>(() => {
+    let fallbackEmail = ""
+    try {
+      fallbackEmail = localStorage.getItem("tauri-pos-auth-email") ?? ""
+    } catch {
+      // Abaikan error localStorage
+    }
+    return {
+      name: fallbackEmail ? fallbackEmail.split("@")[0] : "Pengguna",
+      email: fallbackEmail || "-",
+      avatarUrl: null,
+    }
+  })
 
-  const outlets = React.useMemo(
-    () => [
+  // Muat outlet asli & user aktif dari Supabase
+  React.useEffect(() => {
+    let cancelled = false
+    void listMyStores()
+      .then((rows) => {
+        if (!cancelled && rows.length > 0) {
+          setStoredOutlets(rows)
+          try {
+            localStorage.setItem("tauri-pos-outlets", JSON.stringify(rows))
+          } catch {
+            // Abaikan error localStorage
+          }
+        }
+      })
+      .catch(() => undefined)
+
+    const supabase = getSupabaseClient()
+    if (supabase) {
+      void supabase.auth.getUser().then(({ data }) => {
+        if (cancelled || !data.user) return
+        const u = data.user
+        const email = u.email ?? ""
+        const meta = u.user_metadata ?? {}
+        const name =
+          (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+          (typeof meta.name === "string" && meta.name.trim()) ||
+          (email ? email.split("@")[0] : "Pengguna")
+        const avatarUrl =
+          typeof meta.avatar_url === "string"
+            ? meta.avatar_url
+            : typeof meta.picture === "string"
+              ? meta.picture
+              : null
+        setCurrentUser({ name, email, avatarUrl })
+      })
+    }
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const outlets = React.useMemo(() => {
+    if (storedOutlets.length > 0) {
+      return storedOutlets.map((o) => ({
+        id: o.id,
+        name: o.name,
+        subtitle: o.role === "OWNER" ? "Owner • Outlet" : "Karyawan • Outlet",
+        logoUrl: o.logoUrl ?? null,
+        role: o.role,
+        isMain: o.name === selectedOutlet,
+      }))
+    }
+    return [
       {
         id: "main",
         name: primaryOutlet,
-        subtitle: "Outlet Utama • Aktif",
+        subtitle: "Owner • Aktif",
+        logoUrl: null,
+        role: "OWNER" as const,
         isMain: true,
       },
-      {
-        id: "branch-1",
-        name: "Cabang Selatan",
-        subtitle: "Cabang • Offline-First",
-        isMain: false,
-      },
-    ],
-    [primaryOutlet]
+    ]
+  }, [storedOutlets, primaryOutlet, selectedOutlet])
+
+  const activeOutletObj = React.useMemo(
+    () => outlets.find((o) => o.name === selectedOutlet) ?? outlets[0],
+    [outlets, selectedOutlet]
   )
 
   React.useEffect(() => {
@@ -293,7 +384,15 @@ export function AppSidebar({
       <SidebarHeader className="border-b border-neutral-100 bg-white px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-3.5 dark:border-border dark:bg-sidebar">
         <DropdownMenu>
           <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-2xl p-1 text-left outline-none transition-colors hover:bg-neutral-50 active:scale-[0.99] dark:hover:bg-accent">
-            <OutletLogoMark />
+            {activeOutletObj?.logoUrl ? (
+              <img
+                src={activeOutletObj.logoUrl}
+                alt={activeOutletObj.name}
+                className="size-11 shrink-0 rounded-[14px] border border-neutral-100 object-cover shadow-xs dark:border-border"
+              />
+            ) : (
+              <OutletLogoMark />
+            )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-[16px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
                 {selectedOutlet}
@@ -506,23 +605,31 @@ export function AppSidebar({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => handleSelect("pengguna")}
+            onClick={() => handleSelect("profil")}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-0.5 text-left outline-none transition-colors hover:bg-neutral-50 dark:hover:bg-accent"
           >
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-xs font-bold text-white ring-2 ring-neutral-100 dark:bg-neutral-200 dark:text-neutral-950 dark:ring-white/10">
-              KU
-            </div>
+            {currentUser.avatarUrl ? (
+              <img
+                src={currentUser.avatarUrl}
+                alt={currentUser.name}
+                className="size-10 shrink-0 rounded-full object-cover ring-2 ring-neutral-100 dark:ring-white/10"
+              />
+            ) : (
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-xs font-bold text-white ring-2 ring-neutral-100 dark:bg-neutral-200 dark:text-neutral-950 dark:ring-white/10">
+                {getInitials(currentUser.name)}
+              </div>
+            )}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="truncate text-[14px] font-bold text-neutral-950 dark:text-foreground">
-                  Kasir Utama
+                  {currentUser.name}
                 </span>
                 <span className="shrink-0 rounded-full bg-[#EEF9CE] px-2 py-0.5 text-[10.5px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
-                  Owner
+                  {activeOutletObj?.role === "KARYAWAN" ? "Karyawan" : "Owner"}
                 </span>
               </div>
               <p className="truncate text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-                owner@tauripos.local
+                {currentUser.email}
               </p>
             </div>
           </button>
