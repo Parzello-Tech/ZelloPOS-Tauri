@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { isTauriRuntime } from "@/lib/local-db"
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim()
 const supabasePublishableKey = (
@@ -18,7 +19,9 @@ export function getSupabaseClient(): SupabaseClient | null {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: !isTauriRuntime(),
+        storage:
+          typeof window !== "undefined" ? window.localStorage : undefined,
       },
     })
   }

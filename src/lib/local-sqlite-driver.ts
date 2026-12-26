@@ -109,42 +109,228 @@ export async function sqliteListCategories(
   )
 }
 
+export async function sqliteReplaceCategories(
+  storeId: UUID,
+  categories: Category[]
+): Promise<void> {
+  const db = await getSqliteDb()
+  if (!db) return
+  const now = new Date().toISOString()
+  for (const cat of categories) {
+    await db.execute(
+      `INSERT INTO categories (id, store_id, name, created_at, synced_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT(id) DO UPDATE SET
+         store_id = excluded.store_id,
+         name = excluded.name,
+         synced_at = excluded.synced_at`,
+      [cat.id, storeId, cat.name, cat.created_at ?? now, now]
+    )
+  }
+  const keepIds = new Set(categories.map((c) => c.id))
+  const existing = await db.select<{ id: string }[]>(
+    `SELECT id FROM categories WHERE store_id = $1`,
+    [storeId]
+  )
+  for (const row of existing) {
+    if (!keepIds.has(row.id)) {
+      await db.execute(`DELETE FROM categories WHERE id = $1`, [row.id])
+    }
+  }
+}
+
 export async function sqliteListProducts(
   storeId: UUID
 ): Promise<Product[] | null> {
   const db = await getSqliteDb()
   if (!db) return null
   const rows = await db.select<Record<string, unknown>[]>(
-    `SELECT * FROM products WHERE store_id = $1 AND deleted_at IS NULL ORDER BY name ASC`,
+    `SELECT p.*, c.name AS joined_category_name
+     FROM products p
+     LEFT JOIN categories c ON c.id = p.category_id
+     WHERE p.store_id = $1 AND p.deleted_at IS NULL
+     ORDER BY p.name ASC`,
     [storeId]
   )
-  return rows.map((r) => ({
-    id: String(r.id),
-    store_id: (r.store_id as string | null) ?? null,
-    category_id: (r.category_id as string | null) ?? null,
-    category: (r.category as string | null) ?? null,
-    discount_id: (r.discount_id as string | null) ?? null,
-    name: String(r.name),
-    description: (r.description as string | null) ?? null,
-    price: Number(r.price),
-    modal_price: null,
-    cost_price: Number(r.cost_price ?? 0),
-    image_url: (r.image_url as string | null) ?? null,
-    stock_quantity: Number(r.stock_quantity ?? 0),
-    min_stock_level: Number(r.min_stock_level ?? 0),
-    is_infinite_stock: Boolean(r.is_infinite_stock),
-    sku: (r.sku as string | null) ?? null,
-    barcode: (r.barcode as string | null) ?? null,
-    variants: r.variants_json ? JSON.parse(String(r.variants_json)) : [],
-    discount_applied: r.discount_applied_json
-      ? JSON.parse(String(r.discount_applied_json))
-      : null,
-    preparation_area:
-      r.preparation_area === "Bar" ? "Bar" : "Kitchen",
-    created_at: (r.created_at as string | null) ?? null,
-    updated_at: (r.updated_at as string | null) ?? null,
-    deleted_at: (r.deleted_at as string | null) ?? null,
-  }))
+  return rows.map((r) => {
+    const joinedName =
+      typeof r.joined_category_name === "string" && r.joined_category_name.trim()
+        ? r.joined_category_name.trim()
+        : null
+    const rawCat =
+      typeof r.category === "string" && r.category.trim()
+        ? r.category.trim()
+        : null
+    const resolvedCategory =
+      joinedName ?? (rawCat && rawCat !== "Umum" ? rawCat : rawCat)
+
+    return {
+      id: String(r.id),
+      store_id: (r.store_id as string | null) ?? null,
+      category_id: (r.category_id as string | null) ?? null,
+      category: resolvedCategory,
+      discount_id: (r.discount_id as string | null) ?? null,
+      name: String(r.name),
+      description: (r.description as string | null) ?? null,
+      price: Number(r.price),
+      modal_price: null,
+      cost_price: Number(r.cost_price ?? 0),
+      image_url: (r.image_url as string | null) ?? null,
+      stock_quantity: Number(r.stock_quantity ?? 0),
+      min_stock_level: Number(r.min_stock_level ?? 0),
+      is_infinite_stock: Boolean(r.is_infinite_stock),
+      sku: (r.sku as string | null) ?? null,
+      barcode: (r.barcode as string | null) ?? null,
+      variants: r.variants_json ? JSON.parse(String(r.variants_json)) : [],
+      discount_applied: r.discount_applied_json
+        ? JSON.parse(String(r.discount_applied_json))
+        : null,
+      preparation_area:
+        r.preparation_area === "Bar" ? "Bar" : "Kitchen",
+      created_at: (r.created_at as string | null) ?? null,
+      updated_at: (r.updated_at as string | null) ?? null,
+      deleted_at: (r.deleted_at as string | null) ?? null,
+    }
+  })
+}
+
+export async function sqliteReplaceProducts(
+  storeId: UUID,
+  products: Product[]
+): Promise<void> {
+  const db = await getSqliteDb()
+  if (!db) return
+  const now = new Date().toISOString()
+
+  const catRows = await db.select<{ id: string }[]>(
+    `SELECT id FROM categories WHERE store_id = $1`,
+    [storeId]
+  )
+  const validCategoryIds = new Set(catRows.map((c) => c.id))
+
+  const discRows = await db.select<{ id: string }[]>(
+    `SELECT id FROM discounts WHERE store_id = $1`,
+    [storeId]
+  )
+  const validDiscountIds = new Set(discRows.map((d) => d.id))
+
+  for (const p of products) {
+    const safeCategoryId =
+      p.category_id && validCategoryIds.has(p.category_id)
+        ? p.category_id
+        : null
+    const safeDiscountId =
+      p.discount_id && validDiscountIds.has(p.discount_id)
+        ? p.discount_id
+        : null
+
+    await db.execute(
+      `INSERT INTO products (
+         id, store_id, category_id, category, discount_id, name, description,
+         price, cost_price, image_url, stock_quantity, min_stock_level,
+         is_infinite_stock, sku, barcode, variants_json, discount_applied_json,
+         preparation_area, created_at, updated_at, deleted_at, synced_at
+       ) VALUES (
+         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22
+       )
+       ON CONFLICT(id) DO UPDATE SET
+         store_id = excluded.store_id,
+         category_id = excluded.category_id,
+         category = excluded.category,
+         discount_id = excluded.discount_id,
+         name = excluded.name,
+         description = excluded.description,
+         price = excluded.price,
+         cost_price = excluded.cost_price,
+         image_url = excluded.image_url,
+         stock_quantity = excluded.stock_quantity,
+         min_stock_level = excluded.min_stock_level,
+         is_infinite_stock = excluded.is_infinite_stock,
+         sku = excluded.sku,
+         barcode = excluded.barcode,
+         variants_json = excluded.variants_json,
+         discount_applied_json = excluded.discount_applied_json,
+         preparation_area = excluded.preparation_area,
+         updated_at = excluded.updated_at,
+         deleted_at = excluded.deleted_at,
+         synced_at = excluded.synced_at`,
+      [
+        p.id,
+        storeId,
+        safeCategoryId,
+        p.category ?? "Umum",
+        safeDiscountId,
+        p.name,
+        p.description ?? null,
+        Number(p.price ?? 0),
+        Number(p.cost_price ?? 0),
+        p.image_url ?? null,
+        Number(p.stock_quantity ?? 0),
+        Number(p.min_stock_level ?? 0),
+        p.is_infinite_stock ? 1 : 0,
+        p.sku ?? null,
+        p.barcode ?? null,
+        JSON.stringify(p.variants ?? []),
+        p.discount_applied ? JSON.stringify(p.discount_applied) : null,
+        p.preparation_area === "Bar" ? "Bar" : "Kitchen",
+        p.created_at ?? now,
+        p.updated_at ?? now,
+        p.deleted_at ?? null,
+        now,
+      ]
+    )
+  }
+
+  const keepIds = new Set(products.map((p) => p.id))
+  const existing = await db.select<{ id: string }[]>(
+    `SELECT id FROM products WHERE store_id = $1`,
+    [storeId]
+  )
+  for (const row of existing) {
+    if (!keepIds.has(row.id)) {
+      await db.execute(`DELETE FROM products WHERE id = $1`, [row.id])
+    }
+  }
+}
+
+export async function sqliteReplaceStockHistory(
+  storeId: UUID,
+  entries: StockHistory[]
+): Promise<void> {
+  const db = await getSqliteDb()
+  if (!db) return
+  const now = new Date().toISOString()
+  for (const s of entries) {
+    await db.execute(
+      `INSERT INTO stock_history (
+         id, store_id, product_id, product_name, change_type,
+         quantity_change, old_stock, new_stock, reference_id, cashier_id,
+         created_at, synced_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       ON CONFLICT(id) DO UPDATE SET
+         product_name = excluded.product_name,
+         change_type = excluded.change_type,
+         quantity_change = excluded.quantity_change,
+         old_stock = excluded.old_stock,
+         new_stock = excluded.new_stock,
+         reference_id = excluded.reference_id,
+         synced_at = excluded.synced_at`,
+      [
+        s.id,
+        storeId,
+        s.product_id ?? null,
+        s.product_name,
+        s.change_type,
+        Number(s.quantity_change ?? 0),
+        Number(s.old_stock ?? 0),
+        Number(s.new_stock ?? 0),
+        s.reference_id ?? null,
+        null,
+        s.created_at ?? now,
+        now,
+      ]
+    )
+  }
 }
 
 export async function sqliteSaveTransaction(

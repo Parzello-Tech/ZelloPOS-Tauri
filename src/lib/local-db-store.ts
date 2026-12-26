@@ -10,6 +10,7 @@
 import {
   createSyncQueueEntry,
   computeNextRetryIso,
+  isTauriRuntime,
   type LocalPosRepository,
   type LocalShiftRow,
   type SyncQueueRow,
@@ -23,6 +24,9 @@ import {
   sqliteListStockHistory,
   sqliteListStores,
   sqliteListTransactions,
+  sqliteReplaceCategories,
+  sqliteReplaceProducts,
+  sqliteReplaceStockHistory,
   sqliteSaveTransaction,
   sqliteUpsertStore,
 } from "@/lib/local-sqlite-driver"
@@ -76,7 +80,23 @@ class LocalDbStore implements LocalPosRepository {
     if (this.initialized) return
     this.initialized = true
     try {
-      await getSqliteDb()
+      const db = await getSqliteDb()
+      if (db && isTauriRuntime()) {
+        // Bebaskan kuota localStorage di Tauri Native agar token sesi Supabase Auth
+        // tidak gagal disimpan akibat duplikasi tabel besar (transactions, items, dll.)
+        for (const legacyTable of [
+          "transactions",
+          "transaction_items",
+          "products",
+          "stock_history",
+        ]) {
+          try {
+            localStorage.removeItem(`${DB_PREFIX}${legacyTable}`)
+          } catch {
+            // Abaikan
+          }
+        }
+      }
       if (!localStorage.getItem(`${DB_PREFIX}meta:schema_version`)) {
         localStorage.setItem(`${DB_PREFIX}meta:schema_version`, "001")
       }
@@ -90,6 +110,11 @@ class LocalDbStore implements LocalPosRepository {
     const sqlRows = await sqliteListStores().catch(() => null)
     if (sqlRows) return sqlRows
     return readTable<Store>("stores")
+  }
+
+  async upsertPulledStore(store: Store): Promise<void> {
+    await sqliteUpsertStore(store).catch(() => undefined)
+    upsertById("stores", store)
   }
 
   async upsertStore(store: Store): Promise<void> {
@@ -115,17 +140,44 @@ class LocalDbStore implements LocalPosRepository {
     )
   }
 
-  async replaceCategories(storeId: UUID, names: string[]): Promise<void> {
+  async replaceCategoryRows(
+    storeId: UUID,
+    categories: Category[]
+  ): Promise<void> {
+    await sqliteReplaceCategories(storeId, categories).catch(() => undefined)
     const others = readTable<Category>("categories").filter(
       (c) => c.store_id !== storeId
     )
     const now = new Date().toISOString()
-    const next: Category[] = names.map((name, idx) => ({
-      id: `${storeId}-cat-${idx}-${name.toLowerCase().replace(/\s+/g, "-")}`,
+    const next: Category[] = categories.map((c) => ({
+      ...c,
       store_id: storeId,
-      name,
-      created_at: now,
+      created_at: c.created_at ?? now,
     }))
+    writeTable("categories", [...others, ...next])
+  }
+
+  async replaceCategories(storeId: UUID, names: string[]): Promise<void> {
+    const others = readTable<Category>("categories").filter(
+      (c) => c.store_id !== storeId
+    )
+    const existingForStore = readTable<Category>("categories").filter(
+      (c) => c.store_id === storeId
+    )
+    const existingByName = new Map(
+      existingForStore.map((c) => [c.name.toLowerCase(), c])
+    )
+    const now = new Date().toISOString()
+    const next: Category[] = names.map((name, idx) => {
+      const matched = existingByName.get(name.toLowerCase())
+      if (matched) return { ...matched, name }
+      return {
+        id: `${storeId}-cat-${idx}-${name.toLowerCase().replace(/\s+/g, "-")}`,
+        store_id: storeId,
+        name,
+        created_at: now,
+      }
+    })
     writeTable("categories", [...others, ...next])
   }
 
@@ -139,13 +191,13 @@ class LocalDbStore implements LocalPosRepository {
   }
 
   async replaceProducts(storeId: UUID, products: Product[]): Promise<void> {
+    const normalized = products.map((p) => ({ ...p, store_id: storeId }))
+    await sqliteReplaceProducts(storeId, normalized).catch(() => undefined)
+    if (isTauriRuntime()) return
     const others = readTable<Product>("products").filter(
       (p) => p.store_id !== storeId
     )
-    writeTable("products", [
-      ...others,
-      ...products.map((p) => ({ ...p, store_id: storeId })),
-    ])
+    writeTable("products", [...others, ...normalized])
   }
 
   async upsertProduct(product: Product): Promise<void> {
@@ -188,13 +240,13 @@ class LocalDbStore implements LocalPosRepository {
     storeId: UUID,
     entries: StockHistory[]
   ): Promise<void> {
+    const normalized = entries.map((e) => ({ ...e, store_id: storeId }))
+    await sqliteReplaceStockHistory(storeId, normalized).catch(() => undefined)
+    if (isTauriRuntime()) return
     const others = readTable<StockHistory>("stock_history").filter(
       (s) => s.store_id !== storeId
     )
-    writeTable("stock_history", [
-      ...others,
-      ...entries.map((e) => ({ ...e, store_id: storeId })),
-    ])
+    writeTable("stock_history", [...others, ...normalized])
   }
 
   // Customers
@@ -206,17 +258,32 @@ class LocalDbStore implements LocalPosRepository {
     )
   }
 
-  // Transactions (atomik: transaksi + items + enqueue outbox)
-  async saveTransactionAtomic(
+  async upsertPulledTransaction(
     tx: Transaction,
     items: TransactionItem[]
   ): Promise<void> {
-    await sqliteSaveTransaction(tx, items).catch(() => false)
+    const savedSqlite = await sqliteSaveTransaction(tx, items).catch(() => false)
+    if (savedSqlite) return
     upsertById("transactions", tx)
     const allItems = readTable<TransactionItem>("transaction_items").filter(
       (i) => i.transaction_id !== tx.id
     )
     writeTable("transaction_items", [...allItems, ...items])
+  }
+
+  // Transactions (atomik: transaksi + items + enqueue outbox)
+  async saveTransactionAtomic(
+    tx: Transaction,
+    items: TransactionItem[]
+  ): Promise<void> {
+    const savedSqlite = await sqliteSaveTransaction(tx, items).catch(() => false)
+    if (!savedSqlite) {
+      upsertById("transactions", tx)
+      const allItems = readTable<TransactionItem>("transaction_items").filter(
+        (i) => i.transaction_id !== tx.id
+      )
+      writeTable("transaction_items", [...allItems, ...items])
+    }
     upsertById(
       "sync_queue",
       createSyncQueueEntry({

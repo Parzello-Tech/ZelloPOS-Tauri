@@ -38,6 +38,8 @@ import {
   CalendarIcon,
   ChartNoAxesCombinedIcon,
   CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CopyIcon,
   CreditCardIcon,
   CrownIcon,
@@ -52,6 +54,7 @@ import {
   Settings2Icon,
   Share2Icon,
   ShoppingBagIcon,
+  StoreIcon,
   TrendingUpIcon,
   WalletIcon,
   XIcon,
@@ -115,7 +118,7 @@ interface TransactionRecord {
   time: string
   method: "Tunai" | "QRIS" | "Transfer" | "Pending"
   amount: number
-  status: "BERHASIL" | "REFUND" | "VOID"
+  status: "BERHASIL" | "PENDING" | "REFUND" | "VOID"
   cashier: string
   items: TransactionItem[]
 }
@@ -149,36 +152,13 @@ function ReceiptBrandMark({ size = "lg" }: { size?: "lg" | "sm" }) {
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center justify-center bg-[#090B0E] shadow-xs",
-        size === "lg" ? "size-14 rounded-full" : "size-6 rounded-full"
+        "flex shrink-0 items-center justify-center rounded-full bg-[#9DE100] text-[#0E141B] shadow-xs",
+        size === "lg" ? "size-14" : "size-6"
       )}
     >
-      <svg
-        viewBox="0 0 36 36"
-        fill="none"
-        className={size === "lg" ? "size-8" : "size-3.5"}
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="digitalReceiptGrad" x1="4" y1="4" x2="32" y2="32">
-            <stop offset="0%" stopColor="#E879F9" />
-            <stop offset="50%" stopColor="#A855F7" />
-            <stop offset="100%" stopColor="#6366F1" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M9 17.5C9 12.25 13.25 8 18.5 8H24.5C26.43 8 28 9.57 28 11.5C28 13.43 26.43 15 24.5 15H17.5C15.57 15 14 16.57 14 18.5"
-          stroke="url(#digitalReceiptGrad)"
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M27 18.5C27 23.75 22.75 28 17.5 28H11.5C9.57 28 8 26.43 8 24.5C8 22.57 9.57 21 11.5 21H18.5C20.43 21 22 19.43 22 17.5"
-          stroke="url(#digitalReceiptGrad)"
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-      </svg>
+      <StoreIcon
+        className={size === "lg" ? "size-7 stroke-[2.2]" : "size-3.5 stroke-[2.3]"}
+      />
     </div>
   )
 }
@@ -237,7 +217,11 @@ export function PosHistoryView({
           minute: "2-digit",
         })
         const status: TransactionRecord["status"] =
-          transaction.status === "Dibatalkan" ? "VOID" : "BERHASIL"
+          transaction.status === "Dibatalkan"
+            ? "VOID"
+            : transaction.status === "Pending"
+              ? "PENDING"
+              : "BERHASIL"
         return {
           id:
             transaction.local_id ??
@@ -266,6 +250,9 @@ export function PosHistoryView({
   const [activeTab, setActiveTab] = React.useState<HistoryTab>("list")
   const [searchQuery, setSearchQuery] = React.useState("")
   const [methodFilter, setMethodFilter] = React.useState<string>("Semua")
+  const [statusFilter, setStatusFilter] = React.useState<
+    "SEMUA" | "BERHASIL" | "PENDING" | "VOID"
+  >("SEMUA")
   const [sortDesc, setSortDesc] = React.useState(true)
   const [dateFilter, setDateFilter] = React.useState<DateFilter>("semua")
   const [customDate, setCustomDate] = React.useState("")
@@ -345,6 +332,7 @@ export function PosHistoryView({
     const yesterdayKey = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
     const list = dbTransactions.filter((tx) => {
       if (methodFilter !== "Semua" && tx.method !== methodFilter) return false
+      if (statusFilter !== "SEMUA" && tx.status !== statusFilter) return false
       if (dateFilter === "hari_ini" && tx.dateKey !== todayKey) return false
       if (dateFilter === "kemarin" && tx.dateKey !== yesterdayKey) return false
       if (dateFilter === "custom" && customDate && tx.dateKey !== customDate) {
@@ -363,7 +351,7 @@ export function PosHistoryView({
       const keyB = `${b.dateKey} ${b.time}`
       return sortDesc ? keyB.localeCompare(keyA) : keyA.localeCompare(keyB)
     })
-  }, [dbTransactions, searchQuery, methodFilter, dateFilter, customDate, sortDesc])
+  }, [dbTransactions, searchQuery, methodFilter, statusFilter, dateFilter, customDate, sortDesc])
 
   const totalPages = Math.max(
     1,
@@ -393,6 +381,11 @@ export function PosHistoryView({
       filteredTransactions
         .filter((tx) => tx.status === "BERHASIL")
         .reduce((sum, tx) => sum + tx.amount, 0),
+    [filteredTransactions]
+  )
+
+  const successfulTxCount = React.useMemo(
+    () => filteredTransactions.filter((tx) => tx.status === "BERHASIL").length,
     [filteredTransactions]
   )
 
@@ -1249,7 +1242,7 @@ export function PosHistoryView({
                 <div className="h-1 w-5 rounded-full bg-[#3B82F6]" />
               </div>
               <p className="mt-1 text-[18px] font-extrabold leading-tight tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
-                {filteredTransactions.length}
+                {successfulTxCount}
               </p>
             </div>
           </div>
@@ -1318,12 +1311,44 @@ export function PosHistoryView({
                       Tunai
                     </span>
                   </SelectItem>
-                  <SelectItem value="Kartu">
+                  <SelectItem value="Transfer">
                     <span className="flex items-center gap-2">
-                      <PaymentMethodIcon method="Kartu" />
-                      Kartu
+                      <PaymentMethodIcon method="Transfer" />
+                      Transfer
                     </span>
                   </SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={statusFilter}
+                onValueChange={(val) => {
+                  if (val) {
+                    setStatusFilter(
+                      val as "SEMUA" | "BERHASIL" | "PENDING" | "VOID"
+                    )
+                    setCurrentPage(1)
+                  }
+                }}
+              >
+                <SelectTrigger className="h-11 w-[132px] shrink-0 rounded-[14px] border-neutral-200/80 bg-white text-[13px] font-semibold data-[size=default]:h-11 dark:border-border dark:bg-card">
+                  <SelectValue>
+                    <span>
+                      {statusFilter === "SEMUA"
+                        ? "Semua Status"
+                        : statusFilter === "BERHASIL"
+                          ? "Berhasil"
+                          : statusFilter === "PENDING"
+                            ? "Pending"
+                            : "Void"}
+                    </span>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="SEMUA">Semua Status</SelectItem>
+                  <SelectItem value="BERHASIL">Berhasil</SelectItem>
+                  <SelectItem value="PENDING">Pending</SelectItem>
+                  <SelectItem value="VOID">Void</SelectItem>
                 </SelectContent>
               </Select>
 
@@ -1412,40 +1437,34 @@ export function PosHistoryView({
             </div>
           </div>
 
-          {/* Count + Page Controls Row */}
-          <div className="flex items-center justify-between pt-1 text-[12.5px] font-semibold text-neutral-600 dark:text-muted-foreground">
+          {/* Count + Page Size Row */}
+          <div className="flex items-center justify-between pt-1 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
             <span className="tabular-nums">
-              {paginatedTransactions.length} / {filteredTransactions.length} data
+              {filteredTransactions.length === 0
+                ? "0 transaksi"
+                : `Menampilkan ${(safePage - 1) * pageSize + 1}–${Math.min(
+                    safePage * pageSize,
+                    filteredTransactions.length
+                  )} dari ${filteredTransactions.length} transaksi`}
             </span>
-            <div className="flex items-center gap-2">
-              <Select
-                value={String(pageSize)}
-                onValueChange={(val) => {
-                  if (val) {
-                    setPageSize(Number(val))
-                    setCurrentPage(1)
-                  }
-                }}
-              >
-                <SelectTrigger className="h-8 w-[84px] rounded-full border-neutral-200/80 bg-white px-2.5 text-[12px] font-semibold dark:border-border dark:bg-card">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="10">10/hal</SelectItem>
-                  <SelectItem value="20">20/hal</SelectItem>
-                  <SelectItem value="50">50/hal</SelectItem>
-                </SelectContent>
-              </Select>
-              <button
-                type="button"
-                onClick={() =>
-                  setCurrentPage((p) => (p >= totalPages ? 1 : p + 1))
+            <Select
+              value={String(pageSize)}
+              onValueChange={(val) => {
+                if (val) {
+                  setPageSize(Number(val))
+                  setCurrentPage(1)
                 }
-                className="h-8 rounded-full border border-[#D4F08F] bg-[#F2FBE0] px-3 text-[12px] font-bold text-[#6BA600] transition-colors active:scale-95 dark:border-lime-500/30 dark:bg-lime-500/15 dark:text-lime-300"
-              >
-                Hal {safePage}
-              </button>
-            </div>
+              }}
+            >
+              <SelectTrigger className="h-8 w-[88px] rounded-full border-neutral-200/80 bg-white px-2.5 text-[12px] font-semibold dark:border-border dark:bg-card">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="10">10 / hal</SelectItem>
+                <SelectItem value="20">20 / hal</SelectItem>
+                <SelectItem value="50">50 / hal</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           {/* Grouped Transactions List */}
@@ -1509,6 +1528,90 @@ export function PosHistoryView({
                   </div>
                 </div>
               ))}
+
+              {/* Standard Bottom Pagination */}
+              {totalPages > 1 && (
+                <div className="flex flex-col items-center justify-between gap-3 pt-3 sm:flex-row">
+                  <p className="text-[12.5px] font-medium text-neutral-500 tabular-nums dark:text-muted-foreground">
+                    Halaman{" "}
+                    <span className="font-bold text-neutral-900 dark:text-foreground">
+                      {safePage}
+                    </span>{" "}
+                    dari{" "}
+                    <span className="font-bold text-neutral-900 dark:text-foreground">
+                      {totalPages}
+                    </span>
+                  </p>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() =>
+                        setCurrentPage((p) => Math.max(1, p - 1))
+                      }
+                      aria-label="Halaman sebelumnya"
+                      className="inline-flex h-9 items-center gap-1 rounded-full border border-neutral-200/80 bg-white px-3 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
+                    >
+                      <ChevronLeftIcon className="size-4" />
+                      <span className="hidden sm:inline">Sebelumnya</span>
+                    </button>
+
+                    {Array.from({ length: totalPages }, (_, i) => i + 1)
+                      .filter(
+                        (page) =>
+                          page === 1 ||
+                          page === totalPages ||
+                          Math.abs(page - safePage) <= 1
+                      )
+                      .reduce<(number | "ellipsis")[]>((acc, page, idx, arr) => {
+                        if (idx > 0 && page - arr[idx - 1] > 1) {
+                          acc.push("ellipsis")
+                        }
+                        acc.push(page)
+                        return acc
+                      }, [])
+                      .map((item, idx) =>
+                        item === "ellipsis" ? (
+                          <span
+                            key={`el-${idx}`}
+                            className="px-1 text-xs text-neutral-400"
+                          >
+                            …
+                          </span>
+                        ) : (
+                          <button
+                            key={item}
+                            type="button"
+                            aria-current={item === safePage ? "page" : undefined}
+                            onClick={() => setCurrentPage(item)}
+                            className={cn(
+                              "flex size-9 items-center justify-center rounded-full text-[13px] tabular-nums transition-all active:scale-95",
+                              item === safePage
+                                ? "bg-[#9AE600] font-bold text-neutral-950 shadow-xs"
+                                : "border border-neutral-200/80 bg-white font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-foreground"
+                            )}
+                          >
+                            {item}
+                          </button>
+                        )
+                      )}
+
+                    <button
+                      type="button"
+                      disabled={safePage >= totalPages}
+                      onClick={() =>
+                        setCurrentPage((p) => Math.min(totalPages, p + 1))
+                      }
+                      aria-label="Halaman berikutnya"
+                      className="inline-flex h-9 items-center gap-1 rounded-full border border-neutral-200/80 bg-white px-3 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
+                    >
+                      <span className="hidden sm:inline">Berikutnya</span>
+                      <ChevronRightIcon className="size-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </>

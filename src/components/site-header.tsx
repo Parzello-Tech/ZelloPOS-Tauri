@@ -1,6 +1,7 @@
 import { useSidebar } from "@/components/ui/sidebar"
 import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu"
-import { BellIcon, ChevronLeftIcon, MenuIcon } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { BellIcon, ChevronLeftIcon, MenuIcon, RefreshCwIcon } from "lucide-react"
 
 const MAIN_BOTTOM_BAR_IDS: PosMenuId[] = [
   "dashboard",
@@ -13,12 +14,16 @@ export function SiteHeader({
   activeId,
   lowStockCount = 0,
   pendingSyncCount = 0,
+  isRefreshing = false,
+  onRefresh,
   onNavigate,
   onBack,
 }: {
   activeId: PosMenuId
   lowStockCount?: number
   pendingSyncCount?: number
+  isRefreshing?: boolean
+  onRefresh?: () => void
   onNavigate?: (id: PosMenuId) => void
   onBack?: () => void
 }) {
@@ -57,18 +62,37 @@ export function SiteHeader({
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onNavigate?.("notifikasi")}
-          aria-label="Buka Pusat Notifikasi"
-          title="Pusat Notifikasi"
-          className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] outline-none transition-all hover:bg-neutral-50 active:scale-95 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
-        >
-          <BellIcon className="size-5 stroke-[1.9]" />
-          {hasNotifications && (
-            <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-[#F97316] ring-2 ring-white dark:ring-card" />
+        <div className="flex shrink-0 items-center gap-2">
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isRefreshing}
+              aria-label="Muat ulang & sinkronkan data"
+              title="Muat ulang data"
+              className="hidden size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] outline-none transition-all hover:bg-neutral-50 active:scale-95 disabled:opacity-60 md:flex dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
+            >
+              <RefreshCwIcon
+                className={cn(
+                  "size-[19px] stroke-[1.9]",
+                  isRefreshing && "animate-spin text-[#7AC700]"
+                )}
+              />
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={() => onNavigate?.("notifikasi")}
+            aria-label="Buka Pusat Notifikasi"
+            title="Pusat Notifikasi"
+            className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] outline-none transition-all hover:bg-neutral-50 active:scale-95 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
+          >
+            <BellIcon className="size-5 stroke-[1.9]" />
+            {hasNotifications && (
+              <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-[#F97316] ring-2 ring-white dark:ring-card" />
+            )}
+          </button>
+        </div>
       </div>
     </header>
   )

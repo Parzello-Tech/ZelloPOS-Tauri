@@ -12,6 +12,7 @@ import {
 } from "@/components/pos-select-store-view";
 import { SiteHeader } from "@/components/site-header";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { Toaster } from "@/components/ui/sonner";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -295,7 +296,16 @@ export function App() {
 
   const handleSelectStore = (outlet: PosOutletItem) => {
     setSelectedStoreId(outlet.id);
-    void localDb.upsertStore({
+    setActiveMenu("dashboard");
+    navHistoryRef.current = [];
+    setIsTxDetailOpen(false);
+    setHistoryViewState({ txId: null, receiptOpen: false });
+    setCatalogInitialSubPage("list");
+    setCategoriesFromDashboard(false);
+    setProducts(INITIAL_POS_PRODUCTS);
+    setCategories(INITIAL_POS_CATEGORIES);
+    setStockMovements(INITIAL_STOCK_MOVEMENTS);
+    void localDb.upsertPulledStore({
       id: outlet.id,
       owner_id: null,
       name: outlet.name,
@@ -308,7 +318,7 @@ export function App() {
       city: null,
       is_public: false,
       invite_code: null,
-      logo_url: null,
+      logo_url: outlet.logoUrl ?? null,
       settings: {
         financial: {
           tax_enabled: storeSettings.taxEnabled,
@@ -400,8 +410,15 @@ export function App() {
 
     void supabase.auth
       .getSession()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) {
+          console.warn("[auth] Gagal memeriksa sesi:", error.message);
+          return;
+        }
         applySession(data.session);
+      })
+      .catch((err) => {
+        console.warn("[auth] Error memeriksa sesi:", err);
       })
       .finally(() => {
         if (active) setCheckingSession(false);
@@ -565,23 +582,27 @@ export function App() {
       ]);
       if (cancelled) return;
 
+      const catNameById = new Map(dbCategories.map((c) => [c.id, c.name]));
+
       if (dbProducts.length > 0) {
-        setProducts(dbProducts.map(mapDbProductToUi));
+        setProducts(
+          dbProducts.map((row) => {
+            const resolved = row.category_id
+              ? catNameById.get(row.category_id)
+              : undefined;
+            return mapDbProductToUi(
+              resolved ? { ...row, category: resolved } : row
+            );
+          })
+        );
       } else {
         setProducts(INITIAL_POS_PRODUCTS);
-        void localDb.replaceProducts(
-          activeStoreKey,
-          INITIAL_POS_PRODUCTS.map((p) =>
-            mapUiProductToDb(p, activeStoreKey) as never
-          )
-        );
       }
 
       if (dbCategories.length > 0) {
         setCategories(dbCategories.map((c) => c.name));
       } else {
         setCategories(INITIAL_POS_CATEGORIES);
-        void localDb.replaceCategories(activeStoreKey, INITIAL_POS_CATEGORIES);
       }
 
       if (dbStockHistory.length > 0) {
@@ -696,11 +717,102 @@ export function App() {
     );
   }, [rolePermissions, activeStoreKey]);
 
-  // Auto-sync background saat online & setiap 60 detik
+  const [syncRevision, setSyncRevision] = useState(0);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+
+  const handleManualRefresh = async () => {
+    if (!selectedStoreId || isManualRefreshing) return;
+    setIsManualRefreshing(true);
+    try {
+      await runFullSync(selectedStoreId, { mode: "manual" });
+      const [dbProducts, dbCategories, dbStock] = await Promise.all([
+        localDb.listProducts(selectedStoreId),
+        localDb.listCategories(selectedStoreId),
+        localDb.listStockHistory(selectedStoreId),
+      ]);
+      const catNameById = new Map(dbCategories.map((c) => [c.id, c.name]));
+      setProducts(
+        dbProducts.map((row) => {
+          const resolved = row.category_id
+            ? catNameById.get(row.category_id)
+            : undefined;
+          return mapDbProductToUi(
+            resolved ? { ...row, category: resolved } : row
+          );
+        })
+      );
+      setCategories(
+        dbCategories.length > 0
+          ? dbCategories.map((c) => c.name)
+          : INITIAL_POS_CATEGORIES
+      );
+      setStockMovements(dbStock.map(mapDbStockHistoryToUi));
+      setSyncRevision((v) => v + 1);
+    } finally {
+      setIsManualRefreshing(false);
+    }
+  };
+
+  // Auto-sync background saat online & setiap 60 detik, lalu refresh state UI
   useEffect(() => {
     if (!isAuthenticated || !selectedStoreId) return;
-    void runFullSync(selectedStoreId);
-    return startAutoSyncWatcher(() => selectedStoreId, 60_000);
+    let active = true;
+    const refreshFromLocalDb = async () => {
+      const [dbProducts, dbCategories, dbStock] = await Promise.all([
+        localDb.listProducts(selectedStoreId),
+        localDb.listCategories(selectedStoreId),
+        localDb.listStockHistory(selectedStoreId),
+      ]);
+      if (!active) return;
+      const catNameById = new Map(dbCategories.map((c) => [c.id, c.name]));
+      setProducts(
+        dbProducts.map((row) => {
+          const resolved = row.category_id
+            ? catNameById.get(row.category_id)
+            : undefined;
+          return mapDbProductToUi(
+            resolved ? { ...row, category: resolved } : row
+          );
+        })
+      );
+      setCategories(
+        dbCategories.length > 0
+          ? dbCategories.map((c) => c.name)
+          : INITIAL_POS_CATEGORIES
+      );
+      setStockMovements(dbStock.map(mapDbStockHistoryToUi));
+      setSyncRevision((v) => v + 1);
+    };
+
+    setIsManualRefreshing(true);
+    void runFullSync(selectedStoreId, { mode: "auto" })
+      .then(() => {
+        if (!active) return;
+        return refreshFromLocalDb();
+      })
+      .finally(() => {
+        if (active) setIsManualRefreshing(false);
+      });
+
+    const stopWatcher = startAutoSyncWatcher(
+      () => selectedStoreId,
+      180_000,
+      (res) => {
+        if (
+          res.pulledProducts > 0 ||
+          res.pulledCategories > 0 ||
+          res.pulledTransactions > 0 ||
+          res.pulledStockHistory > 0
+        ) {
+          void refreshFromLocalDb();
+        }
+      }
+    );
+
+    return () => {
+      active = false;
+      stopWatcher();
+    };
   }, [isAuthenticated, selectedStoreId]);
 
   const handleSaveHardwareSettings = (next: PosHardwareSettings) => {
@@ -804,6 +916,7 @@ export function App() {
           onOpenProducts={openCatalogList}
           onOpenCategories={() => openCatalogCategories(false)}
           onOpenSelectStore={handleOpenSelectStore}
+          onSwitchStore={handleSelectStore}
           onLogout={handleLogout}
         />
         <SidebarInset>
@@ -815,10 +928,13 @@ export function App() {
                 activeId={activeMenu}
                 lowStockCount={lowStockCount}
                 pendingSyncCount={pendingSyncCount}
+                isRefreshing={isManualRefreshing}
+                onRefresh={() => void handleManualRefresh()}
                 onNavigate={navigateTo}
                 onBack={goBack}
               />
             )}
+          <PullToRefresh onRefresh={handleManualRefresh}>
           <div className="flex flex-1 flex-col">
             <div className="@container/main flex flex-1 flex-col gap-2">
               <div
@@ -834,6 +950,7 @@ export function App() {
                 <Suspense fallback={<ViewFallback />}>
                 {activeMenu === "dashboard" ? (
                   <PosDashboardView
+                    key={`dash-${activeStoreKey}-${syncRevision}`}
                     products={products}
                     storeId={activeStoreKey}
                     onNavigate={navigateTo}
@@ -875,6 +992,7 @@ export function App() {
                   />
                 ) : activeMenu === "transaksi" ? (
                   <PosHistoryView
+                    key={`hist-${activeStoreKey}-${syncRevision}`}
                     products={products}
                     storeId={activeStoreKey}
                     storeName={storeSettings.storeName}
@@ -896,6 +1014,7 @@ export function App() {
                   />
                 ) : activeMenu === "katalog" ? (
                   <PosCatalogView
+                    storeId={selectedStoreId}
                     products={products}
                     setProducts={setProducts}
                     categories={categories}
@@ -932,6 +1051,7 @@ export function App() {
                   />
                 ) : activeMenu === "laporan" ? (
                   <PosReportsView
+                    key={`rep-${activeStoreKey}-${syncRevision}`}
                     products={products}
                     stockMovements={stockMovements}
                     storeId={activeStoreKey}
@@ -1011,6 +1131,7 @@ export function App() {
               </div>
             </div>
           </div>
+          </PullToRefresh>
         </SidebarInset>
         {!(activeMenu === "transaksi" && isTxDetailOpen) && (
           <MobileBottomNav activeId={activeMenu} onSelect={navigateTo} />

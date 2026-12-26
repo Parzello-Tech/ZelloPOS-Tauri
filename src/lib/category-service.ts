@@ -1,0 +1,258 @@
+/**
+ * Service CRUD Kategori terhubung ke Supabase (`public.categories` & `public.products`)
+ * dan tersinkron ke SQLite lokal (`localDb`).
+ */
+
+import { localDb } from "@/lib/local-db-store"
+import { getSupabaseClient } from "@/lib/supabase-client"
+import { UNCATEGORIZED_CATEGORY } from "@/lib/pos-catalog"
+import { type Category, type UUID } from "@/types/database"
+
+function isValidUuid(value: string | null | undefined): value is UUID {
+  if (!value) return false
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value
+  )
+}
+
+function generateUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID()
+  }
+  return `cat-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+async function resolveCategoryId(
+  storeId: UUID,
+  categoryName: string
+): Promise<string | null> {
+  const localCats = await localDb.listCategories(storeId)
+  const localMatch = localCats.find(
+    (c) => c.name.toLowerCase() === categoryName.toLowerCase()
+  )
+  if (localMatch && isValidUuid(localMatch.id)) return localMatch.id
+
+  const supabase = getSupabaseClient()
+  if (!supabase || !isValidUuid(storeId)) return null
+
+  const { data } = await supabase
+    .from("categories")
+    .select("id")
+    .eq("store_id", storeId)
+    .ilike("name", categoryName)
+    .maybeSingle()
+
+  return data?.id && isValidUuid(data.id) ? data.id : null
+}
+
+export async function createCategoryInSupabase(params: {
+  storeId: string | null | undefined
+  name: string
+  assignedProductIds: string[]
+}): Promise<{ categoryId: string; synced: boolean; error?: string }> {
+  const { storeId, name, assignedProductIds } = params
+  const id = generateUuid()
+  const now = new Date().toISOString()
+
+  if (!isValidUuid(storeId)) {
+    return { categoryId: id, synced: false }
+  }
+
+  const row: Category = {
+    id,
+    store_id: storeId,
+    name,
+    created_at: now,
+  }
+
+  const supabase = getSupabaseClient()
+  if (!supabase || (typeof navigator !== "undefined" && !navigator.onLine)) {
+    const existing = await localDb.listCategories(storeId)
+    await localDb.replaceCategoryRows(storeId, [...existing, row])
+    return { categoryId: id, synced: false }
+  }
+
+  const { error: catError } = await supabase.from("categories").insert({
+    id: row.id,
+    store_id: row.store_id,
+    name: row.name,
+    created_at: row.created_at,
+  })
+
+  if (catError) {
+    return { categoryId: id, synced: false, error: catError.message }
+  }
+
+  const validProductIds = assignedProductIds.filter(isValidUuid)
+  if (validProductIds.length > 0) {
+    const { error: prodError } = await supabase
+      .from("products")
+      .update({
+        category_id: row.id,
+        category: row.name,
+        updated_at: now,
+      })
+      .eq("store_id", storeId)
+      .in("id", validProductIds)
+
+    if (prodError) {
+      const existing = await localDb.listCategories(storeId)
+      await localDb.replaceCategoryRows(storeId, [...existing, row])
+      return { categoryId: id, synced: false, error: prodError.message }
+    }
+  }
+
+  const existing = await localDb.listCategories(storeId)
+  await localDb.replaceCategoryRows(storeId, [
+    ...existing.filter((c) => c.id !== row.id),
+    row,
+  ])
+
+  return { categoryId: row.id, synced: true }
+}
+
+export async function updateCategoryInSupabase(params: {
+  storeId: string | null | undefined
+  oldName: string
+  newName: string
+  assignedProductIds: string[]
+  unassignedProductIds: string[]
+}): Promise<{ categoryId: string | null; synced: boolean; error?: string }> {
+  const {
+    storeId,
+    oldName,
+    newName,
+    assignedProductIds,
+    unassignedProductIds,
+  } = params
+  const isDefault = oldName === UNCATEGORIZED_CATEGORY
+  const now = new Date().toISOString()
+
+  if (!isValidUuid(storeId)) {
+    return { categoryId: null, synced: false }
+  }
+
+  const supabase = getSupabaseClient()
+  if (!supabase || (typeof navigator !== "undefined" && !navigator.onLine)) {
+    return { categoryId: null, synced: false }
+  }
+
+  let categoryId: string | null = null
+  if (!isDefault) {
+    categoryId = await resolveCategoryId(storeId, oldName)
+    if (categoryId) {
+      if (newName !== oldName) {
+        const { error: renameErr } = await supabase
+          .from("categories")
+          .update({ name: newName })
+          .eq("id", categoryId)
+          .eq("store_id", storeId)
+        if (renameErr) {
+          return { categoryId, synced: false, error: renameErr.message }
+        }
+      }
+      const existing = await localDb.listCategories(storeId)
+      await localDb.replaceCategoryRows(
+        storeId,
+        existing.map((c) => (c.id === categoryId ? { ...c, name: newName } : c))
+      )
+    } else {
+      const created = await createCategoryInSupabase({
+        storeId,
+        name: newName,
+        assignedProductIds,
+      })
+      categoryId = created.categoryId
+      if (created.error) {
+        return { categoryId, synced: false, error: created.error }
+      }
+    }
+  }
+
+  const validAssigned = assignedProductIds.filter(isValidUuid)
+  if (validAssigned.length > 0) {
+    const { error: assignErr } = await supabase
+      .from("products")
+      .update({
+        category_id: isDefault ? null : categoryId,
+        category: isDefault ? "Umum" : newName,
+        updated_at: now,
+      })
+      .eq("store_id", storeId)
+      .in("id", validAssigned)
+    if (assignErr) {
+      return { categoryId, synced: false, error: assignErr.message }
+    }
+  }
+
+  const validUnassigned = unassignedProductIds.filter(isValidUuid)
+  if (validUnassigned.length > 0 && !isDefault) {
+    const { error: unassignErr } = await supabase
+      .from("products")
+      .update({
+        category_id: null,
+        category: "Umum",
+        updated_at: now,
+      })
+      .eq("store_id", storeId)
+      .in("id", validUnassigned)
+    if (unassignErr) {
+      return { categoryId, synced: false, error: unassignErr.message }
+    }
+  }
+
+  return { categoryId, synced: true }
+}
+
+export async function deleteCategoryInSupabase(params: {
+  storeId: string | null | undefined
+  name: string
+}): Promise<{ synced: boolean; error?: string }> {
+  const { storeId, name } = params
+  if (!isValidUuid(storeId) || name === UNCATEGORIZED_CATEGORY) {
+    return { synced: false }
+  }
+
+  const supabase = getSupabaseClient()
+  if (!supabase || (typeof navigator !== "undefined" && !navigator.onLine)) {
+    return { synced: false }
+  }
+
+  const categoryId = await resolveCategoryId(storeId, name)
+  if (!categoryId) {
+    return { synced: true }
+  }
+
+  const now = new Date().toISOString()
+  const { error: clearProdErr } = await supabase
+    .from("products")
+    .update({
+      category_id: null,
+      category: "Umum",
+      updated_at: now,
+    })
+    .eq("store_id", storeId)
+    .eq("category_id", categoryId)
+
+  if (clearProdErr) {
+    return { synced: false, error: clearProdErr.message }
+  }
+
+  const { error: delErr } = await supabase
+    .from("categories")
+    .delete()
+    .eq("id", categoryId)
+    .eq("store_id", storeId)
+
+  if (delErr) {
+    return { synced: false, error: delErr.message }
+  }
+
+  const existing = await localDb.listCategories(storeId)
+  await localDb.replaceCategoryRows(
+    storeId,
+    existing.filter((c) => c.id !== categoryId)
+  )
+
+  return { synced: true }
+}

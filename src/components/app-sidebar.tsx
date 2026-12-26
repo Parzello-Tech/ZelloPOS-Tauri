@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/sidebar"
 import { type PosMenuId } from "@/lib/pos-menu"
 import { getSupabaseClient } from "@/lib/supabase-client"
+import { CachedImage } from "@/components/cached-image"
 import { listMyStores } from "@/lib/supabase-auth"
 import { type PosOutletItem } from "@/components/pos-select-store-view"
 import { cn } from "@/lib/utils"
@@ -173,33 +174,45 @@ const DRAWER_GROUPS: DrawerNavGroup[] = [
 
 function OutletLogoMark() {
   return (
-    <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-[#090B0E] shadow-sm">
-      <svg
-        viewBox="0 0 36 36"
-        fill="none"
-        className="size-7"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="posBrandGrad" x1="4" y1="4" x2="32" y2="32">
-            <stop offset="0%" stopColor="#E879F9" />
-            <stop offset="50%" stopColor="#A855F7" />
-            <stop offset="100%" stopColor="#6366F1" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M9 17.5C9 12.25 13.25 8 18.5 8H24.5C26.43 8 28 9.57 28 11.5C28 13.43 26.43 15 24.5 15H17.5C15.57 15 14 16.57 14 18.5"
-          stroke="url(#posBrandGrad)"
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M27 18.5C27 23.75 22.75 28 17.5 28H11.5C9.57 28 8 26.43 8 24.5C8 22.57 9.57 21 11.5 21H18.5C20.43 21 22 19.43 22 17.5"
-          stroke="url(#posBrandGrad)"
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-      </svg>
+    <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-[#9DE100] text-[#0E141B] shadow-xs">
+      <StoreIcon className="size-5.5 stroke-[2.2]" />
+    </div>
+  )
+}
+
+function OutletDropdownAvatar({
+  name,
+  logoUrl,
+  isSelected,
+}: {
+  name: string
+  logoUrl?: string | null
+  isSelected: boolean
+}) {
+  const [imgError, setImgError] = React.useState(false)
+
+  if (logoUrl && !imgError) {
+    return (
+      <CachedImage
+        src={logoUrl}
+        alt={name}
+        loading="eager"
+        onError={() => setImgError(true)}
+        className="size-8 shrink-0 rounded-xl border border-neutral-100 object-cover dark:border-border"
+      />
+    )
+  }
+
+  return (
+    <div
+      className={cn(
+        "flex size-8 shrink-0 items-center justify-center rounded-xl",
+        isSelected
+          ? "bg-[#9DE100] text-[#0E141B]"
+          : "bg-neutral-100 text-neutral-500 dark:bg-muted dark:text-muted-foreground"
+      )}
+    >
+      <StoreIcon className="size-4 stroke-[2]" />
     </div>
   )
 }
@@ -219,6 +232,7 @@ export function AppSidebar({
   onOpenProducts,
   onOpenCategories,
   onOpenSelectStore,
+  onSwitchStore,
   onLogout,
   ...props
 }: Omit<React.ComponentProps<typeof Sidebar>, "onSelect"> & {
@@ -229,6 +243,7 @@ export function AppSidebar({
   onOpenProducts?: () => void
   onOpenCategories?: () => void
   onOpenSelectStore?: () => void
+  onSwitchStore?: (outlet: PosOutletItem) => void
   onLogout?: () => void
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
@@ -254,6 +269,7 @@ export function AppSidebar({
     }
     return []
   })
+  const [userImgError, setUserImgError] = React.useState(false)
   const [currentUser, setCurrentUser] = React.useState<{
     name: string
     email: string
@@ -305,6 +321,7 @@ export function AppSidebar({
             : typeof meta.picture === "string"
               ? meta.picture
               : null
+        setUserImgError(false)
         setCurrentUser({ name, email, avatarUrl })
       })
     }
@@ -351,17 +368,24 @@ export function AppSidebar({
   const handleSelectOutlet = React.useCallback(
     (name: string) => {
       setSelectedOutlet(name)
+      const target = storedOutlets.find((o) => o.name === name)
       try {
         localStorage.setItem("tauri-pos-active-outlet", name)
+        if (target) {
+          localStorage.setItem("tauri-pos-selected-store-id", target.id)
+        }
       } catch {
         // Abaikan error penyimpanan localStorage
+      }
+      if (target && onSwitchStore) {
+        onSwitchStore(target)
       }
       toast.success(`Beralih ke outlet ${name}`)
       if (isMobile) {
         setOpenMobile(false)
       }
     },
-    [isMobile, setOpenMobile]
+    [isMobile, onSwitchStore, setOpenMobile, storedOutlets]
   )
 
   const handleSelect = React.useCallback(
@@ -385,9 +409,10 @@ export function AppSidebar({
         <DropdownMenu>
           <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-2xl p-1 text-left outline-none transition-colors hover:bg-neutral-50 active:scale-[0.99] dark:hover:bg-accent">
             {activeOutletObj?.logoUrl ? (
-              <img
+              <CachedImage
                 src={activeOutletObj.logoUrl}
                 alt={activeOutletObj.name}
+                loading="eager"
                 className="size-11 shrink-0 rounded-[14px] border border-neutral-100 object-cover shadow-xs dark:border-border"
               />
             ) : (
@@ -429,16 +454,11 @@ export function AppSidebar({
                           "bg-[#F2F9E4] text-neutral-950 focus:bg-[#ECF7D7] dark:bg-primary/15 dark:text-foreground"
                       )}
                     >
-                      <div
-                        className={cn(
-                          "flex size-8 shrink-0 items-center justify-center rounded-xl",
-                          isSelected
-                            ? "bg-[#9DE100] text-[#0E141B]"
-                            : "bg-neutral-100 text-neutral-500 dark:bg-muted dark:text-muted-foreground"
-                        )}
-                      >
-                        <StoreIcon className="size-4 stroke-[2]" />
-                      </div>
+                      <OutletDropdownAvatar
+                        name={outlet.name}
+                        logoUrl={outlet.logoUrl}
+                        isSelected={isSelected}
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[13.5px] font-bold leading-tight">
                           {outlet.name}
@@ -485,7 +505,7 @@ export function AppSidebar({
         {/* Subscription Promo Banner */}
         <button
           type="button"
-          onClick={() => handleSelect("pengaturan")}
+          onClick={() => handleSelect("langganan")}
           className="group mb-6 flex w-full items-center gap-3 rounded-[20px] bg-[#131C26] p-3.5 text-left shadow-[0_8px_22px_rgba(19,28,38,0.16)] ring-1 ring-[#9DE100]/45 transition-all hover:bg-[#182330] active:scale-[0.985]"
         >
           <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-[#9DE100]/35 bg-[#1B2734]">
@@ -608,10 +628,12 @@ export function AppSidebar({
             onClick={() => handleSelect("profil")}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-0.5 text-left outline-none transition-colors hover:bg-neutral-50 dark:hover:bg-accent"
           >
-            {currentUser.avatarUrl ? (
-              <img
+            {currentUser.avatarUrl && !userImgError ? (
+              <CachedImage
                 src={currentUser.avatarUrl}
                 alt={currentUser.name}
+                loading="eager"
+                onError={() => setUserImgError(true)}
                 className="size-10 shrink-0 rounded-full object-cover ring-2 ring-neutral-100 dark:ring-white/10"
               />
             ) : (

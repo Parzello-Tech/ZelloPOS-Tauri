@@ -1,5 +1,6 @@
 import * as React from "react"
 import { toast } from "sonner"
+import { CachedImage } from "@/components/cached-image"
 import { BarcodeCameraSheet } from "@/components/barcode-camera-sheet"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
 import { Badge } from "@/components/ui/badge"
@@ -767,7 +768,7 @@ export function PosCashierView({
                 >
                   <div className="relative aspect-square w-full overflow-hidden bg-neutral-100 dark:bg-muted">
                     {product.image ? (
-                      <img
+                      <CachedImage
                         src={product.image}
                         alt={product.name}
                         loading="lazy"
@@ -933,7 +934,7 @@ export function PosCashierView({
                       <div className="flex items-start gap-2.5">
                         <div className="size-10 shrink-0 overflow-hidden rounded-md border bg-muted/40">
                           {item.image ? (
-                            <img
+                            <CachedImage
                               src={item.image}
                               alt={item.name}
                               className="h-full w-full object-cover"

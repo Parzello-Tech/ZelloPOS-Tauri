@@ -8,6 +8,7 @@ import {
   TicketIcon,
   XIcon,
 } from "lucide-react"
+import { CachedImage } from "@/components/cached-image"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import {
   PosCreateStoreView,
@@ -108,9 +109,10 @@ function StoreAvatar({
 
   if (logoUrl && !imgError) {
     return (
-      <img
+      <CachedImage
         src={logoUrl}
         alt={name}
+        loading="eager"
         onError={() => setImgError(true)}
         className="size-12 shrink-0 rounded-full border border-neutral-100 object-cover dark:border-border"
       />
