@@ -264,6 +264,7 @@ export function PosNotificationsView({
       {/* Sticky Header Pusat Notifikasi */}
       <PageAppBar
         title="Pusat Notifikasi"
+        centerTitle
         backIcon="arrow"
         onBack={() => (onBack ? onBack() : onNavigate?.("dashboard"))}
         right={

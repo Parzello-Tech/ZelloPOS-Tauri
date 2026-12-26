@@ -8,6 +8,12 @@ import { PosDashboardView } from "@/components/pos-dashboard-view";
 import { PosHistoryView } from "@/components/pos-history-view";
 import { PosMenuView } from "@/components/pos-menu-view";
 import { PosNotificationsView } from "@/components/pos-notifications-view";
+import { PosProfileView } from "@/components/pos-profile-view";
+import { PosStaffPerformanceView } from "@/components/pos-staff-performance-view";
+import { PosSubscriptionView } from "@/components/pos-subscription-view";
+import { PosRemindersView } from "@/components/pos-reminders-view";
+import { PosBroadcastView } from "@/components/pos-broadcast-view";
+import { PosAccountView } from "@/components/pos-account-view";
 import { PosReceiptView } from "@/components/pos-receipt-view";
 import { PosHardwareView } from "@/components/pos-hardware-view";
 import { PosReportsView } from "@/components/pos-reports-view";
@@ -252,12 +258,10 @@ export function App() {
           onOpenCategories={() => openCatalogCategories(false)}
         />
         <SidebarInset>
-          {activeMenu !== "katalog" &&
-            activeMenu !== "stok" &&
-            activeMenu !== "mutasi" &&
-            activeMenu !== "notifikasi" &&
-            activeMenu !== "struk" &&
-            !(activeMenu === "transaksi" && isTxDetailOpen) && (
+          {(activeMenu === "dashboard" ||
+            activeMenu === "kasir" ||
+            activeMenu === "menu" ||
+            (activeMenu === "transaksi" && !isTxDetailOpen)) && (
               <SiteHeader
                 activeId={activeMenu}
                 lowStockCount={lowStockCount}
@@ -270,14 +274,12 @@ export function App() {
             <div className="@container/main flex flex-1 flex-col gap-2">
               <div
                 className={
-                  activeMenu === "katalog" ||
-                  activeMenu === "stok" ||
-                  activeMenu === "mutasi" ||
-                  activeMenu === "notifikasi" ||
-                  activeMenu === "struk" ||
-                  (activeMenu === "transaksi" && isTxDetailOpen)
-                    ? "flex flex-col gap-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:pb-6"
-                    : "flex flex-col gap-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6"
+                  activeMenu === "dashboard" ||
+                  activeMenu === "kasir" ||
+                  activeMenu === "menu" ||
+                  (activeMenu === "transaksi" && !isTxDetailOpen)
+                    ? "flex flex-col gap-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6"
+                    : "flex flex-col gap-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:pb-6"
                 }
               >
                 {activeMenu === "dashboard" ? (
@@ -304,6 +306,7 @@ export function App() {
                     hardware={hardwareSettings}
                     onSaveHardware={handleSaveHardwareSettings}
                     onOpenPrinter={() => navigateTo("perangkat")}
+                    onOpenReceipt={() => navigateTo("struk")}
                     onDetailModeChange={setIsTxDetailOpen}
                     initialTxId={historyViewState.txId}
                     initialReceiptOpen={historyViewState.receiptOpen}
@@ -355,17 +358,20 @@ export function App() {
                   <PosReportsView
                     products={products}
                     stockMovements={stockMovements}
+                    onBack={goBack}
                   />
                 ) : activeMenu === "sync" ? (
                   <PosSyncView
                     syncQueue={syncQueue}
                     setSyncQueue={setSyncQueue}
+                    onBack={goBack}
                   />
                 ) : activeMenu === "perangkat" ? (
                   <PosHardwareView
                     hardware={hardwareSettings}
                     onSaveHardware={handleSaveHardwareSettings}
                     onOpenReceipt={() => navigateTo("struk")}
+                    onBack={goBack}
                   />
                 ) : activeMenu === "pengguna" ? (
                   <PosUsersView
@@ -373,7 +379,19 @@ export function App() {
                     setUsers={setUsers}
                     permissions={rolePermissions}
                     setPermissions={setRolePermissions}
+                    onOpenPerformance={() => navigateTo("kinerja-staf")}
+                    onBack={goBack}
                   />
+                ) : activeMenu === "kinerja-staf" ? (
+                  <PosStaffPerformanceView users={users} onBack={goBack} />
+                ) : activeMenu === "langganan" ? (
+                  <PosSubscriptionView onBack={goBack} />
+                ) : activeMenu === "pengingat" ? (
+                  <PosRemindersView onBack={goBack} />
+                ) : activeMenu === "broadcast" ? (
+                  <PosBroadcastView onBack={goBack} />
+                ) : activeMenu === "akun" ? (
+                  <PosAccountView onBack={goBack} />
                 ) : activeMenu === "menu" ? (
                   <PosMenuView
                     storeName={storeSettings.storeName}
@@ -395,10 +413,13 @@ export function App() {
                     onOpenPrinter={() => navigateTo("perangkat")}
                     onBack={goBack}
                   />
+                ) : activeMenu === "profil" ? (
+                  <PosProfileView onBack={goBack} />
                 ) : activeMenu === "pengaturan" ? (
                   <PosSettingsView
                     settings={storeSettings}
                     onSaveSettings={handleSaveStoreSettings}
+                    onBack={goBack}
                   />
                 ) : (
                   <PosModulePlaceholder menuId={activeMenu} />

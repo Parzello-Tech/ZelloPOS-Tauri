@@ -1,6 +1,7 @@
 import * as React from "react"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import { toast } from "sonner"
+import { PageAppBar } from "@/components/page-app-bar"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -53,10 +54,12 @@ export function PosHardwareView({
   hardware,
   onSaveHardware,
   onOpenReceipt,
+  onBack,
 }: {
   hardware: PosHardwareSettings
   onSaveHardware: (next: PosHardwareSettings) => void
   onOpenReceipt?: () => void
+  onBack?: () => void
 }) {
   const [draft, setDraft] = React.useState<PosHardwareSettings>(hardware)
   const [detectedPrinters, setDetectedPrinters] = React.useState<string[]>([])
@@ -216,6 +219,15 @@ export function PosHardwareView({
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 pb-6 lg:px-6">
+      {/* Sticky Header Printer */}
+      <PageAppBar
+        title="Printer"
+        centerTitle
+        backIcon="arrow"
+        onBack={onBack}
+        backAriaLabel="Kembali"
+      />
+
       {/* Status Printer */}
       <div className="flex items-center justify-between gap-3 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
         <div className="flex min-w-0 items-center gap-3">

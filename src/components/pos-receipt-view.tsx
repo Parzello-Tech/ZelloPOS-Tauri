@@ -28,6 +28,7 @@ import {
 import { cn } from "@/lib/utils"
 import {
   BoldIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ClockIcon,
@@ -446,7 +447,8 @@ export function PosReceiptView({
       {/* Sticky Header */}
       <PageAppBar
         title="Kustomisasi Struk"
-        variant="tinted"
+        centerTitle
+        backIcon="arrow"
         onBack={onBack ? handleAttemptBack : undefined}
         right={
           <button
@@ -851,6 +853,21 @@ export function PosReceiptView({
               <span>Test Print Struk</span>
             </button>
           </AccordionCard>
+
+          <button
+            type="button"
+            disabled={!isDirty}
+            onClick={handleSave}
+            className={cn(
+              "flex h-12 w-full items-center justify-center gap-2 rounded-[14px] text-[14.5px] font-bold transition-all",
+              isDirty
+                ? "bg-[#A3E60D] text-neutral-950 shadow-[0_6px_18px_rgba(163,230,13,0.3)] hover:bg-[#95D60A] active:scale-[0.99]"
+                : "bg-neutral-100 text-neutral-400 dark:bg-muted dark:text-muted-foreground"
+            )}
+          >
+            <CheckIcon className="size-4.5 stroke-[2.4]" />
+            <span>Simpan Perubahan</span>
+          </button>
         </div>
 
         {/* PRATINJAU REAL-TIME */}

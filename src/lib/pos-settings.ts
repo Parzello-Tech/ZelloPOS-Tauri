@@ -18,6 +18,13 @@ export interface PosStoreSettings {
   autoOpenDrawer: boolean
   syncEndpoint: string
   syncInterval: SyncInterval
+  logo?: string
+  businessType?: string
+  province?: string
+  city?: string
+  operatingDays?: string[]
+  openTime?: string
+  closeTime?: string
 }
 
 export const DEFAULT_STORE_SETTINGS: PosStoreSettings = {
@@ -36,4 +43,11 @@ export const DEFAULT_STORE_SETTINGS: PosStoreSettings = {
   autoOpenDrawer: true,
   syncEndpoint: "https://api.toko-anda.local/v1/pos/sync",
   syncInterval: "1m",
+  logo: "",
+  businessType: "RETAIL",
+  province: "DKI Jakarta",
+  city: "Jakarta Pusat",
+  operatingDays: ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"],
+  openTime: "08:00",
+  closeTime: "21:00",
 }

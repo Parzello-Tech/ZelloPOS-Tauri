@@ -24,6 +24,7 @@ import {
   CheckCircle2Icon,
   ClockIcon,
   SearchIcon,
+  XIcon,
 } from "lucide-react"
 
 type TransactionStatus = "Selesai" | "Hold" | "Void" | "Refund"
@@ -172,8 +173,18 @@ export function PosRecentTransactions({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Cari no. struk / metode..."
-                className="h-9 pl-8"
+                className="h-9 pr-8 pl-8"
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Hapus pencarian"
+                  className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+                >
+                  <XIcon className="size-3.5 stroke-[2.2]" />
+                </button>
+              )}
             </div>
             <Button
               variant="outline"

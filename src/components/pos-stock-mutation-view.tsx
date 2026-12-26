@@ -22,6 +22,7 @@ import {
   RotateCcwIcon,
   SearchIcon,
   ShoppingBagIcon,
+  XIcon,
 } from "lucide-react"
 
 type MutationFilter = "all" | "sale" | "in" | "out"
@@ -189,7 +190,8 @@ export function PosStockMutationView({
       {/* Sticky Header Riwayat Stok */}
       <PageAppBar
         title="Riwayat Stok"
-        subtitle="Audit mutasi & aktivitas stok produk"
+        centerTitle
+        backIcon="arrow"
         onBack={onBack}
         right={
           <Select
@@ -239,8 +241,18 @@ export function PosStockMutationView({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari riwayat produk..."
-            className="h-11 rounded-[14px] border-neutral-200/80 bg-white pl-10 text-sm dark:border-border dark:bg-card"
+            className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Hapus pencarian"
+              className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
+            >
+              <XIcon className="size-3.5 stroke-[2.2]" />
+            </button>
+          )}
         </div>
 
         <Select
@@ -413,7 +425,7 @@ export function PosStockMutationView({
                 </span>
               </div>
 
-              <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 2xl:grid-cols-3">
                 {group.items.map((movement) => {
                   const cat = classifyMovement(movement)
                   const isPositive = movement.delta >= 0
@@ -421,7 +433,7 @@ export function PosStockMutationView({
                   return (
                     <div
                       key={movement.id}
-                      className="flex items-center gap-3 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card"
+                      className="flex cursor-pointer items-center gap-3 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#B5E354]/80 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] dark:border-border dark:bg-card dark:hover:border-lime-500/40 dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
                     >
                       {/* Ikon Jenis Mutasi */}
                       <div

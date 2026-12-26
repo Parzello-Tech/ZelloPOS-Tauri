@@ -1,5 +1,6 @@
 import * as React from "react"
 import { toast } from "sonner"
+import { PageAppBar } from "@/components/page-app-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -41,6 +42,7 @@ import {
   Trash2Icon,
   WifiIcon,
   WifiOffIcon,
+  XIcon,
 } from "lucide-react"
 
 function syncStatusBadgeVariant(
@@ -60,9 +62,11 @@ function syncStatusBadgeVariant(
 export function PosSyncView({
   syncQueue,
   setSyncQueue,
+  onBack,
 }: {
   syncQueue: PosSyncItem[]
   setSyncQueue: React.Dispatch<React.SetStateAction<PosSyncItem[]>>
+  onBack?: () => void
 }) {
   const [isOnline, setIsOnline] = React.useState<boolean>(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
@@ -191,6 +195,13 @@ export function PosSyncView({
 
   return (
     <div className="space-y-4 px-4 lg:px-6">
+      <PageAppBar
+        title="Sinkronisasi"
+        centerTitle
+        backIcon="arrow"
+        onBack={onBack}
+        backAriaLabel="Kembali"
+      />
       {/* Banner Status Koneksi & Kontrol Sync */}
       <Card>
         <CardContent className="flex flex-col justify-between gap-4 py-4 md:flex-row md:items-center">
@@ -347,8 +358,18 @@ export function PosSyncView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari ID, key, atau ringkasan..."
-                className="pl-9"
+                className="pr-9 pl-9"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Hapus pencarian"
+                  className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+                >
+                  <XIcon className="size-3.5 stroke-[2.2]" />
+                </button>
+              )}
             </div>
           </div>
 

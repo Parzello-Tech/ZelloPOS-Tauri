@@ -33,17 +33,19 @@ import {
   ArrowDownWideNarrowIcon,
   ArrowUpNarrowWideIcon,
   BanIcon,
+  BanknoteIcon,
   BoxIcon,
   CalendarIcon,
   ChartNoAxesCombinedIcon,
   CheckIcon,
   CopyIcon,
+  CreditCardIcon,
   CrownIcon,
   DownloadIcon,
   GlobeIcon,
   Loader2Icon,
-  PresentationIcon,
   PrinterIcon,
+  QrCodeIcon,
   ReceiptTextIcon,
   RotateCcwIcon,
   SearchIcon,
@@ -52,11 +54,52 @@ import {
   ShoppingBagIcon,
   TrendingUpIcon,
   WalletIcon,
+  XIcon,
 } from "lucide-react"
 
 type HistoryTab = "list" | "analytics"
 type DateFilter = "semua" | "hari_ini" | "kemarin" | "custom"
 type AnalyticsPeriod = "hari_ini" | "minggu_ini" | "bulan_ini" | "semua"
+
+function PaymentMethodIcon({
+  method,
+  className,
+}: {
+  method: string
+  className?: string
+}) {
+  if (method === "QRIS") {
+    return (
+      <QrCodeIcon
+        className={cn(
+          "size-3.5 shrink-0 text-purple-600 dark:text-purple-400",
+          className
+        )}
+      />
+    )
+  }
+  if (method === "Tunai") {
+    return (
+      <BanknoteIcon
+        className={cn(
+          "size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400",
+          className
+        )}
+      />
+    )
+  }
+  if (method === "Kartu") {
+    return (
+      <CreditCardIcon
+        className={cn(
+          "size-3.5 shrink-0 text-blue-600 dark:text-blue-400",
+          className
+        )}
+      />
+    )
+  }
+  return null
+}
 
 interface TransactionItem {
   name: string
@@ -285,6 +328,7 @@ export function PosHistoryView({
   hardware,
   onSaveHardware,
   onOpenPrinter,
+  onOpenReceipt,
   onDetailModeChange,
   initialTxId = null,
   initialReceiptOpen = false,
@@ -296,6 +340,7 @@ export function PosHistoryView({
   hardware?: PosHardwareSettings
   onSaveHardware?: (next: PosHardwareSettings) => void
   onOpenPrinter?: () => void
+  onOpenReceipt?: () => void
   onDetailModeChange?: (isDetail: boolean) => void
   initialTxId?: string | null
   initialReceiptOpen?: boolean
@@ -307,6 +352,7 @@ export function PosHistoryView({
   const [sortDesc, setSortDesc] = React.useState(true)
   const [dateFilter, setDateFilter] = React.useState<DateFilter>("semua")
   const [customDate, setCustomDate] = React.useState("")
+  const dateInputRef = React.useRef<HTMLInputElement | null>(null)
   const [pageSize, setPageSize] = React.useState(20)
   const [currentPage, setCurrentPage] = React.useState(1)
   const [analyticsPeriod, setAnalyticsPeriod] =
@@ -667,19 +713,33 @@ export function PosHistoryView({
         {/* Sticky Header Struk Digital */}
         <PageAppBar
           title="Struk Digital"
-          variant="tinted"
+          centerTitle
+          backIcon="arrow"
           onBack={() => setReceiptOpen(false)}
           backAriaLabel="Kembali ke detail transaksi"
           right={
-            <button
-              type="button"
-              onClick={() => onOpenPrinter?.()}
-              aria-label="Pengaturan printer"
-              title="Atur Printer"
-              className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-800 transition-colors hover:bg-black/5 active:scale-95 dark:text-foreground dark:hover:bg-accent"
-            >
-              <Settings2Icon className="size-5 stroke-[1.9]" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              {onOpenReceipt && (
+                <button
+                  type="button"
+                  onClick={() => onOpenReceipt()}
+                  aria-label="Kustomisasi struk"
+                  title="Kustomisasi Struk"
+                  className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+                >
+                  <ReceiptTextIcon className="size-5 stroke-[1.9]" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onOpenPrinter?.()}
+                aria-label="Pengaturan printer"
+                title="Atur Printer"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+              >
+                <Settings2Icon className="size-5 stroke-[1.9]" />
+              </button>
+            </div>
           }
         />
 
@@ -1082,8 +1142,9 @@ export function PosHistoryView({
               <span className="text-neutral-500 dark:text-muted-foreground">
                 Metode Pembayaran
               </span>
-              <span className="rounded-lg bg-[#EEF9CE] px-2.5 py-0.5 text-[12px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
-                {selectedTx.method}
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EEF9CE] px-2.5 py-0.5 text-[12px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
+                <PaymentMethodIcon method={selectedTx.method} />
+                <span>{selectedTx.method}</span>
               </span>
             </div>
           </div>
@@ -1099,29 +1160,43 @@ export function PosHistoryView({
           </div>
 
           <div className="divide-y divide-neutral-100 dark:divide-border">
-            {selectedTx.items.map((item, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-[#F3F4F6] text-[13px] font-bold text-neutral-700 tabular-nums dark:bg-muted dark:text-foreground">
-                    {idx + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[14px] font-bold text-neutral-950 dark:text-foreground">
-                      {item.name}
-                    </p>
-                    <p className="mt-0.5 text-[12px] font-medium text-neutral-500 tabular-nums dark:text-muted-foreground">
-                      {item.qty} x {formatRupiah(item.price)}
-                    </p>
+            {selectedTx.items.map((item, idx) => {
+              const matchedProduct = products.find(
+                (p) => p.name.trim().toLowerCase() === item.name.trim().toLowerCase()
+              )
+              return (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-[#F5F7F9] dark:bg-muted">
+                      {matchedProduct?.image ? (
+                        <img
+                          src={matchedProduct.image}
+                          alt={item.name}
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <BoxIcon className="size-5 text-neutral-400" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-[14px] font-bold text-neutral-950 dark:text-foreground">
+                        {item.name}
+                      </p>
+                      <p className="mt-0.5 text-[12px] font-medium text-neutral-500 tabular-nums dark:text-muted-foreground">
+                        {item.qty} x {formatRupiah(item.price)}
+                      </p>
+                    </div>
                   </div>
+                  <span className="shrink-0 text-[14px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
+                    {formatRupiah(item.qty * item.price)}
+                  </span>
                 </div>
-                <span className="shrink-0 text-[14px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
-                  {formatRupiah(item.qty * item.price)}
-                </span>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
 
@@ -1234,31 +1309,35 @@ export function PosHistoryView({
       {activeTab === "list" ? (
         <>
           {/* Summary KPI Cards */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-[20px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
-              <p className="text-[11px] font-bold tracking-[0.1em] text-neutral-500 uppercase dark:text-muted-foreground">
-                Omzet
-              </p>
-              <p className="mt-1.5 text-[21px] font-extrabold leading-tight tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
+          <div className="grid grid-cols-2 gap-2.5 lg:max-w-[520px]">
+            <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10.5px] font-bold tracking-[0.1em] text-neutral-500 uppercase dark:text-muted-foreground">
+                  Omzet
+                </p>
+                <div className="h-1 w-5 rounded-full bg-[#9DE100]" />
+              </div>
+              <p className="mt-1 text-[18px] font-extrabold leading-tight tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
                 {formatRupiah(totalOmzet)}
               </p>
-              <div className="mt-2.5 h-1 w-7 rounded-full bg-[#9DE100]" />
             </div>
 
-            <div className="rounded-[20px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
-              <p className="text-[11px] font-bold tracking-[0.1em] text-neutral-500 uppercase dark:text-muted-foreground">
-                Transaksi
-              </p>
-              <p className="mt-1.5 text-[21px] font-extrabold leading-tight tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
+            <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10.5px] font-bold tracking-[0.1em] text-neutral-500 uppercase dark:text-muted-foreground">
+                  Transaksi
+                </p>
+                <div className="h-1 w-5 rounded-full bg-[#3B82F6]" />
+              </div>
+              <p className="mt-1 text-[18px] font-extrabold leading-tight tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
                 {filteredTransactions.length}
               </p>
-              <div className="mt-2.5 h-1 w-7 rounded-full bg-[#3B82F6]" />
             </div>
           </div>
 
           {/* Search + Method Filter + Sort */}
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
+          <div className="flex flex-col gap-2">
+            <div className="relative w-full">
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
               <Input
                 value={searchQuery}
@@ -1267,42 +1346,81 @@ export function PosHistoryView({
                   setCurrentPage(1)
                 }}
                 placeholder="Cari transaksi..."
-                className="h-11 rounded-[14px] border-neutral-200/80 bg-white pl-10 text-sm dark:border-border dark:bg-card"
+                className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("")
+                    setCurrentPage(1)
+                  }}
+                  aria-label="Hapus pencarian"
+                  className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
+                >
+                  <XIcon className="size-3.5 stroke-[2.2]" />
+                </button>
+              )}
             </div>
 
-            <Select
-              value={methodFilter}
-              onValueChange={(val) => {
-                if (val) {
-                  setMethodFilter(val)
-                  setCurrentPage(1)
-                }
-              }}
-            >
-              <SelectTrigger className="h-11 w-[108px] shrink-0 rounded-[14px] border-neutral-200/80 bg-white text-[13px] font-semibold dark:border-border dark:bg-card">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Semua">Semua</SelectItem>
-                <SelectItem value="QRIS">QRIS</SelectItem>
-                <SelectItem value="Tunai">Tunai</SelectItem>
-                <SelectItem value="Kartu">Kartu</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-2">
+              <Select
+                value={methodFilter}
+                onValueChange={(val) => {
+                  if (val) {
+                    setMethodFilter(val)
+                    setCurrentPage(1)
+                  }
+                }}
+              >
+                <SelectTrigger className="h-11 min-w-0 flex-1 rounded-[14px] border-neutral-200/80 bg-white text-[13px] font-semibold data-[size=default]:h-11 dark:border-border dark:bg-card">
+                  <SelectValue>
+                    <span className="flex items-center gap-1.5">
+                      {methodFilter !== "Semua" && (
+                        <PaymentMethodIcon method={methodFilter} />
+                      )}
+                      <span>{methodFilter}</span>
+                    </span>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Semua">
+                    <span className="flex items-center gap-2">Semua</span>
+                  </SelectItem>
+                  <SelectItem value="QRIS">
+                    <span className="flex items-center gap-2">
+                      <PaymentMethodIcon method="QRIS" />
+                      QRIS
+                    </span>
+                  </SelectItem>
+                  <SelectItem value="Tunai">
+                    <span className="flex items-center gap-2">
+                      <PaymentMethodIcon method="Tunai" />
+                      Tunai
+                    </span>
+                  </SelectItem>
+                  <SelectItem value="Kartu">
+                    <span className="flex items-center gap-2">
+                      <PaymentMethodIcon method="Kartu" />
+                      Kartu
+                    </span>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
 
-            <button
-              type="button"
-              onClick={() => setSortDesc((prev) => !prev)}
-              aria-label="Urutkan transaksi"
-              className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-neutral-200/80 bg-white text-[#8CD600] transition-colors hover:bg-[#F5FDE6] active:scale-95 dark:border-border dark:bg-card"
-            >
-              {sortDesc ? (
-                <ArrowDownWideNarrowIcon className="size-4.5 stroke-[2.2]" />
-              ) : (
-                <ArrowUpNarrowWideIcon className="size-4.5 stroke-[2.2]" />
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={() => setSortDesc((prev) => !prev)}
+                aria-label="Urutkan transaksi"
+                className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-neutral-200/80 bg-white text-[#8CD600] transition-colors hover:bg-[#F5FDE6] active:scale-95 dark:border-border dark:bg-card"
+              >
+                {sortDesc ? (
+                  <ArrowDownWideNarrowIcon className="size-4.5 stroke-[2.2]" />
+                ) : (
+                  <ArrowUpNarrowWideIcon className="size-4.5 stroke-[2.2]" />
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Date Quick Filter Chips */}
@@ -1332,27 +1450,47 @@ export function PosHistoryView({
                 </button>
               )
             })}
-            <label
-              className={cn(
-                "relative flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-[12px] border px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors",
-                dateFilter === "custom"
-                  ? "border-neutral-950 bg-neutral-950 text-white dark:border-foreground dark:bg-foreground dark:text-background"
-                  : "border-neutral-200/80 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
-              )}
-            >
-              <CalendarIcon className="size-3.5" />
-              <span>{customDate ? customDate : "Pilih Tanggal"}</span>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const input = dateInputRef.current
+                  if (!input) return
+                  if (typeof input.showPicker === "function") {
+                    try {
+                      input.showPicker()
+                      return
+                    } catch {
+                      // Fallback jika browser/webview menolak showPicker
+                    }
+                  }
+                  input.focus()
+                  input.click()
+                }}
+                className={cn(
+                  "flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-[12px] border px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors active:scale-95",
+                  dateFilter === "custom"
+                    ? "border-neutral-950 bg-neutral-950 text-white dark:border-foreground dark:bg-foreground dark:text-background"
+                    : "border-neutral-200/80 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
+                )}
+              >
+                <CalendarIcon className="size-3.5" />
+                <span>{customDate ? customDate : "Pilih Tanggal"}</span>
+              </button>
               <input
+                ref={dateInputRef}
                 type="date"
+                aria-label="Pilih tanggal transaksi"
                 value={customDate}
                 onChange={(e) => {
                   setCustomDate(e.target.value)
                   setDateFilter(e.target.value ? "custom" : "semua")
                   setCurrentPage(1)
                 }}
-                className="sr-only"
+                className="pointer-events-none absolute top-full left-0 h-0 w-0 opacity-0"
+                tabIndex={-1}
               />
-            </label>
+            </div>
           </div>
 
           {/* Count + Page Controls Row */}
@@ -1409,20 +1547,25 @@ export function PosHistoryView({
                     </span>
                   </div>
 
-                  <div className="divide-y divide-neutral-100 rounded-[20px] border border-neutral-100 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:divide-border dark:border-border dark:bg-card">
+                  <div className="flex flex-col divide-y divide-neutral-100 rounded-[20px] border border-neutral-100 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)] lg:grid lg:grid-cols-2 lg:gap-2.5 lg:divide-y-0 lg:rounded-none lg:border-0 lg:bg-transparent lg:shadow-none dark:divide-border dark:border-border dark:bg-card dark:lg:bg-transparent">
                     {group.items.map((tx) => (
                       <button
                         key={tx.id}
                         type="button"
                         onClick={() => setSelectedTx(tx)}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors first:rounded-t-[20px] last:rounded-b-[20px] hover:bg-neutral-50/70 active:bg-neutral-100/70 dark:hover:bg-accent/50"
+                        className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left transition-all duration-150 first:rounded-t-[20px] last:rounded-b-[20px] hover:bg-neutral-50/70 active:bg-neutral-100/70 lg:rounded-[16px] lg:border lg:border-neutral-100 lg:bg-white lg:px-4 lg:py-3 lg:shadow-[0_2px_10px_rgba(0,0,0,0.02)] lg:first:rounded-[16px] lg:last:rounded-[16px] lg:hover:-translate-y-0.5 lg:hover:border-[#B5E354]/80 lg:hover:bg-white lg:hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] dark:hover:bg-accent/50 dark:lg:border-border dark:lg:bg-card dark:lg:hover:border-lime-500/40 dark:lg:hover:bg-card dark:lg:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
                       >
                         <div className="min-w-0">
                           <p className="truncate text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
                             {tx.id}
                           </p>
-                          <p className="mt-0.5 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                            {tx.time} &bull; {tx.method}
+                          <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                            <span>{tx.time}</span>
+                            <span>&bull;</span>
+                            <span className="inline-flex items-center gap-1">
+                              <PaymentMethodIcon method={tx.method} />
+                              <span>{tx.method}</span>
+                            </span>
                           </p>
                         </div>
                         <div className="shrink-0 text-right">
@@ -1490,18 +1633,13 @@ export function PosHistoryView({
           {/* Tren Penjualan Card */}
           <div className="rounded-[24px] border border-neutral-100 bg-white p-5 shadow-[0_3px_14px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-[#A3E60D] text-white shadow-[0_4px_12px_rgba(163,230,13,0.3)]">
-                  <PresentationIcon className="size-5 stroke-[2.2]" />
-                </div>
-                <div>
-                  <h3 className="text-[17px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-                    Tren Penjualan
-                  </h3>
-                  <p className="mt-0.5 text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
-                    {analytics.subtitle}
-                  </p>
-                </div>
+              <div>
+                <h3 className="text-[17px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
+                  Tren Penjualan
+                </h3>
+                <p className="mt-0.5 text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
+                  {analytics.subtitle}
+                </p>
               </div>
               <TrendingUpIcon className="size-5 shrink-0 text-[#93D900] stroke-[2.2]" />
             </div>

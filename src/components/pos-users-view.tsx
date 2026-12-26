@@ -1,60 +1,46 @@
 import * as React from "react"
 import { toast } from "sonner"
-import { Badge } from "@/components/ui/badge"
+import { PageAppBar } from "@/components/page-app-bar"
 import { Button } from "@/components/ui/button"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  DEFAULT_ROLE_PERMISSIONS,
-  PERMISSION_LIST,
-  type PermissionKey,
   type PosUser,
   type RolePermissionsMap,
   type UserRole,
 } from "@/lib/pos-users"
+import { cn } from "@/lib/utils"
 import {
+  CheckCircle2Icon,
+  ChevronRightIcon,
+  CopyIcon,
+  CrownIcon,
   EyeIcon,
   EyeOffIcon,
-  KeyRoundIcon,
-  PencilIcon,
-  PlusIcon,
-  RotateCcwIcon,
+  MailIcon,
+  MonitorIcon,
+  RefreshCwIcon,
   SearchIcon,
   ShieldCheckIcon,
+  ShieldIcon,
+  SquarePenIcon,
+  TicketIcon,
+  Trash2Icon,
   UserCheckIcon,
-  UserXIcon,
+  UserCogIcon,
+  UserPlusIcon,
+  UsersIcon,
+  XIcon,
+  BarChart3Icon,
 } from "lucide-react"
 
 interface UserFormState {
@@ -74,55 +60,68 @@ const EMPTY_USER_FORM: UserFormState = {
   active: true,
 }
 
-const ROLES: UserRole[] = ["Kasir", "Supervisor", "Admin"]
+type RoleChipFilter = "all" | "owner" | "staff"
 
-function roleBadgeVariant(
-  role: UserRole
-): "default" | "secondary" | "outline" {
-  switch (role) {
-    case "Admin":
-      return "default"
-    case "Supervisor":
-      return "secondary"
-    case "Kasir":
-      return "outline"
+function generateInviteCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+  let code = ""
+  for (let i = 0; i < 8; i++) {
+    code += chars[Math.floor(Math.random() * chars.length)]
   }
+  return code
+}
+
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return "ST"
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+}
+
+function roleDisplayLabel(role: UserRole) {
+  if (role === "Admin") return "Owner"
+  if (role === "Supervisor") return "Supervisor"
+  return "Kasir"
 }
 
 export function PosUsersView({
   users,
   setUsers,
-  permissions,
-  setPermissions,
+  onOpenPerformance,
+  onBack,
 }: {
   users: PosUser[]
   setUsers: React.Dispatch<React.SetStateAction<PosUser[]>>
   permissions: RolePermissionsMap
   setPermissions: React.Dispatch<React.SetStateAction<RolePermissionsMap>>
+  onOpenPerformance?: () => void
+  onBack?: () => void
 }) {
+  const [inviteCode, setInviteCode] = React.useState("LF2SCMXQ")
+  const [showInviteCode, setShowInviteCode] = React.useState(false)
+  const [confirmRegenOpen, setConfirmRegenOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
-  const [roleFilter, setRoleFilter] = React.useState<string>("Semua")
-  const [revealedPins, setRevealedPins] = React.useState<Record<string, boolean>>(
-    {}
-  )
-
+  const [roleFilter, setRoleFilter] = React.useState<RoleChipFilter>("all")
   const [formOpen, setFormOpen] = React.useState(false)
   const [form, setForm] = React.useState<UserFormState>(EMPTY_USER_FORM)
+  const [deleteTarget, setDeleteTarget] = React.useState<PosUser | null>(null)
+
+  const primaryOwnerId = React.useMemo(
+    () => users.find((u) => u.role === "Admin")?.id ?? null,
+    [users]
+  )
 
   const stats = React.useMemo(() => {
-    const activeCount = users.filter((u) => u.active).length
-    const adminCount = users.filter((u) => u.active && u.role === "Admin").length
-    return {
-      total: users.length,
-      activeCount,
-      adminCount,
-    }
+    const ownerCount = users.filter((u) => u.role === "Admin").length
+    const staffCount = users.length - ownerCount
+    return { total: users.length, ownerCount, staffCount }
   }, [users])
 
   const filteredUsers = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return users.filter((u) => {
-      if (roleFilter !== "Semua" && u.role !== roleFilter) return false
+      if (roleFilter === "owner" && u.role !== "Admin") return false
+      if (roleFilter === "staff" && u.role === "Admin") return false
       if (!q) return true
       return (
         u.name.toLowerCase().includes(q) ||
@@ -131,6 +130,22 @@ export function PosUsersView({
       )
     })
   }, [users, searchQuery, roleFilter])
+
+  const handleCopyInvite = async () => {
+    try {
+      await navigator.clipboard.writeText(inviteCode)
+      toast.success("Kode undangan disalin")
+    } catch {
+      toast.error("Gagal menyalin kode")
+    }
+  }
+
+  const handleRegenerateInvite = () => {
+    const next = generateInviteCode()
+    setInviteCode(next)
+    setConfirmRegenOpen(false)
+    toast.success("Kode undangan toko diperbarui")
+  }
 
   const openCreateForm = () => {
     setForm(EMPTY_USER_FORM)
@@ -150,456 +165,647 @@ export function PosUsersView({
   }
 
   const handleSaveUser = () => {
-    const name = form.name.trim()
-    const username = form.username.trim().toLowerCase()
-    const pin = form.pin.trim()
-
-    if (!name) {
-      toast.error("Nama lengkap wajib diisi")
-      return
-    }
-    if (!username) {
-      toast.error("Username wajib diisi")
-      return
-    }
-    if (!/^\d{4,6}$/.test(pin)) {
-      toast.error("PIN harus terdiri dari 4 sampai 6 digit angka")
-      return
-    }
-    const duplicateUsername = users.some(
-      (u) => u.username.toLowerCase() === username && u.id !== form.id
-    )
-    if (duplicateUsername) {
-      toast.error(`Username "${username}" sudah digunakan`)
-      return
-    }
-
     if (form.id) {
       setUsers((prev) =>
         prev.map((u) =>
-          u.id === form.id
-            ? { ...u, name, username, role: form.role, pin, active: form.active }
-            : u
+          u.id === form.id ? { ...u, role: form.role, active: form.active } : u
         )
       )
-      toast.success(`Data pengguna "${name}" diperbarui`)
+      toast.success(`Data "${form.name}" diperbarui`)
     } else {
-      const newUser: PosUser = {
+      const email = form.username.trim().toLowerCase()
+      if (!email) {
+        toast.error("Email pengguna wajib diisi")
+        return
+      }
+      const duplicate = users.find((u) => u.username.toLowerCase() === email)
+      if (duplicate) {
+        toast.error(`Email "${email}" sudah terdaftar`)
+        return
+      }
+      const derivedName = email
+        .split("@")[0]
+        .replace(/[._-]+/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+      const nextUser: PosUser = {
         id: `usr-${Date.now()}`,
-        name,
-        username,
+        name: derivedName || "Staf Baru",
+        username: email,
         role: form.role,
-        pin,
-        active: form.active,
+        pin: form.pin || "1234",
+        active: true,
         lastLogin: "Belum pernah login",
       }
-      setUsers((prev) => [newUser, ...prev])
-      toast.success(`Pengguna "${name}" (${form.role}) ditambahkan`)
+      setUsers((prev) => [...prev, nextUser])
+      toast.success(`Undangan dikirim ke "${email}"`)
     }
 
     setFormOpen(false)
   }
 
-  const toggleUserActive = (user: PosUser) => {
-    if (
-      user.active &&
-      user.role === "Admin" &&
-      users.filter((u) => u.active && u.role === "Admin").length <= 1
-    ) {
-      toast.error("Minimal harus ada 1 akun Admin yang aktif")
-      return
-    }
-    const nextActive = !user.active
-    setUsers((prev) =>
-      prev.map((u) => (u.id === user.id ? { ...u, active: nextActive } : u))
-    )
-    toast.info(
-      nextActive
-        ? `Akun "${user.name}" diaktifkan`
-        : `Akun "${user.name}" dinonaktifkan`
-    )
-  }
-
-  const togglePermission = (role: UserRole, key: PermissionKey) => {
-    if (role === "Admin") return
-    setPermissions((prev) => ({
-      ...prev,
-      [role]: {
-        ...prev[role],
-        [key]: !prev[role][key],
-      },
-    }))
-    toast.success(`Hak akses peran ${role} diperbarui`)
-  }
-
-  const resetDefaultPermissions = () => {
-    setPermissions(DEFAULT_ROLE_PERMISSIONS)
-    toast.info("Matriks hak akses dikembalikan ke default")
+  const confirmDelete = () => {
+    if (!deleteTarget) return
+    setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id))
+    toast.success(`Staf "${deleteTarget.name}" dihapus`)
+    setDeleteTarget(null)
   }
 
   return (
-    <div className="space-y-4 px-4 lg:px-6">
-      {/* Ringkasan Pengguna & Peran */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Pengguna Aktif</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {stats.activeCount} / {stats.total} Akun
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Akun Admin Aktif</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {stats.adminCount} Admin
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Keamanan Otorisasi</CardDescription>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <KeyRoundIcon className="size-4 text-primary" />
-              PIN Kasir & Supervisor (4–6 Digit)
-            </CardTitle>
-          </CardHeader>
-        </Card>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-8 lg:px-6">
+      <PageAppBar
+        title="Staf & Tim Toko"
+        centerTitle
+        backIcon="arrow"
+        onBack={onBack}
+        backAriaLabel="Kembali"
+        right={
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-700 dark:bg-muted dark:text-foreground">
+            <ShieldCheckIcon className="size-3.5 text-[#6FA800] stroke-[2]" />
+            <span className="hidden sm:inline">Pemilik Toko</span>
+            <span className="sm:hidden">Owner</span>
+          </span>
+        }
+      />
+
+      {/* Card: Kode Undangan Toko */}
+      <div className="space-y-3 rounded-[18px] border border-neutral-100 bg-white p-4 dark:border-border dark:bg-card">
+        <div className="flex items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-[11px] border border-[#D4F08F]/60 bg-[#F2FBE0] text-[#6FA800] dark:border-lime-500/30 dark:bg-lime-500/15 dark:text-lime-400">
+            <TicketIcon className="size-4.5 stroke-[2]" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-[14px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
+              Kode Undangan Toko
+            </h2>
+            <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
+              Bagikan ke karyawan saat bergabung
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 rounded-[12px] bg-neutral-50 px-3.5 py-2.5 dark:bg-muted/50">
+          <span
+            className={cn(
+              "font-mono text-[16px] font-bold tracking-[0.26em] text-neutral-950 sm:tracking-[0.34em] dark:text-foreground",
+              showInviteCode ? "select-all" : "select-none"
+            )}
+          >
+            {showInviteCode ? inviteCode : "••••••••"}
+          </span>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => setShowInviteCode((prev) => !prev)}
+              aria-label={
+                showInviteCode
+                  ? "Sembunyikan kode undangan"
+                  : "Tampilkan kode undangan"
+              }
+              title={showInviteCode ? "Sembunyikan kode" : "Tampilkan kode"}
+              className="flex size-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-900 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
+            >
+              {showInviteCode ? (
+                <EyeOffIcon className="size-4 stroke-[1.9]" />
+              ) : (
+                <EyeIcon className="size-4 stroke-[1.9]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyInvite}
+              aria-label="Salin kode undangan"
+              title="Salin kode"
+              className="flex size-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-900 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
+            >
+              <CopyIcon className="size-4 stroke-[1.9]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmRegenOpen(true)}
+              aria-label="Buat ulang kode undangan"
+              title="Buat kode baru"
+              className="ml-0.5 flex size-8 items-center justify-center rounded-lg border border-amber-200/70 bg-amber-50 text-amber-600 transition-colors hover:bg-amber-100 active:scale-95 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400 dark:hover:bg-amber-500/25"
+            >
+              <RefreshCwIcon className="size-3.5 stroke-[2.2]" />
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Tab Pengguna & Matriks Hak Akses */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldCheckIcon className="size-4 text-primary" />
-            Hak Akses & Manajemen Pengguna
-          </CardTitle>
-          <CardDescription>
-            Kelola akun kasir/supervisor/admin beserta batasan izin tiap peran
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Tabs defaultValue="users">
-            <TabsList>
-              <TabsTrigger value="users">
-                Daftar Pengguna ({users.length})
-              </TabsTrigger>
-              <TabsTrigger value="rbac">Matriks Hak Akses (RBAC)</TabsTrigger>
-            </TabsList>
+      {/* 3 Summary KPI Cards */}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-[16px] border border-neutral-100 bg-white px-3 py-2.5 dark:border-border dark:bg-card">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[19px] font-extrabold leading-none text-neutral-950 tabular-nums dark:text-foreground">
+              {stats.total}
+            </span>
+            <UsersIcon className="size-4 text-neutral-400" />
+          </div>
+          <p className="mt-1.5 truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Total Anggota
+          </p>
+        </div>
 
-            {/* Tab 1: Daftar Pengguna */}
-            <TabsContent value="users" className="space-y-4 pt-2">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-1 flex-wrap items-center gap-2">
-                  <div className="relative flex-1 sm:max-w-xs">
-                    <SearchIcon className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
-                    <Input
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Cari nama atau username..."
-                      className="pl-9"
-                    />
+        <div className="rounded-[16px] border border-neutral-100 bg-white px-3 py-2.5 dark:border-border dark:bg-card">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[19px] font-extrabold leading-none text-neutral-950 tabular-nums dark:text-foreground">
+              {stats.staffCount}
+            </span>
+            <UserCheckIcon className="size-4 text-neutral-400" />
+          </div>
+          <p className="mt-1.5 truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Kasir / Staf
+          </p>
+        </div>
+
+        <div className="rounded-[16px] border border-neutral-100 bg-white px-3 py-2.5 dark:border-border dark:bg-card">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[19px] font-extrabold leading-none text-neutral-950 tabular-nums dark:text-foreground">
+              {stats.ownerCount}
+            </span>
+            <CrownIcon className="size-4 text-neutral-400" />
+          </div>
+          <p className="mt-1.5 truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Owner
+          </p>
+        </div>
+      </div>
+
+      {/* Shortcut ke Kinerja & Aktivitas Staf */}
+      {onOpenPerformance && (
+        <button
+          type="button"
+          onClick={onOpenPerformance}
+          className="flex w-full items-center justify-between gap-3 rounded-[16px] border border-neutral-100 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-[#B5E354]/80 hover:bg-[#FAFEF2] dark:border-border dark:bg-card dark:hover:border-lime-500/40"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BarChart3Icon className="size-4 shrink-0 text-[#6FA800] stroke-[2]" />
+            <span className="truncate text-[13px] font-semibold text-neutral-900 dark:text-foreground">
+              Lihat Kinerja &amp; Aktivitas Staf
+            </span>
+          </div>
+          <ChevronRightIcon className="size-4 shrink-0 text-neutral-400" />
+        </button>
+      )}
+
+      {/* Search Bar */}
+      <div className="relative w-full">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
+        <Input
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Cari nama atau username..."
+          className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            aria-label="Hapus pencarian"
+            className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
+          >
+            <XIcon className="size-3.5 stroke-[2.2]" />
+          </button>
+        )}
+      </div>
+
+      {/* Role Filter Chips */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { id: "all", label: "Semua" },
+          { id: "owner", label: "Owner" },
+          { id: "staff", label: "Kasir / Karyawan" },
+        ].map((chip) => {
+          const isActive = roleFilter === chip.id
+          return (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setRoleFilter(chip.id as RoleChipFilter)}
+              className={cn(
+                "h-9 rounded-full px-4 text-[12.5px] font-bold transition-all active:scale-95",
+                isActive
+                  ? "bg-neutral-950 text-white dark:bg-foreground dark:text-background"
+                  : "border border-neutral-200/80 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
+              )}
+            >
+              {chip.label}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Tombol Tambah Staf Baru */}
+      <button
+        type="button"
+        onClick={openCreateForm}
+        className="flex h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-[#A3E60D] text-[14px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.99]"
+      >
+        <UserPlusIcon className="size-4 stroke-[2.2]" />
+        <span>Tambah Staf Baru</span>
+      </button>
+
+      {/* Daftar Card Staf */}
+      {filteredUsers.length === 0 ? (
+        <div className="rounded-[18px] border border-dashed border-neutral-200 bg-white py-10 text-center text-sm text-muted-foreground dark:border-border dark:bg-card">
+          Tidak ada staf yang cocok dengan pencarian.
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {filteredUsers.map((user) => {
+            const isCurrentOwner = user.id === primaryOwnerId
+            const isOwner = user.role === "Admin"
+            const isSupervisor = user.role === "Supervisor"
+
+            return (
+              <div
+                key={user.id}
+                className="space-y-2.5 rounded-[18px] border border-neutral-100 bg-white p-3.5 transition-all duration-150 hover:border-neutral-200 dark:border-border dark:bg-card dark:hover:border-border/80"
+              >
+                {/* Baris Info Utama */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-[13px] font-bold text-neutral-700 dark:bg-muted dark:text-foreground">
+                      {getInitials(user.name)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-[14.5px] font-bold text-neutral-950 dark:text-foreground">
+                          {user.name}
+                        </p>
+                        {isCurrentOwner && (
+                          <span className="rounded-md bg-[#F2FBE0] px-1.5 py-0.5 text-[10px] font-semibold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
+                            Anda
+                          </span>
+                        )}
+                      </div>
+                      <p className="truncate text-[12px] text-neutral-500 dark:text-muted-foreground">
+                        {user.username}
+                      </p>
+                    </div>
                   </div>
-                  <Select
-                    value={roleFilter}
-                    onValueChange={(v) => {
-                      if (v) setRoleFilter(v)
-                    }}
+
+                  {/* Role Badge */}
+                  <span
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                      isOwner
+                        ? "bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300"
+                        : isSupervisor
+                          ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                          : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                    )}
                   >
-                    <SelectTrigger className="w-40">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Semua">Semua Peran</SelectItem>
-                      {ROLES.map((r) => (
-                        <SelectItem key={r} value={r}>
-                          {r}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    {isOwner ? (
+                      <ShieldCheckIcon className="size-3 stroke-[2]" />
+                    ) : (
+                      <MonitorIcon className="size-3 stroke-[2]" />
+                    )}
+                    <span>{roleDisplayLabel(user.role)}</span>
+                  </span>
                 </div>
 
-                <Button size="sm" onClick={openCreateForm}>
-                  <PlusIcon className="size-4" />
-                  Tambah Pengguna
-                </Button>
-              </div>
-
-              <div className="overflow-hidden rounded-lg border">
-                <Table>
-                  <TableHeader className="bg-muted/50">
-                    <TableRow>
-                      <TableHead>Nama</TableHead>
-                      <TableHead>Username</TableHead>
-                      <TableHead>Peran</TableHead>
-                      <TableHead>PIN</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Terakhir Login</TableHead>
-                      <TableHead className="text-right">Aksi</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredUsers.length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          colSpan={7}
-                          className="h-24 text-center text-muted-foreground"
-                        >
-                          Tidak ada pengguna yang cocok.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      filteredUsers.map((user) => {
-                        const isPinShown = Boolean(revealedPins[user.id])
-                        return (
-                          <TableRow key={user.id}>
-                            <TableCell className="font-medium">
-                              {user.name}
-                            </TableCell>
-                            <TableCell className="font-mono text-xs">
-                              {user.username}
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={roleBadgeVariant(user.role)}>
-                                {user.role}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex items-center gap-1.5 font-mono text-xs">
-                                <span>
-                                  {isPinShown
-                                    ? user.pin
-                                    : "•".repeat(user.pin.length)}
-                                </span>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="size-6"
-                                  onClick={() =>
-                                    setRevealedPins((prev) => ({
-                                      ...prev,
-                                      [user.id]: !prev[user.id],
-                                    }))
-                                  }
-                                >
-                                  {isPinShown ? (
-                                    <EyeOffIcon className="size-3.5" />
-                                  ) : (
-                                    <EyeIcon className="size-3.5" />
-                                  )}
-                                </Button>
-                              </div>
-                            </TableCell>
-                            <TableCell>
-                              <Badge
-                                variant={user.active ? "secondary" : "outline"}
-                              >
-                                {user.active ? "Aktif" : "Nonaktif"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-xs text-muted-foreground">
-                              {user.lastLogin}
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <div className="flex justify-end gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="size-8"
-                                  title="Edit pengguna"
-                                  onClick={() => openEditForm(user)}
-                                >
-                                  <PencilIcon className="size-4" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="size-8"
-                                  title={
-                                    user.active
-                                      ? "Nonaktifkan akun"
-                                      : "Aktifkan akun"
-                                  }
-                                  onClick={() => toggleUserActive(user)}
-                                >
-                                  {user.active ? (
-                                    <UserXIcon className="size-4 text-destructive" />
-                                  ) : (
-                                    <UserCheckIcon className="size-4 text-emerald-600" />
-                                  )}
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })
+                {/* Baris Status + Aksi */}
+                <div className="flex items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 dark:border-border">
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1.5 text-[11.5px] font-medium",
+                      user.active
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-neutral-500 dark:text-muted-foreground"
                     )}
-                  </TableBody>
-                </Table>
-              </div>
-            </TabsContent>
+                  >
+                    <span
+                      className={cn(
+                        "size-1.5 shrink-0 rounded-full",
+                        user.active ? "bg-emerald-500" : "bg-neutral-400"
+                      )}
+                    />
+                    {user.active ? "Aktif" : "Nonaktif"}
+                  </span>
 
-            {/* Tab 2: Matriks Hak Akses (RBAC) */}
-            <TabsContent value="rbac" className="space-y-4 pt-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm text-muted-foreground">
-                  Centang fitur yang diizinkan untuk peran Kasir dan Supervisor.
-                  Peran Admin selalu memiliki akses penuh.
-                </p>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditForm(user)}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-950 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground"
+                    >
+                      <SquarePenIcon className="size-3.5 stroke-[1.9]" />
+                      <span>Edit</span>
+                    </button>
+                    {!isCurrentOwner && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(user)}
+                        className="inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:text-red-400 dark:hover:bg-red-500/15"
+                      >
+                        <Trash2Icon className="size-3.5 stroke-[1.9]" />
+                        <span>Hapus</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Drawer Tambah / Edit Staf */}
+      <Drawer open={formOpen} onOpenChange={setFormOpen}>
+        <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+          <DrawerHeader className="px-5 pt-4 pb-1 text-left">
+            <div className="flex items-center gap-2.5">
+              {form.id ? (
+                <UserCogIcon className="size-4.5 shrink-0 text-neutral-500 stroke-[1.9]" />
+              ) : (
+                <UserPlusIcon className="size-4.5 shrink-0 text-neutral-500 stroke-[1.9]" />
+              )}
+              <DrawerTitle className="text-[16px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
+                {form.id ? "Edit Data Staf" : "Tambah Staf Baru"}
+              </DrawerTitle>
+            </div>
+            <DrawerDescription className="text-[12px] text-neutral-500 dark:text-muted-foreground">
+              {form.id
+                ? `Sesuaikan peran atau status untuk ${form.name}`
+                : "Undang anggota tim yang sudah terdaftar di POS System"}
+            </DrawerDescription>
+          </DrawerHeader>
+
+          <div className="space-y-3.5 px-5 py-3">
+            {/* Mode Tambah: Input Email */}
+            {!form.id && (
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="staff-email"
+                  className="text-[12px] font-semibold text-neutral-700 dark:text-foreground"
+                >
+                  Email Pengguna
+                </Label>
+                <div className="relative">
+                  <MailIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
+                  <Input
+                    id="staff-email"
+                    type="email"
+                    value={form.username}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, username: e.target.value }))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSaveUser()
+                    }}
+                    placeholder="karyawan@example.com"
+                    className="h-10 rounded-[12px] border-neutral-200/80 pl-10 text-sm dark:border-border"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Peran / Hak Akses */}
+            <div className="space-y-1.5">
+              <Label className="text-[12px] font-semibold text-neutral-700 dark:text-foreground">
+                Peran / Hak Akses
+              </Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, role: "Kasir" }))}
+                  className={cn(
+                    "flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2.5 text-left transition-colors active:scale-[0.99]",
+                    form.role !== "Admin"
+                      ? "border-[#9AD914] bg-[#F8FDF0] dark:border-lime-500/50 dark:bg-lime-500/10"
+                      : "border-neutral-200/80 bg-white hover:bg-neutral-50 dark:border-border dark:bg-muted/20"
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <MonitorIcon
+                      className={cn(
+                        "size-4 shrink-0 stroke-[1.9]",
+                        form.role !== "Admin"
+                          ? "text-[#5C8F00] dark:text-lime-400"
+                          : "text-neutral-400"
+                      )}
+                    />
+                    <div className="min-w-0">
+                      <p
+                        className={cn(
+                          "truncate text-[12.5px] font-semibold leading-tight",
+                          form.role !== "Admin"
+                            ? "text-neutral-950 dark:text-foreground"
+                            : "text-neutral-600 dark:text-muted-foreground"
+                        )}
+                      >
+                        Kasir / Staf
+                      </p>
+                      {!form.id && (
+                        <p className="mt-0.5 truncate text-[10.5px] text-neutral-400">
+                          Kasir &amp; penjualan
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {form.role !== "Admin" && (
+                    <CheckCircle2Icon className="size-4 shrink-0 text-[#6FA800] dark:text-lime-400" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, role: "Admin" }))}
+                  className={cn(
+                    "flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2.5 text-left transition-colors active:scale-[0.99]",
+                    form.role === "Admin"
+                      ? "border-[#9AD914] bg-[#F8FDF0] dark:border-lime-500/50 dark:bg-lime-500/10"
+                      : "border-neutral-200/80 bg-white hover:bg-neutral-50 dark:border-border dark:bg-muted/20"
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ShieldIcon
+                      className={cn(
+                        "size-4 shrink-0 stroke-[1.9]",
+                        form.role === "Admin"
+                          ? "text-[#5C8F00] dark:text-lime-400"
+                          : "text-neutral-400"
+                      )}
+                    />
+                    <div className="min-w-0">
+                      <p
+                        className={cn(
+                          "truncate text-[12.5px] font-semibold leading-tight",
+                          form.role === "Admin"
+                            ? "text-neutral-950 dark:text-foreground"
+                            : "text-neutral-600 dark:text-muted-foreground"
+                        )}
+                      >
+                        Owner
+                      </p>
+                      {!form.id && (
+                        <p className="mt-0.5 truncate text-[10.5px] text-neutral-400">
+                          Kelola toko penuh
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {form.role === "Admin" && (
+                    <CheckCircle2Icon className="size-4 shrink-0 text-[#6FA800] dark:text-lime-400" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Mode Edit: Status Akun */}
+            {form.id && (
+              <div className="space-y-1.5">
+                <Label className="text-[12px] font-semibold text-neutral-700 dark:text-foreground">
+                  Status Akun
+                </Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({ ...prev, active: true }))
+                    }
+                    className={cn(
+                      "flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2.5 text-left transition-colors active:scale-[0.99]",
+                      form.active
+                        ? "border-emerald-400/80 bg-emerald-50/40 dark:border-emerald-500/50 dark:bg-emerald-500/10"
+                        : "border-neutral-200/80 bg-white hover:bg-neutral-50 dark:border-border dark:bg-muted/20"
+                    )}
+                  >
+                    <span className="flex items-center gap-2 text-[12.5px] font-semibold text-neutral-900 dark:text-foreground">
+                      <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                      Aktif
+                    </span>
+                    {form.active && (
+                      <CheckCircle2Icon className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({ ...prev, active: false }))
+                    }
+                    className={cn(
+                      "flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2.5 text-left transition-colors active:scale-[0.99]",
+                      !form.active
+                        ? "border-amber-400/80 bg-amber-50/40 dark:border-amber-500/50 dark:bg-amber-500/10"
+                        : "border-neutral-200/80 bg-white hover:bg-neutral-50 dark:border-border dark:bg-muted/20"
+                    )}
+                  >
+                    <span className="flex items-center gap-2 text-[12.5px] font-semibold text-neutral-900 dark:text-foreground">
+                      <span className="size-1.5 shrink-0 rounded-full bg-amber-500" />
+                      Pending
+                    </span>
+                    {!form.active && (
+                      <CheckCircle2Icon className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DrawerFooter className="flex-row gap-2 px-5 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <DrawerClose
+              render={
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
-                  onClick={resetDefaultPermissions}
-                >
-                  <RotateCcwIcon className="size-4" />
-                  Reset Default
-                </Button>
-              </div>
-
-              <div className="overflow-hidden rounded-lg border">
-                <Table>
-                  <TableHeader className="bg-muted/50">
-                    <TableRow>
-                      <TableHead>Fitur / Izin Akses</TableHead>
-                      <TableHead className="w-28 text-center">Kasir</TableHead>
-                      <TableHead className="w-28 text-center">
-                        Supervisor
-                      </TableHead>
-                      <TableHead className="w-28 text-center">Admin</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {PERMISSION_LIST.map((perm) => (
-                      <TableRow key={perm.key}>
-                        <TableCell>
-                          <div className="font-medium">{perm.label}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {perm.description}
-                          </div>
-                        </TableCell>
-                        {ROLES.map((role) => (
-                          <TableCell key={role} className="text-center">
-                            <div className="flex justify-center">
-                              <Checkbox
-                                checked={permissions[role][perm.key]}
-                                disabled={role === "Admin"}
-                                onCheckedChange={() =>
-                                  togglePermission(role, perm.key)
-                                }
-                              />
-                            </div>
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </Card>
-
-      {/* Sheet Tambah / Edit Pengguna */}
-      <Sheet open={formOpen} onOpenChange={setFormOpen}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>
-              {form.id ? "Edit Pengguna" : "Tambah Pengguna Baru"}
-            </SheetTitle>
-            <SheetDescription>
-              Atur identitas, peran, dan PIN otorisasi pengguna lokal.
-            </SheetDescription>
-          </SheetHeader>
-
-          <div className="space-y-4 px-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="usr-name">Nama Lengkap</Label>
-              <Input
-                id="usr-name"
-                value={form.name}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, name: e.target.value }))
-                }
-                placeholder="Contoh: Dimas Pratama"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="usr-username">Username</Label>
-              <Input
-                id="usr-username"
-                value={form.username}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, username: e.target.value }))
-                }
-                className="font-mono"
-                placeholder="Contoh: dimas.kasir"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Peran (Role)</Label>
-              <Select
-                value={form.role}
-                onValueChange={(val) => {
-                  if (val === "Kasir" || val === "Supervisor" || val === "Admin") {
-                    setForm((prev) => ({ ...prev, role: val }))
-                  }
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Kasir">Kasir</SelectItem>
-                  <SelectItem value="Supervisor">Supervisor</SelectItem>
-                  <SelectItem value="Admin">Admin</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="usr-pin">PIN Otorisasi (4–6 digit angka)</Label>
-              <Input
-                id="usr-pin"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                value={form.pin}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    pin: e.target.value.replace(/\D/g, ""),
-                  }))
-                }
-                className="font-mono tracking-widest"
-                placeholder="••••"
-              />
-            </div>
-
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
-              <Checkbox
-                checked={form.active}
-                onCheckedChange={(c) =>
-                  setForm((prev) => ({ ...prev, active: Boolean(c) }))
-                }
-              />
-              <span>Akun aktif (dapat login ke POS)</span>
-            </label>
-          </div>
-
-          <SheetFooter className="pt-2">
-            <Button className="w-full" onClick={handleSaveUser}>
-              {form.id ? "Simpan Perubahan" : "Tambah Pengguna"}
+                  className="h-10 flex-1 rounded-[12px] text-[13px] font-semibold"
+                />
+              }
+            >
+              Batal
+            </DrawerClose>
+            <Button
+              type="button"
+              onClick={handleSaveUser}
+              className="h-10 flex-[1.2] rounded-[12px] bg-[#A3E60D] text-[13px] font-bold text-neutral-950 hover:bg-[#95D60A]"
+            >
+              {form.id ? "Simpan Perubahan" : "Tambahkan Staf"}
             </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
+
+      {/* Konfirmasi Hapus Staf */}
+      <Drawer
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+      >
+        <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+          <DrawerHeader className="px-5 pt-4 pb-2 text-left">
+            <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Hapus Staf?
+            </DrawerTitle>
+            <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
+              Akun{" "}
+              <span className="font-bold text-neutral-900 dark:text-foreground">
+                {deleteTarget?.name}
+              </span>{" "}
+              akan dihapus dari daftar tim toko.
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerFooter className="flex-row gap-2.5 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <DrawerClose
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 flex-1 rounded-[14px] font-bold"
+                />
+              }
+            >
+              Batal
+            </DrawerClose>
+            <Button
+              type="button"
+              onClick={confirmDelete}
+              className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
+            >
+              Ya, Hapus
+            </Button>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
+
+      {/* Konfirmasi Buat Ulang Kode Undangan */}
+      <Drawer open={confirmRegenOpen} onOpenChange={setConfirmRegenOpen}>
+        <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
+          <DrawerHeader className="px-5 pt-4 pb-2 text-left">
+            <DrawerTitle className="text-[16px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
+              Buat Kode Undangan Baru?
+            </DrawerTitle>
+            <DrawerDescription className="text-[12.5px] text-neutral-500 dark:text-muted-foreground">
+              Kode undangan lama tidak akan bisa digunakan lagi oleh karyawan
+              baru yang belum bergabung.
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerFooter className="flex-row gap-2 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <DrawerClose
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 flex-1 rounded-[12px] text-[13px] font-semibold"
+                />
+              }
+            >
+              Batal
+            </DrawerClose>
+            <Button
+              type="button"
+              onClick={handleRegenerateInvite}
+              className="h-10 flex-1 rounded-[12px] bg-[#A3E60D] text-[13px] font-bold text-neutral-950 hover:bg-[#95D60A]"
+            >
+              Ya, Buat Baru
+            </Button>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
     </div>
   )
 }

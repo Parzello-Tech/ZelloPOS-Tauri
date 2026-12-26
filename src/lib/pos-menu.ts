@@ -10,6 +10,12 @@ export type PosMenuId =
   | "perangkat"
   | "pengguna"
   | "pengaturan"
+  | "profil"
+  | "kinerja-staf"
+  | "langganan"
+  | "pengingat"
+  | "broadcast"
+  | "akun"
   | "menu"
   | "notifikasi"
   | "struk"
@@ -183,6 +189,72 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
       "Kop struk, logo, kontak, dan pesan pembuka/penutup",
       "Area bebas (promo, Wi-Fi, jam buka) dan QR code struk",
       "Pratinjau thermal real-time dan uji cetak langsung",
+    ],
+  },
+  profil: {
+    id: "profil",
+    title: "Profil Saya",
+    subtitle: "Kelola detail akun dan keamanan Anda.",
+    milestone: "Akun & Profil",
+    capabilities: [
+      "Ringkasan identitas akun dan foto profil",
+      "Detail email dan tanggal pendaftaran akun",
+      "Status metode masuk & koneksi OAuth",
+    ],
+  },
+  "kinerja-staf": {
+    id: "kinerja-staf",
+    title: "Kinerja & Aktivitas Staf",
+    subtitle: "Pantau kontribusi penjualan dan riwayat aktivitas staf toko.",
+    milestone: "Manajemen Tim",
+    capabilities: [
+      "Ringkasan omzet, transaksi, dan void per staf",
+      "Riwayat aktivitas kasir, stok, void/refund, dan login",
+      "Filter berdasarkan staf, periode, dan kategori aktivitas",
+    ],
+  },
+  langganan: {
+    id: "langganan",
+    title: "Kelola Langganan",
+    subtitle: "Status paket aktif dan riwayat tagihan Google Play Billing.",
+    milestone: "Akun & Paket",
+    capabilities: [
+      "Ringkasan status dan fitur paket aktif",
+      "Riwayat transaksi langganan Google Play Billing",
+      "Perubahan paket khusus melalui perangkat Mobile / Android",
+    ],
+  },
+  pengingat: {
+    id: "pengingat",
+    title: "Notifikasi & Pengingat",
+    subtitle: "Atur peringatan stok, sync, laporan harian, dan preferensi.",
+    milestone: "Operasional & Notifikasi",
+    capabilities: [
+      "Peringatan stok rendah, stok habis, dan antrean sync",
+      "Pengingat ringkasan penjualan harian & tutup kasir",
+      "Preferensi suara, notifikasi sistem, dan uji notifikasi",
+    ],
+  },
+  broadcast: {
+    id: "broadcast",
+    title: "Broadcast Notifikasi",
+    subtitle: "Kirim pengumuman real-time ke seluruh perangkat staf toko.",
+    milestone: "Operasional & Notifikasi",
+    capabilities: [
+      "Live preview tampilan notifikasi sebelum dikirim",
+      "Pilihan tipe pemberitahuan (Pengumuman, Penting, Promo, Pemeliharaan)",
+      "Pengiriman pesan instan ke seluruh perangkat staf",
+    ],
+  },
+  akun: {
+    id: "akun",
+    title: "Pengaturan Akun",
+    subtitle: "Kelola kata sandi, tautan Google/email, PIN, dan keamanan sesi.",
+    milestone: "Akun & Keamanan",
+    capabilities: [
+      "Ganti kata sandi dengan indikator kekuatan password",
+      "Tautkan/putus akun Google, ubah email, dan atur PIN kasir",
+      "Pengaturan 2FA, kunci otomatis layar, dan manajemen sesi",
     ],
   },
 }

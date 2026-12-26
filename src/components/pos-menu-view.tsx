@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 import {
   ArrowLeftRightIcon,
   BellRingIcon,
+  BarChart3Icon,
   CalculatorIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -25,6 +26,7 @@ import {
   PrinterIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
+  ShieldCheckIcon,
   SlidersHorizontalIcon,
   StoreIcon,
   UsersIcon,
@@ -116,10 +118,16 @@ export function PosMenuView({
       title: "Pengaturan Sistem & Akun",
       items: [
         {
+          id: "profil-saya",
+          label: "Profil Saya",
+          icon: CircleUserRoundIcon,
+          onClick: () => onNavigate("profil"),
+        },
+        {
           id: "pengaturan-akun",
           label: "Pengaturan Akun",
-          icon: CircleUserRoundIcon,
-          onClick: () => onNavigate("pengguna"),
+          icon: ShieldCheckIcon,
+          onClick: () => onNavigate("akun"),
         },
         {
           id: "pengaturan-aplikasi",
@@ -151,6 +159,12 @@ export function PosMenuView({
           onClick: () => onNavigate("pengguna"),
         },
         {
+          id: "kinerja-staf",
+          label: "Kinerja & Aktivitas Staf",
+          icon: BarChart3Icon,
+          onClick: () => onNavigate("kinerja-staf"),
+        },
+        {
           id: "laba-hpp",
           label: "Laba & HPP Toko",
           icon: CalculatorIcon,
@@ -160,7 +174,7 @@ export function PosMenuView({
           id: "kelola-langganan",
           label: "Kelola Langganan",
           icon: CrownIcon,
-          onClick: () => toast.info("Paket Bisnis Skalabel sedang aktif."),
+          onClick: () => onNavigate("langganan"),
         },
       ],
     },
@@ -183,28 +197,26 @@ export function PosMenuView({
           id: "notifikasi-pengingat",
           label: "Notifikasi & Pengingat",
           icon: BellRingIcon,
-          onClick: () =>
-            toast.info("Pengingat stok rendah & sync aktif otomatis."),
+          onClick: () => onNavigate("pengingat"),
         },
         {
           id: "broadcast-notifikasi",
           label: "Broadcast Notifikasi",
           icon: MegaphoneIcon,
-          onClick: () =>
-            toast.info("Fitur broadcast akan tersedia saat terhubung ke server."),
+          onClick: () => onNavigate("broadcast"),
         },
       ],
     },
   ]
 
   return (
-    <div className="flex flex-col gap-5 px-4 lg:px-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 lg:px-6">
       {/* Kartu Profil & Toko Aktif */}
       <div className="overflow-hidden rounded-[24px] border border-neutral-100 bg-white shadow-[0_3px_16px_rgba(0,0,0,0.03)] dark:border-border dark:bg-card">
         {/* Baris Profil */}
         <button
           type="button"
-          onClick={() => onNavigate("pengguna")}
+          onClick={() => onNavigate("profil")}
           className="flex w-full items-center gap-4 px-4 py-4 text-left transition-colors hover:bg-neutral-50/70 active:bg-neutral-100/70 dark:hover:bg-accent/50"
         >
           <div className="relative shrink-0">

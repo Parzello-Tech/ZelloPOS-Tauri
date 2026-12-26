@@ -590,8 +590,18 @@ export function PosCashierView({
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleBarcodeEnter}
               placeholder="Cari produk..."
-              className="h-12 rounded-full border border-neutral-200/80 bg-white pr-4 pl-11 text-[15px] shadow-[0_2px_10px_rgba(0,0,0,0.02)] placeholder:text-neutral-500 focus-visible:border-[#A3E60D] focus-visible:ring-[#A3E60D]/30 dark:border-border dark:bg-card"
+              className="h-12 rounded-full border border-neutral-200/80 bg-white pr-10 pl-11 text-[15px] shadow-[0_2px_10px_rgba(0,0,0,0.02)] placeholder:text-neutral-500 focus-visible:border-[#A3E60D] focus-visible:ring-[#A3E60D]/30 dark:border-border dark:bg-card"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Hapus pencarian"
+                className="absolute top-1/2 right-3 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
+              >
+                <XIcon className="size-3.5 stroke-[2.2]" />
+              </button>
+            )}
           </div>
           <button
             type="button"

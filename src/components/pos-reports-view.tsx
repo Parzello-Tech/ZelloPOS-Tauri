@@ -1,28 +1,14 @@
 import * as React from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
+import { PageAppBar } from "@/components/page-app-bar"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -31,12 +17,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import {
   formatRupiah,
   type PosProduct,
   type PosStockMovement,
 } from "@/lib/pos-catalog"
+import { cn } from "@/lib/utils"
 import {
   DownloadIcon,
   FileSpreadsheetIcon,
@@ -44,7 +31,7 @@ import {
   TrendingUpIcon,
 } from "lucide-react"
 
-type ReportPeriod = "today" | "7d" | "30d"
+type ReportPeriod = "all" | "today" | "7d" | "30d"
 
 interface DailyRecapRow {
   date: string
@@ -213,16 +200,25 @@ function downloadCsvFile(filename: string, headers: string[], rows: (string | nu
 export function PosReportsView({
   products,
   stockMovements,
+  onBack,
 }: {
   products: PosProduct[]
   stockMovements: PosStockMovement[]
+  onBack?: () => void
 }) {
-  const [period, setPeriod] = React.useState<ReportPeriod>("today")
+  const [period, setPeriod] = React.useState<ReportPeriod>("all")
   const [activeTab, setActiveTab] = React.useState<
     "harian" | "produk" | "stok"
   >("harian")
 
-  const periodFactor = period === "today" ? 1 : period === "7d" ? 7 : 30
+  const periodLabel =
+    period === "all"
+      ? "Semua Waktu"
+      : period === "today"
+        ? "Hari Ini"
+        : period === "7d"
+          ? "7 Hari"
+          : "30 Hari"
 
   const recapRows = React.useMemo(() => {
     if (period === "today") return DAILY_RECAP_DATA.slice(0, 1)
@@ -235,30 +231,24 @@ export function PosReportsView({
     const baseDiscount = DAILY_RECAP_DATA.reduce((s, r) => s + r.discount, 0)
     const baseTax = DAILY_RECAP_DATA.reduce((s, r) => s + r.tax, 0)
 
+    const scale =
+      period === "today" ? null : period === "7d" ? 1 : period === "30d" ? 4.1 : 12
     const netSales =
-      period === "today"
+      scale === null
         ? DAILY_RECAP_DATA[0].netTotal
-        : period === "7d"
-          ? baseNet
-          : Math.round(baseNet * 4.1)
+        : Math.round(baseNet * scale)
     const transactions =
-      period === "today"
+      scale === null
         ? DAILY_RECAP_DATA[0].transactions
-        : period === "7d"
-          ? baseTx
-          : Math.round(baseTx * 4.1)
+        : Math.round(baseTx * scale)
     const totalDiscount =
-      period === "today"
+      scale === null
         ? DAILY_RECAP_DATA[0].discount
-        : period === "7d"
-          ? baseDiscount
-          : Math.round(baseDiscount * 4.1)
+        : Math.round(baseDiscount * scale)
     const totalTax =
-      period === "today"
+      scale === null
         ? DAILY_RECAP_DATA[0].tax
-        : period === "7d"
-          ? baseTax
-          : Math.round(baseTax * 4.1)
+        : Math.round(baseTax * scale)
     const estimatedProfit = Math.round(netSales * 0.42)
     const avgBasket = transactions > 0 ? Math.round(netSales / transactions) : 0
 
@@ -273,7 +263,8 @@ export function PosReportsView({
   }, [period])
 
   const topProducts = React.useMemo(() => {
-    const multiplier = period === "today" ? 1 : period === "7d" ? 6.5 : 26
+    const multiplier =
+      period === "today" ? 1 : period === "7d" ? 6.5 : period === "30d" ? 26 : 75
     return TOP_PRODUCTS_TODAY.map((row) => ({
       ...row,
       qtySold: Math.round(row.qtySold * multiplier),
@@ -370,359 +361,427 @@ export function PosReportsView({
   }
 
   return (
-    <div className="space-y-4 px-4 lg:px-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pb-8 lg:px-6">
+      <PageAppBar
+        title="Laba & HPP Toko"
+        centerTitle
+        backIcon="arrow"
+        onBack={onBack}
+        backAriaLabel="Kembali"
+      />
+
       {/* Toolbar Periode & Ekspor */}
-      <Card>
-        <CardContent className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
-          <div>
-            <div className="text-base font-semibold">
-              Laporan Penjualan & Ekspor Data
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Rekap omzet, metode pembayaran, produk terlaris, dan mutasi stok (
-              {products.filter((p) => !p.archived).length} produk aktif)
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={period}
-              onValueChange={(v) => {
-                if (v === "today" || v === "7d" || v === "30d") setPeriod(v)
-              }}
-            >
-              <SelectTrigger className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="today">Hari Ini</SelectItem>
-                <SelectItem value="7d">7 Hari Terakhir</SelectItem>
-                <SelectItem value="30d">30 Hari Terakhir</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button variant="outline" size="sm" onClick={handleExportActiveCsv}>
-              <FileSpreadsheetIcon className="size-4" />
-              Ekspor CSV / Excel
-            </Button>
-            <Button size="sm" onClick={handlePrintPdf}>
-              <PrinterIcon className="size-4" />
-              Cetak / PDF
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+          {[
+            { id: "all", label: "Semua" },
+            { id: "today", label: "Hari Ini" },
+            { id: "7d", label: "7 Hari" },
+            { id: "30d", label: "30 Hari" },
+          ].map((opt) => {
+            const isActive = period === opt.id
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPeriod(opt.id as ReportPeriod)}
+                className={cn(
+                  "h-9 rounded-full px-4 text-[12.5px] font-semibold transition-all active:scale-95",
+                  isActive
+                    ? "bg-neutral-950 text-white dark:bg-foreground dark:text-background"
+                    : "border border-neutral-200/80 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
+                )}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportActiveCsv}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+          >
+            <FileSpreadsheetIcon className="size-3.5 text-[#6FA800]" />
+            <span>Ekspor CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintPdf}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[12px] bg-[#A3E60D] px-3.5 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
+          >
+            <PrinterIcon className="size-3.5 stroke-[2.2]" />
+            <span>Cetak / PDF</span>
+          </button>
+        </div>
+      </div>
 
       {/* KPI Laporan */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Total Omzet Bersih</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {formatRupiah(kpi.netSales)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <div className="rounded-[18px] border border-neutral-100 bg-white p-4 transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+              Omzet Bersih
+            </span>
+            <span className="h-1 w-5 rounded-full bg-[#9DE100]" />
+          </div>
+          <p className="mt-1.5 truncate text-[19px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
+            {formatRupiah(kpi.netSales)}
+          </p>
+          <p className="mt-1 truncate text-[11px] text-neutral-500 dark:text-muted-foreground">
             Rata-rata {formatRupiah(kpi.avgBasket)} / struk
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Jumlah Transaksi</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {kpi.transactions} Struk
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
-            <TrendingUpIcon className="size-3.5" />
-            <span>Periode {periodFactor === 1 ? "Hari Ini" : `${periodFactor} Hari`}</span>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Estimasi Laba Kotor</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {formatRupiah(kpi.estimatedProfit)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
+          </p>
+        </div>
+
+        <div className="rounded-[18px] border border-neutral-100 bg-white p-4 transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+              Transaksi
+            </span>
+            <span className="h-1 w-5 rounded-full bg-[#3B82F6]" />
+          </div>
+          <p className="mt-1.5 text-[19px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
+            {kpi.transactions} Struk
+          </p>
+          <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+            <TrendingUpIcon className="size-3" />
+            <span>{periodLabel}</span>
+          </p>
+        </div>
+
+        <div className="rounded-[18px] border border-neutral-100 bg-white p-4 transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+              Est. Laba Kotor
+            </span>
+            <span className="h-1 w-5 rounded-full bg-[#10B981]" />
+          </div>
+          <p className="mt-1.5 truncate text-[19px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
+            {formatRupiah(kpi.estimatedProfit)}
+          </p>
+          <p className="mt-1 text-[11px] text-neutral-500 dark:text-muted-foreground">
             Margin kotor estimasi ~42%
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Diskon & Pajak (PPN)</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {formatRupiah(kpi.totalTax)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Total diskon: {formatRupiah(kpi.totalDiscount)}
-          </CardContent>
-        </Card>
+          </p>
+        </div>
+
+        <div className="rounded-[18px] border border-neutral-100 bg-white p-4 transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+              Pajak &amp; Diskon
+            </span>
+            <span className="h-1 w-5 rounded-full bg-[#F59E0B]" />
+          </div>
+          <p className="mt-1.5 truncate text-[19px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
+            {formatRupiah(kpi.totalTax)}
+          </p>
+          <p className="mt-1 truncate text-[11px] text-neutral-500 dark:text-muted-foreground">
+            Diskon: {formatRupiah(kpi.totalDiscount)}
+          </p>
+        </div>
       </div>
 
       {/* Grafik & Rincian Metode Pembayaran */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
-          <CardHeader>
-            <CardTitle className="text-base">
-              Grafik Penjualan Tunai vs Non-Tunai
-            </CardTitle>
-            <CardDescription>
+        <div className="rounded-[22px] border border-neutral-100 bg-white p-5 lg:col-span-7 dark:border-border dark:bg-card">
+          <div className="mb-4">
+            <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Tunai vs Non-Tunai
+            </h2>
+            <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
               Perbandingan omzet harian berdasarkan metode pembayaran
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ChartContainer config={chartConfig} className="h-[240px] w-full">
-              <BarChart data={[...DAILY_RECAP_DATA].reverse()}>
-                <CartesianGrid vertical={false} />
-                <XAxis
-                  dataKey="date"
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(val) =>
-                    new Date(val).toLocaleDateString("id-ID", {
-                      day: "numeric",
-                      month: "short",
-                    })
-                  }
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  width={56}
-                  tickFormatter={(v) => `${Math.round(Number(v) / 1000000)}jt`}
-                />
-                <ChartTooltip
-                  content={
-                    <ChartTooltipContent
-                      formatter={(value, name) => (
-                        <div className="flex w-full items-center justify-between gap-4">
-                          <span className="text-muted-foreground">
-                            {name === "cash" ? "Tunai" : "Non-Tunai"}
-                          </span>
-                          <span className="font-mono font-medium tabular-nums">
-                            {formatRupiah(Number(value))}
-                          </span>
-                        </div>
-                      )}
-                    />
-                  }
-                />
-                <Bar
-                  dataKey="cash"
-                  fill="var(--color-cash)"
-                  radius={[4, 4, 0, 0]}
-                />
-                <Bar
-                  dataKey="nonCash"
-                  fill="var(--color-nonCash)"
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            </ChartContainer>
-          </CardContent>
-        </Card>
+            </p>
+          </div>
+          <ChartContainer config={chartConfig} className="h-[230px] w-full">
+            <BarChart data={[...DAILY_RECAP_DATA].reverse()}>
+              <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.4} />
+              <XAxis
+                dataKey="date"
+                tickLine={false}
+                axisLine={false}
+                tick={{ fontSize: 11 }}
+                tickFormatter={(val) =>
+                  new Date(val).toLocaleDateString("id-ID", {
+                    day: "numeric",
+                    month: "short",
+                  })
+                }
+              />
+              <YAxis
+                tickLine={false}
+                axisLine={false}
+                width={48}
+                tick={{ fontSize: 11 }}
+                tickFormatter={(v) => `${Math.round(Number(v) / 1000000)}jt`}
+              />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    formatter={(value, name) => (
+                      <div className="flex w-full items-center justify-between gap-4">
+                        <span className="text-muted-foreground">
+                          {name === "cash" ? "Tunai" : "Non-Tunai"}
+                        </span>
+                        <span className="font-mono font-medium tabular-nums">
+                          {formatRupiah(Number(value))}
+                        </span>
+                      </div>
+                    )}
+                  />
+                }
+              />
+              <Bar
+                dataKey="cash"
+                fill="var(--color-cash)"
+                radius={[6, 6, 0, 0]}
+              />
+              <Bar
+                dataKey="nonCash"
+                fill="var(--color-nonCash)"
+                radius={[6, 6, 0, 0]}
+              />
+            </BarChart>
+          </ChartContainer>
+        </div>
 
-        <Card className="lg:col-span-5">
-          <CardHeader>
-            <CardTitle className="text-base">
-              Ringkasan Metode Pembayaran
-            </CardTitle>
-            <CardDescription>
+        <div className="rounded-[22px] border border-neutral-100 bg-white p-5 lg:col-span-5 dark:border-border dark:bg-card">
+          <div className="mb-4">
+            <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Metode Pembayaran
+            </h2>
+            <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
               Rincian pemasukan pada periode terpilih
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
+            </p>
+          </div>
+          <div className="space-y-2.5">
             {paymentSummary.map((item) => (
               <div
                 key={item.method}
-                className="flex items-center justify-between rounded-lg border px-3 py-2.5"
+                className="flex items-center justify-between rounded-[14px] border border-neutral-100 bg-neutral-50/60 px-3.5 py-2.5 dark:border-border dark:bg-muted/40"
               >
                 <div>
-                  <div className="text-sm font-medium">{item.method}</div>
-                  <div className="text-xs text-muted-foreground">
+                  <p className="text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
+                    {item.method}
+                  </p>
+                  <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
                     {item.count} transaksi
-                  </div>
+                  </p>
                 </div>
                 <div className="text-right">
-                  <div className="text-sm font-semibold tabular-nums">
+                  <p className="text-[13.5px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
                     {formatRupiah(item.amount)}
-                  </div>
-                  <Badge variant="secondary" className="text-[10px]">
+                  </p>
+                  <span className="inline-block rounded-full bg-[#F2FBE0] px-2 py-0.5 text-[10px] font-bold text-[#3F6212] tabular-nums dark:bg-lime-500/20 dark:text-lime-300">
                     {item.share}
-                  </Badge>
+                  </span>
                 </div>
               </div>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
-      {/* Tabel Detail Laporan */}
-      <Card>
-        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      {/* Detail Rekap & Ekspor */}
+      <div className="space-y-4 rounded-[22px] border border-neutral-100 bg-white p-5 dark:border-border dark:bg-card">
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div>
-            <CardTitle className="text-base">Detail Rekap & Ekspor</CardTitle>
-            <CardDescription>
-              Pilih tab laporan lalu klik Ekspor CSV untuk mengunduh data
-            </CardDescription>
+            <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Detail Rekap &amp; Ekspor
+            </h2>
+            <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
+              {products.filter((p) => !p.archived).length} produk aktif dalam
+              rekap laporan
+            </p>
           </div>
-          <Button variant="outline" size="sm" onClick={handleExportActiveCsv}>
-            <DownloadIcon className="size-4" />
-            Ekspor Tab Ini
-          </Button>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Tabs
-            value={activeTab}
-            onValueChange={(v) =>
-              setActiveTab(v as "harian" | "produk" | "stok")
-            }
+          <button
+            type="button"
+            onClick={handleExportActiveCsv}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[12px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
           >
-            <TabsList>
-              <TabsTrigger value="harian">Rekap Harian</TabsTrigger>
-              <TabsTrigger value="produk">Produk Terlaris</TabsTrigger>
-              <TabsTrigger value="stok">
-                Mutasi Stok ({stockMovements.length})
-              </TabsTrigger>
-            </TabsList>
+            <DownloadIcon className="size-3.5" />
+            <span>Ekspor Tab Ini</span>
+          </button>
+        </div>
 
-            <TabsContent value="harian" className="pt-2">
-              <div className="overflow-hidden rounded-lg border">
-                <Table>
-                  <TableHeader className="bg-muted/50">
-                    <TableRow>
-                      <TableHead>Tanggal</TableHead>
-                      <TableHead className="text-right">Struk</TableHead>
-                      <TableHead className="text-right">Tunai</TableHead>
-                      <TableHead className="text-right">Non-Tunai</TableHead>
-                      <TableHead className="text-right">Diskon</TableHead>
-                      <TableHead className="text-right">Pajak</TableHead>
-                      <TableHead className="text-right">Total Bersih</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {recapRows.map((row) => (
-                      <TableRow key={row.date}>
-                        <TableCell className="font-medium tabular-nums">
-                          {new Date(row.date).toLocaleDateString("id-ID", {
-                            day: "2-digit",
-                            month: "short",
-                            year: "numeric",
-                          })}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {row.transactions}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {formatRupiah(row.cash)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {formatRupiah(row.nonCash)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums text-muted-foreground">
-                          -{formatRupiah(row.discount)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums text-muted-foreground">
-                          {formatRupiah(row.tax)}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums">
-                          {formatRupiah(row.netTotal)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </TabsContent>
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as "harian" | "produk" | "stok")}
+        >
+          <div
+            role="tablist"
+            aria-label="Tab detail laporan"
+            className="grid w-full grid-cols-3 gap-1 rounded-[14px] bg-[#EEF1F4] p-1 dark:bg-muted"
+          >
+            {(
+              [
+                { id: "harian", label: "Rekap Harian" },
+                { id: "produk", label: "Produk Terlaris" },
+                { id: "stok", label: `Mutasi Stok (${stockMovements.length})` },
+              ] as const
+            ).map((tab) => {
+              const isActive = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={cn(
+                    "flex h-9 items-center justify-center rounded-[11px] px-2 text-[12.5px] whitespace-nowrap transition-all active:scale-[0.98]",
+                    isActive
+                      ? "bg-white font-bold text-neutral-950 shadow-sm dark:bg-card dark:text-foreground"
+                      : "font-medium text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground"
+                  )}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
 
-            <TabsContent value="produk" className="pt-2">
-              <div className="overflow-hidden rounded-lg border">
-                <Table>
-                  <TableHeader className="bg-muted/50">
-                    <TableRow>
-                      <TableHead>SKU</TableHead>
-                      <TableHead>Produk</TableHead>
-                      <TableHead>Kategori</TableHead>
-                      <TableHead className="text-right">Qty Terjual</TableHead>
-                      <TableHead className="text-right">Omzet</TableHead>
-                      <TableHead className="text-right">Est. Laba</TableHead>
+          <TabsContent value="harian" className="pt-3">
+            <div className="overflow-x-auto rounded-[16px] border border-neutral-100 dark:border-border">
+              <Table>
+                <TableHeader className="bg-neutral-50/80 dark:bg-muted/40">
+                  <TableRow>
+                    <TableHead>Tanggal</TableHead>
+                    <TableHead className="text-right">Struk</TableHead>
+                    <TableHead className="text-right">Tunai</TableHead>
+                    <TableHead className="text-right">Non-Tunai</TableHead>
+                    <TableHead className="text-right">Diskon</TableHead>
+                    <TableHead className="text-right">Pajak</TableHead>
+                    <TableHead className="text-right">Total Bersih</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {recapRows.map((row) => (
+                    <TableRow key={row.date}>
+                      <TableCell className="font-medium tabular-nums whitespace-nowrap">
+                        {new Date(row.date).toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.transactions}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums whitespace-nowrap">
+                        {formatRupiah(row.cash)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums whitespace-nowrap">
+                        {formatRupiah(row.nonCash)}
+                      </TableCell>
+                      <TableCell className="text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                        -{formatRupiah(row.discount)}
+                      </TableCell>
+                      <TableCell className="text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                        {formatRupiah(row.tax)}
+                      </TableCell>
+                      <TableCell className="text-right font-bold tabular-nums whitespace-nowrap">
+                        {formatRupiah(row.netTotal)}
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {topProducts.map((p) => (
-                      <TableRow key={p.sku}>
-                        <TableCell className="font-mono text-xs">
-                          {p.sku}
-                        </TableCell>
-                        <TableCell className="font-medium">{p.name}</TableCell>
-                        <TableCell>
-                          <Badge variant="secondary">{p.category}</Badge>
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {p.qtySold}
-                        </TableCell>
-                        <TableCell className="text-right font-medium tabular-nums">
-                          {formatRupiah(p.revenue)}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                          {formatRupiah(p.estimatedProfit)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </TabsContent>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
 
-            <TabsContent value="stok" className="pt-2">
-              <div className="overflow-hidden rounded-lg border">
-                <Table>
-                  <TableHeader className="bg-muted/50">
-                    <TableRow>
-                      <TableHead>Waktu</TableHead>
-                      <TableHead>Produk</TableHead>
-                      <TableHead>SKU</TableHead>
-                      <TableHead>Jenis</TableHead>
-                      <TableHead className="text-right">Perubahan</TableHead>
-                      <TableHead className="text-right">Stok Akhir</TableHead>
-                      <TableHead>Catatan</TableHead>
+          <TabsContent value="produk" className="pt-3">
+            <div className="overflow-x-auto rounded-[16px] border border-neutral-100 dark:border-border">
+              <Table>
+                <TableHeader className="bg-neutral-50/80 dark:bg-muted/40">
+                  <TableRow>
+                    <TableHead>SKU</TableHead>
+                    <TableHead>Produk</TableHead>
+                    <TableHead>Kategori</TableHead>
+                    <TableHead className="text-right">Qty</TableHead>
+                    <TableHead className="text-right">Omzet</TableHead>
+                    <TableHead className="text-right">Est. Laba</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {topProducts.map((p) => (
+                    <TableRow key={p.sku}>
+                      <TableCell className="font-mono text-xs whitespace-nowrap">
+                        {p.sku}
+                      </TableCell>
+                      <TableCell className="font-medium whitespace-nowrap">
+                        {p.name}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="secondary" className="rounded-full">
+                          {p.category}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {p.qtySold}
+                      </TableCell>
+                      <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
+                        {formatRupiah(p.revenue)}
+                      </TableCell>
+                      <TableCell className="text-right font-bold text-emerald-600 tabular-nums whitespace-nowrap dark:text-emerald-400">
+                        {formatRupiah(p.estimatedProfit)}
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {stockMovements.map((m) => (
-                      <TableRow key={m.id}>
-                        <TableCell className="tabular-nums text-muted-foreground">
-                          {m.timestamp}
-                        </TableCell>
-                        <TableCell className="font-medium">
-                          {m.productName}
-                          {m.variantName ? ` (${m.variantName})` : ""}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {m.sku}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{m.type}</Badge>
-                        </TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums">
-                          {m.delta > 0 ? `+${m.delta}` : m.delta}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {m.afterStock}
-                        </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {m.note}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </Card>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="stok" className="pt-3">
+            <div className="overflow-x-auto rounded-[16px] border border-neutral-100 dark:border-border">
+              <Table>
+                <TableHeader className="bg-neutral-50/80 dark:bg-muted/40">
+                  <TableRow>
+                    <TableHead>Waktu</TableHead>
+                    <TableHead>Produk</TableHead>
+                    <TableHead>SKU</TableHead>
+                    <TableHead>Jenis</TableHead>
+                    <TableHead className="text-right">Perubahan</TableHead>
+                    <TableHead className="text-right">Stok Akhir</TableHead>
+                    <TableHead>Catatan</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {stockMovements.map((m) => (
+                    <TableRow key={m.id}>
+                      <TableCell className="text-muted-foreground tabular-nums whitespace-nowrap">
+                        {m.timestamp}
+                      </TableCell>
+                      <TableCell className="font-medium whitespace-nowrap">
+                        {m.productName}
+                        {m.variantName ? ` (${m.variantName})` : ""}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs whitespace-nowrap">
+                        {m.sku}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="rounded-full">
+                          {m.type}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right font-bold tabular-nums">
+                        {m.delta > 0 ? `+${m.delta}` : m.delta}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {m.afterStock}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                        {m.note}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
     </div>
   )
 }

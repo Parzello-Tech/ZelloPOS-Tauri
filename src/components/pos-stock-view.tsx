@@ -29,6 +29,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
   SearchIcon,
+  XIcon,
 } from "lucide-react"
 
 type StockStatusFilter = "all" | "safe" | "low" | "empty"
@@ -187,7 +188,8 @@ export function PosStockView({
       {/* Sticky Header Kelola Stok */}
       <PageAppBar
         title="Kelola Stok"
-        subtitle="Pantau dan perbarui stok produk Anda"
+        centerTitle
+        backIcon="arrow"
         onBack={onBack}
         right={
           <button
@@ -210,8 +212,18 @@ export function PosStockView({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama atau SKU..."
-            className="h-11 rounded-[14px] border-neutral-200/80 bg-white pl-10 text-sm dark:border-border dark:bg-card"
+            className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Hapus pencarian"
+              className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
+            >
+              <XIcon className="size-3.5 stroke-[2.2]" />
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -312,7 +324,7 @@ export function PosStockView({
           )}
         </div>
       ) : (
-        <div className="flex flex-col gap-2.5 pb-4">
+        <div className="grid grid-cols-1 gap-2.5 pb-4 lg:grid-cols-2 2xl:grid-cols-3">
           {filteredProducts.map((product) => {
             const isEmpty = product.stock <= 0
             const isLow =
@@ -321,7 +333,7 @@ export function PosStockView({
             return (
               <div
                 key={product.id}
-                className="flex items-center gap-3 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card"
+                className="flex cursor-pointer items-center gap-3 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#B5E354]/80 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] dark:border-border dark:bg-card dark:hover:border-lime-500/40 dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
               >
                 {/* Thumbnail */}
                 <div className="flex size-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[13px] bg-[#F5F7F9] dark:bg-muted">

@@ -628,8 +628,18 @@ export function PosCatalogView({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama atau SKU..."
-            className="h-11 rounded-[14px] border-neutral-200/80 bg-white pl-10 text-sm dark:border-border dark:bg-card"
+            className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Hapus pencarian"
+              className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
+            >
+              <XIcon className="size-3.5 stroke-[2.2]" />
+            </button>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Select
@@ -816,6 +826,7 @@ export function PosCatalogView({
         </div>
       ) : (
         <div className="flex flex-col gap-2.5 pb-20 md:pb-24">
+          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 2xl:grid-cols-3">
           {paginatedProducts.map((product) => {
             const isOut = product.stock <= 0
             const isLow =
@@ -823,7 +834,7 @@ export function PosCatalogView({
             return (
               <div
                 key={product.id}
-                className="flex items-center gap-3.5 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card"
+                className="flex cursor-pointer items-center gap-3.5 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#B5E354]/80 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] dark:border-border dark:bg-card dark:hover:border-lime-500/40 dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
               >
                 <div className="flex size-[58px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-[#F5F7F9] dark:bg-muted">
                   {product.image ? (
@@ -922,6 +933,7 @@ export function PosCatalogView({
               </div>
             )
           })}
+          </div>
 
           {/* Bar Pagination */}
           <div className="mt-2 flex flex-nowrap items-center justify-between gap-2 rounded-[14px] border border-neutral-100 bg-white px-3 py-2 text-[12px] text-neutral-600 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card dark:text-muted-foreground">
@@ -1550,7 +1562,7 @@ export function PosCatalogView({
             <h2 className="px-1 text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
               Daftar Kategori ({categories.length})
             </h2>
-            <div className="flex flex-col gap-2">
+            <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 2xl:grid-cols-3">
               {categories.map((cat) => {
                 const usedCount = products.filter(
                   (p) => p.category === cat
@@ -1560,12 +1572,12 @@ export function PosCatalogView({
                 return (
                   <div
                     key={cat}
-                    className="flex items-center justify-between gap-2 rounded-[18px] border border-neutral-100 bg-white px-4 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card"
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded-[18px] border border-neutral-100 bg-white px-4 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#B5E354]/80 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] dark:border-border dark:bg-card dark:hover:border-lime-500/40 dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
                   >
                     <button
                       type="button"
                       onClick={() => openEditCategoryDrawer(cat)}
-                      className="min-w-0 flex-1 text-left"
+                      className="min-w-0 flex-1 cursor-pointer text-left"
                     >
                       <div className="flex items-center gap-2">
                         <span className="truncate text-[15px] font-bold text-neutral-950 dark:text-foreground">
@@ -1587,7 +1599,7 @@ export function PosCatalogView({
                         aria-label={`Edit kategori ${cat}`}
                         title="Edit & assign produk"
                         onClick={() => openEditCategoryDrawer(cat)}
-                        className="flex size-9 items-center justify-center rounded-xl text-neutral-600 hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
+                        className="flex size-9 cursor-pointer items-center justify-center rounded-xl text-neutral-600 hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
                       >
                         <PencilIcon className="size-4" />
                       </button>
@@ -1623,7 +1635,7 @@ export function PosCatalogView({
                                 : `Kategori "${cat}" dihapus`
                             )
                           }}
-                          className="flex size-9 items-center justify-center rounded-xl text-[#EF4444] hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
+                          className="flex size-9 cursor-pointer items-center justify-center rounded-xl text-[#EF4444] hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
                         >
                           <Trash2Icon className="size-4" />
                         </button>
@@ -1712,8 +1724,18 @@ export function PosCatalogView({
                       value={assignSearchQuery}
                       onChange={(e) => setAssignSearchQuery(e.target.value)}
                       placeholder="Cari produk..."
-                      className="h-10 rounded-[12px] pl-9 text-sm"
+                      className="h-10 rounded-[12px] pr-9 pl-9 text-sm"
                     />
+                    {assignSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setAssignSearchQuery("")}
+                        aria-label="Hapus pencarian"
+                        className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
+                      >
+                        <XIcon className="size-3.5 stroke-[2.2]" />
+                      </button>
+                    )}
                   </div>
 
                   <div className="max-h-[300px] space-y-1.5 overflow-y-auto pr-0.5">
