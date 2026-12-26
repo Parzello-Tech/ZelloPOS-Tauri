@@ -1,0 +1,120 @@
+/**
+ * Service Pengaturan / Informasi Toko terhubung ke SQLite lokal
+ * dan Supabase (`public.stores`).
+ */
+
+import { localDb } from "@/lib/local-db-store"
+import { getSupabaseClient } from "@/lib/supabase-client"
+import {
+  mapDbStoreToSettings,
+  mapSettingsToStorePatch,
+} from "@/lib/supabase-mappers"
+import {
+  DEFAULT_STORE_SETTINGS,
+  type PosStoreSettings,
+} from "@/lib/pos-settings"
+import { type Store, type StoreSettingsJson, type UUID } from "@/types/database"
+
+function isValidUuid(value: string | null | undefined): value is UUID {
+  if (!value) return false
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value
+  )
+}
+
+export async function loadStoreSettingsFromLocal(
+  storeId: string
+): Promise<PosStoreSettings> {
+  const localScoped = localDb.readStoreScopedJson<PosStoreSettings>(
+    "store_settings",
+    storeId
+  )
+  const baseDefaults: PosStoreSettings = {
+    ...DEFAULT_STORE_SETTINGS,
+    ...(localScoped ?? {}),
+  }
+
+  const stores = await localDb.listStores()
+  const activeStore = stores.find((s) => s.id === storeId) ?? null
+  if (!activeStore) return baseDefaults
+
+  return mapDbStoreToSettings(activeStore, baseDefaults)
+}
+
+export async function saveStoreSettingsToSupabase(
+  storeId: string | null | undefined,
+  next: PosStoreSettings
+): Promise<{ synced: boolean; error?: string }> {
+  if (storeId) {
+    localDb.writeStoreScopedJson("store_settings", storeId, next)
+  }
+
+  if (!isValidUuid(storeId)) {
+    return { synced: false }
+  }
+
+  const patch = mapSettingsToStorePatch(next)
+
+  // Update SQLite lokal terlebih dahulu sambil menjaga settings.receipt dll.
+  const stores = await localDb.listStores()
+  const localStore = stores.find((s) => s.id === storeId)
+  const mergedLocalSettings: StoreSettingsJson = {
+    ...(localStore?.settings ?? {}),
+    ...(patch.settings ?? {}),
+  }
+
+  if (localStore) {
+    await localDb.upsertPulledStore({
+      ...localStore,
+      ...patch,
+      settings: mergedLocalSettings,
+    })
+  }
+
+  const supabase = getSupabaseClient()
+  if (!supabase || (typeof navigator !== "undefined" && !navigator.onLine)) {
+    return { synced: false }
+  }
+
+  // Ambil settings terbaru dari Supabase agar settings.receipt & key lain tidak hilang
+  const { data: remoteStore, error: readErr } = await supabase
+    .from("stores")
+    .select("settings")
+    .eq("id", storeId)
+    .maybeSingle()
+
+  if (readErr) {
+    return { synced: false, error: readErr.message }
+  }
+
+  const mergedRemoteSettings: StoreSettingsJson = {
+    ...((remoteStore?.settings as StoreSettingsJson | null) ?? {}),
+    ...(patch.settings ?? {}),
+  }
+
+  const { data: updatedStore, error: updateErr } = await supabase
+    .from("stores")
+    .update({
+      name: patch.name,
+      address: patch.address,
+      phone: patch.phone,
+      logo_url: patch.logo_url,
+      business_type: patch.business_type,
+      province: patch.province,
+      city: patch.city,
+      settings: mergedRemoteSettings,
+    })
+    .eq("id", storeId)
+    .select("*")
+    .maybeSingle()
+
+  if (updateErr) {
+    return { synced: false, error: updateErr.message }
+  }
+
+  if (updatedStore) {
+    await localDb.upsertPulledStore(updatedStore as Store)
+  }
+
+  return { synced: true }
+}

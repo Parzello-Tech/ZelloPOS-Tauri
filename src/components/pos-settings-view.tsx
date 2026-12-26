@@ -1,5 +1,6 @@
 import * as React from "react"
 import { toast } from "sonner"
+import { CachedImage } from "@/components/cached-image"
 import { PageAppBar } from "@/components/page-app-bar"
 import { Button } from "@/components/ui/button"
 import {
@@ -20,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import wilayahData from "@/lib/indonesia-wilayah.json"
 import {
   DEFAULT_STORE_SETTINGS,
   type PosStoreSettings,
@@ -45,69 +47,50 @@ const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
   return `${hh}:${mm}`
 })
 
-const PROVINCE_CITIES: Record<string, string[]> = {
-  Aceh: ["Kota Banda Aceh", "Kota Langsa", "Kota Lhokseumawe", "Aceh Besar"],
-  "Sumatera Utara": ["Kota Medan", "Kota Binjai", "Kota Pematangsiantar", "Deli Serdang"],
-  "Sumatera Barat": ["Kota Padang", "Kota Bukittinggi", "Kota Payakumbuh"],
-  Riau: ["Kota Pekanbaru", "Kota Dumai", "Kampar"],
-  "DKI Jakarta": [
-    "Jakarta Pusat",
-    "Jakarta Selatan",
-    "Jakarta Barat",
-    "Jakarta Timur",
-    "Jakarta Utara",
-  ],
-  "Jawa Barat": ["Kota Bandung", "Kota Bekasi", "Kota Depok", "Kota Bogor", "Kota Cimahi"],
-  "Jawa Tengah": ["Kota Semarang", "Kota Surakarta", "Kota Magelang", "Banyumas"],
-  "DI Yogyakarta": ["Kota Yogyakarta", "Sleman", "Bantul"],
-  "Jawa Timur": ["Kota Surabaya", "Kota Malang", "Kota Kediri", "Sidoarjo"],
-  Banten: ["Kota Tangerang", "Kota Tangerang Selatan", "Kota Serang"],
-  Bali: ["Kota Denpasar", "Badung", "Gianyar"],
-  "Kalimantan Timur": ["Kota Samarinda", "Kota Balikpapan", "Kota Bontang"],
-  "Sulawesi Selatan": ["Kota Makassar", "Kota Parepare", "Gowa"],
-}
+const PROVINCE_CITIES: Record<string, string[]> = Object.fromEntries(
+  wilayahData.provinces.map((prov) => [
+    prov.name,
+    (wilayahData.regencies as Record<string, { code: string; name: string }[]>)[
+      prov.code
+    ]?.map((r) => r.name.trim()) ?? [],
+  ])
+)
 
 const PROVINCES = Object.keys(PROVINCE_CITIES)
 
 function StoreLogoMark({ src }: { src?: string }) {
-  if (src) {
+  const [imgError, setImgError] = React.useState(false)
+
+  React.useEffect(() => {
+    setImgError(false)
+  }, [src])
+
+  if (src && !imgError) {
     return (
-      <img
+      <CachedImage
         src={src}
         alt="Logo toko"
+        loading="eager"
+        onError={() => setImgError(true)}
         className="size-full object-cover"
       />
     )
   }
   return (
-    <svg viewBox="0 0 36 36" fill="none" className="size-9" aria-hidden="true">
-      <defs>
-        <linearGradient id="storeLogoGrad" x1="4" y1="4" x2="32" y2="32">
-          <stop offset="0%" stopColor="#E879F9" />
-          <stop offset="50%" stopColor="#A855F7" />
-          <stop offset="100%" stopColor="#6366F1" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M9 17.5C9 12.25 13.25 8 18.5 8H24.5C26.43 8 28 9.57 28 11.5C28 13.43 26.43 15 24.5 15H17.5C15.57 15 14 16.57 14 18.5"
-        stroke="url(#storeLogoGrad)"
-        strokeWidth="4.2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M27 18.5C27 23.75 22.75 28 17.5 28H11.5C9.57 28 8 26.43 8 24.5C8 22.57 9.57 21 11.5 21H18.5C20.43 21 22 19.43 22 17.5"
-        stroke="url(#storeLogoGrad)"
-        strokeWidth="4.2"
-        strokeLinecap="round"
-      />
-    </svg>
+    <div className="flex size-full items-center justify-center bg-[#9DE100] text-[#0E141B]">
+      <StoreIcon className="size-9 stroke-[2.2]" />
+    </div>
   )
 }
 
 function normalizeSettings(s: PosStoreSettings): PosStoreSettings {
-  const province = s.province && PROVINCE_CITIES[s.province] ? s.province : "DKI Jakarta"
-  const cities = PROVINCE_CITIES[province] ?? []
-  const city = s.city && cities.includes(s.city) ? s.city : (cities[0] ?? "")
+  const province =
+    s.province && PROVINCE_CITIES[s.province] ? s.province : (s.province ?? "")
+  const cities = province ? (PROVINCE_CITIES[province] ?? []) : []
+  const city =
+    s.city && (cities.length === 0 || cities.includes(s.city))
+      ? s.city
+      : (s.city ?? "")
   return {
     ...DEFAULT_STORE_SETTINGS,
     ...s,

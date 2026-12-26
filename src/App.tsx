@@ -170,6 +170,10 @@ import {
   loadReceiptSettingsFromLocalStore,
   saveReceiptSettingsToSupabase,
 } from "@/lib/receipt-service";
+import {
+  loadStoreSettingsFromLocal,
+  saveStoreSettingsToSupabase,
+} from "@/lib/store-service";
 import { loadStoreStaffFromLocal } from "@/lib/staff-service";
 import { runFullSync, startAutoSyncWatcher } from "@/lib/sync-engine";
 import { mapBusinessCategoryToDb } from "@/lib/supabase-mappers";
@@ -552,9 +556,17 @@ export function App() {
 
   const handleSaveStoreSettings = (next: PosStoreSettings) => {
     setStoreSettings(next);
-    localDb.writeStoreScopedJson("store_settings", activeStoreKey, next);
+    setActiveStoreLogoUrl(next.logo || null);
+    void saveStoreSettingsToSupabase(activeStoreKey, next).then((res) => {
+      if (res.error) {
+        toast.error(`Gagal menyimpan informasi toko ke Supabase: ${res.error}`);
+      }
+    });
     try {
       localStorage.setItem("tauri-pos-store-settings", JSON.stringify(next));
+      if (next.storeName.trim()) {
+        localStorage.setItem("tauri-pos-active-outlet", next.storeName.trim());
+      }
     } catch {
       // Abaikan error penyimpanan localStorage
     }
@@ -641,13 +653,10 @@ export function App() {
       );
       setRolePermissions(savedPerms ?? DEFAULT_ROLE_PERMISSIONS);
 
-      const savedStoreSettings = localDb.readStoreScopedJson<PosStoreSettings>(
-        "store_settings",
-        activeStoreKey
-      );
-      if (savedStoreSettings) {
-        setStoreSettings({ ...DEFAULT_STORE_SETTINGS, ...savedStoreSettings });
-      }
+      const loadedStoreSettings =
+        await loadStoreSettingsFromLocal(activeStoreKey);
+      if (cancelled) return;
+      setStoreSettings(loadedStoreSettings);
 
       const savedHardware = localDb.readStoreScopedJson<PosHardwareSettings>(
         "hardware_settings",
@@ -756,12 +765,15 @@ export function App() {
           : INITIAL_POS_CATEGORIES
       );
       setStockMovements(dbStock.map(mapDbStockHistoryToUi));
-      const [loadedReceipt, loadedStaff] = await Promise.all([
-        loadReceiptSettingsFromLocalStore(selectedStoreId),
-        loadStoreStaffFromLocal(selectedStoreId),
-      ]);
+      const [loadedReceipt, loadedStaff, loadedStoreSettings] =
+        await Promise.all([
+          loadReceiptSettingsFromLocalStore(selectedStoreId),
+          loadStoreStaffFromLocal(selectedStoreId),
+          loadStoreSettingsFromLocal(selectedStoreId),
+        ]);
       setReceiptSettings(loadedReceipt.settings);
       setActiveStoreLogoUrl(loadedReceipt.storeLogoUrl);
+      setStoreSettings(loadedStoreSettings);
       if (loadedStaff.users.length > 0) setUsers(loadedStaff.users);
       setActiveStoreInviteCode(loadedStaff.inviteCode);
       setSyncRevision((v) => v + 1);
@@ -775,17 +787,25 @@ export function App() {
     if (!isAuthenticated || !selectedStoreId) return;
     let active = true;
     const refreshFromLocalDb = async () => {
-      const [dbProducts, dbCategories, dbStock, loadedReceipt, loadedStaff] =
-        await Promise.all([
-          localDb.listProducts(selectedStoreId),
-          localDb.listCategories(selectedStoreId),
-          localDb.listStockHistory(selectedStoreId),
-          loadReceiptSettingsFromLocalStore(selectedStoreId),
-          loadStoreStaffFromLocal(selectedStoreId),
-        ]);
+      const [
+        dbProducts,
+        dbCategories,
+        dbStock,
+        loadedReceipt,
+        loadedStaff,
+        loadedStoreSettings,
+      ] = await Promise.all([
+        localDb.listProducts(selectedStoreId),
+        localDb.listCategories(selectedStoreId),
+        localDb.listStockHistory(selectedStoreId),
+        loadReceiptSettingsFromLocalStore(selectedStoreId),
+        loadStoreStaffFromLocal(selectedStoreId),
+        loadStoreSettingsFromLocal(selectedStoreId),
+      ]);
       if (!active) return;
       setReceiptSettings(loadedReceipt.settings);
       setActiveStoreLogoUrl(loadedReceipt.storeLogoUrl);
+      setStoreSettings(loadedStoreSettings);
       if (loadedStaff.users.length > 0) setUsers(loadedStaff.users);
       setActiveStoreInviteCode(loadedStaff.inviteCode);
       const catNameById = new Map(dbCategories.map((c) => [c.id, c.name]));

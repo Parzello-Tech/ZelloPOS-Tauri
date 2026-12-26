@@ -189,13 +189,13 @@ export function mapDbStoreToSettings(
   const settings: StoreSettingsJson = store.settings ?? {}
   return {
     ...defaults,
-    storeName: store.name,
-    address: store.address ?? defaults.address,
-    phone: store.phone ?? defaults.phone,
-    logo: store.logo_url ?? defaults.logo,
+    storeName: store.name ?? "",
+    address: store.address ?? "",
+    phone: store.phone ?? "",
+    logo: store.logo_url ?? "",
     businessType: store.business_type ?? defaults.businessType,
-    province: store.province ?? defaults.province,
-    city: store.city ?? defaults.city,
+    province: store.province ?? "",
+    city: store.city ?? "",
     taxEnabled: settings.financial?.tax_enabled ?? defaults.taxEnabled,
     taxRate: settings.financial?.tax_rate ?? defaults.taxRate,
     autoPrintReceipt:
