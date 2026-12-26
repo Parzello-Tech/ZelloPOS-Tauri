@@ -127,7 +127,10 @@ export async function sendPasswordReset(email: string) {
 
 export async function setupUserPassword(password: string) {
   const supabase = requireSupabase()
-  const { data, error } = await supabase.auth.updateUser({ password })
+  const { data, error } = await supabase.auth.updateUser({
+    password,
+    data: { password_set: true },
+  })
   if (error) throw new Error(error.message)
   return data
 }
@@ -144,6 +147,32 @@ export function isGoogleUser(user: User | null | undefined): boolean {
   const providers = user.app_metadata?.providers
   if (Array.isArray(providers) && providers.includes("google")) return true
   return false
+}
+
+/**
+ * Hanya true jika user masuk lewat Google DAN belum memiliki
+ * identity/provider "email" (password) maupun flag password_set.
+ */
+export function userNeedsPasswordSetup(user: User | null | undefined): boolean {
+  if (!user) return false
+  if (!isGoogleUser(user)) return false
+
+  // Cek app_metadata.providers dari Supabase
+  const providers = user.app_metadata?.providers
+  if (Array.isArray(providers) && providers.includes("email")) return false
+
+  // Cek identities[] dari Supabase (sudah terhubung Email & Google)
+  if (
+    Array.isArray(user.identities) &&
+    user.identities.some((id) => id.provider === "email")
+  ) {
+    return false
+  }
+
+  // Cek flag user_metadata.password_set
+  if (user.user_metadata?.password_set === true) return false
+
+  return true
 }
 
 function generateInviteCode(length = 8): string {
@@ -183,6 +212,7 @@ export async function listMyStores(): Promise<PosOutletItem[]> {
         name: store.name,
         role: roleUpper,
         typeLabel: "Outlet",
+        logoUrl: store.logo_url ?? null,
         hasBrandLogo: Boolean(store.logo_url),
       })
     }
@@ -203,6 +233,7 @@ export async function listMyStores(): Promise<PosOutletItem[]> {
         name: store.name,
         role: "OWNER",
         typeLabel: "Outlet",
+        logoUrl: store.logo_url ?? null,
         hasBrandLogo: Boolean(store.logo_url),
       })
     }
@@ -240,6 +271,7 @@ export async function joinStoreByInviteCode(
     name: storeRow?.name ?? `Outlet ${normalized}`,
     role: "KARYAWAN",
     typeLabel: "Outlet",
+    logoUrl: storeRow?.logo_url ?? null,
     hasBrandLogo: Boolean(storeRow?.logo_url),
   }
 }
@@ -307,6 +339,7 @@ export async function createStoreInSupabase(
     name: storeRow.name,
     role: "OWNER",
     typeLabel: "Outlet",
+    logoUrl: storeRow.logo_url ?? null,
     hasBrandLogo: Boolean(storeRow.logo_url),
   }
 }

@@ -161,8 +161,8 @@ import { localDb } from "@/lib/local-db-store";
 import { getSupabaseClient } from "@/lib/supabase-client";
 import {
   handleOAuthDeepLinkUrl,
-  isGoogleUser,
   signOutSupabase,
+  userNeedsPasswordSetup,
 } from "@/lib/supabase-auth";
 import { runFullSync, startAutoSyncWatcher } from "@/lib/sync-engine";
 import { mapBusinessCategoryToDb } from "@/lib/supabase-mappers";
@@ -363,15 +363,16 @@ export function App() {
 
     let active = true;
 
-    const applySession = (session: { user?: { email?: string; app_metadata?: Record<string, unknown> } } | null) => {
+    const applySession = (session: { user?: { email?: string; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown>; identities?: unknown[] } } | null) => {
       if (!active) return;
       if (session?.user) {
         const userEmail = session.user.email ?? "owner@tauripos.local";
-        const fromGoogle = isGoogleUser(session.user as never);
         const doneKey = `tauri-pos-password-setup-done:${userEmail.toLowerCase()}`;
         let needSetup = false;
         try {
-          needSetup = fromGoogle && localStorage.getItem(doneKey) !== "true";
+          needSetup =
+            userNeedsPasswordSetup(session.user as never) &&
+            localStorage.getItem(doneKey) !== "true";
           localStorage.setItem("tauri-pos-authenticated", "true");
           localStorage.setItem("tauri-pos-auth-email", userEmail);
           if (needSetup) {
@@ -380,7 +381,7 @@ export function App() {
             localStorage.removeItem("tauri-pos-needs-password-setup");
           }
         } catch {
-          needSetup = fromGoogle;
+          needSetup = userNeedsPasswordSetup(session.user as never);
         }
         setAuthEmail(userEmail);
         setIsAuthenticated(true);
@@ -436,13 +437,19 @@ export function App() {
     if (!isTauriRuntime()) return;
     let unlisten: (() => void) | undefined;
     void import("@tauri-apps/plugin-deep-link")
-      .then(({ onOpenUrl }) =>
-        onOpenUrl((urls) => {
+      .then(async ({ getCurrent, onOpenUrl }) => {
+        const startUrls = await getCurrent();
+        if (startUrls && startUrls.length > 0) {
+          for (const url of startUrls) {
+            void handleOAuthDeepLinkUrl(url);
+          }
+        }
+        return onOpenUrl((urls) => {
           for (const url of urls) {
             void handleOAuthDeepLinkUrl(url);
           }
-        })
-      )
+        });
+      })
       .then((fn) => {
         unlisten = fn;
       })

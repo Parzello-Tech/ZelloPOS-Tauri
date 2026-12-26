@@ -28,6 +28,7 @@ export interface PosOutletItem {
   name: string
   role: "OWNER" | "KARYAWAN"
   typeLabel: string
+  logoUrl?: string | null
   hasBrandLogo?: boolean
 }
 
@@ -96,35 +97,29 @@ const INITIAL_OUTLETS: PosOutletItem[] = []
 
 const STORAGE_OUTLETS_KEY = "tauri-pos-outlets"
 
-function BrandLogoCircle() {
+function StoreAvatar({
+  name,
+  logoUrl,
+}: {
+  name: string
+  logoUrl?: string | null
+}) {
+  const [imgError, setImgError] = React.useState(false)
+
+  if (logoUrl && !imgError) {
+    return (
+      <img
+        src={logoUrl}
+        alt={name}
+        onError={() => setImgError(true)}
+        className="size-12 shrink-0 rounded-full border border-neutral-100 object-cover dark:border-border"
+      />
+    )
+  }
+
   return (
-    <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#090B0E] shadow-xs">
-      <svg
-        viewBox="0 0 36 36"
-        fill="none"
-        className="size-7"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="selectStoreBrandGrad" x1="4" y1="4" x2="32" y2="32">
-            <stop offset="0%" stopColor="#E879F9" />
-            <stop offset="50%" stopColor="#A855F7" />
-            <stop offset="100%" stopColor="#6366F1" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M9 17.5C9 12.25 13.25 8 18.5 8H24.5C26.43 8 28 9.57 28 11.5C28 13.43 26.43 15 24.5 15H17.5C15.57 15 14 16.57 14 18.5"
-          stroke="url(#selectStoreBrandGrad)"
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M27 18.5C27 23.75 22.75 28 17.5 28H11.5C9.57 28 8 26.43 8 24.5C8 22.57 9.57 21 11.5 21H18.5C20.43 21 22 19.43 22 17.5"
-          stroke="url(#selectStoreBrandGrad)"
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-      </svg>
+    <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#F6F7F9] text-neutral-900 dark:bg-muted dark:text-foreground">
+      <StoreIcon className="size-[22px] stroke-[1.9]" />
     </div>
   )
 }
@@ -300,13 +295,7 @@ export function PosSelectStoreView({
               onClick={() => onSelectStore(outlet)}
               className="group flex w-full items-center gap-4 rounded-[22px] border border-neutral-100 bg-white px-4 py-3.5 text-left shadow-[0_2px_12px_rgba(0,0,0,0.03)] transition-all hover:border-neutral-200 hover:shadow-[0_4px_16px_rgba(0,0,0,0.05)] active:scale-[0.99] dark:border-border dark:bg-card dark:hover:bg-accent/40"
             >
-              {outlet.hasBrandLogo ? (
-                <BrandLogoCircle />
-              ) : (
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#F6F7F9] text-neutral-900 dark:bg-muted dark:text-foreground">
-                  <StoreIcon className="size-[22px] stroke-[1.9]" />
-                </div>
-              )}
+              <StoreAvatar name={outlet.name} logoUrl={outlet.logoUrl} />
 
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[16px] leading-snug font-bold tracking-tight text-neutral-950 dark:text-foreground">
