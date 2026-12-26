@@ -6,6 +6,14 @@ import { PosCashierView } from "@/components/pos-cashier-view";
 import { PosCatalogView } from "@/components/pos-catalog-view";
 import { PosDashboardView } from "@/components/pos-dashboard-view";
 import { PosHistoryView } from "@/components/pos-history-view";
+import { PosLoginView } from "@/components/pos-login-view";
+import { PosRegisterView } from "@/components/pos-register-view";
+import { PosForgotPasswordView } from "@/components/pos-forgot-password-view";
+import { PosSetupPasswordView } from "@/components/pos-setup-password-view";
+import {
+  PosSelectStoreView,
+  type PosOutletItem,
+} from "@/components/pos-select-store-view";
 import { PosMenuView } from "@/components/pos-menu-view";
 import { PosNotificationsView } from "@/components/pos-notifications-view";
 import { PosProfileView } from "@/components/pos-profile-view";
@@ -99,7 +107,114 @@ function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
 }
 
 export function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    try {
+      return localStorage.getItem("tauri-pos-authenticated") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem("tauri-pos-selected-store-id");
+    } catch {
+      return null;
+    }
+  });
+  const [needsPasswordSetup, setNeedsPasswordSetup] = useState(() => {
+    try {
+      return localStorage.getItem("tauri-pos-needs-password-setup") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [authEmail, setAuthEmail] = useState(() => {
+    try {
+      return localStorage.getItem("tauri-pos-auth-email") ?? "owner@tauripos.local";
+    } catch {
+      return "owner@tauripos.local";
+    }
+  });
+  const [authScreen, setAuthScreen] = useState<
+    "login" | "register" | "forgot"
+  >("login");
   const [activeMenu, setActiveMenu] = useState<PosMenuId>("dashboard");
+
+  const handleLogin = (payload: {
+    email: string;
+    provider: "email" | "google";
+  }) => {
+    setIsAuthenticated(true);
+    setSelectedStoreId(null);
+    setAuthEmail(payload.email);
+
+    let shouldSetupPassword = false;
+    try {
+      const doneKey = `tauri-pos-password-setup-done:${payload.email.toLowerCase()}`;
+      shouldSetupPassword =
+        payload.provider === "google" &&
+        localStorage.getItem(doneKey) !== "true";
+      localStorage.setItem("tauri-pos-authenticated", "true");
+      localStorage.setItem("tauri-pos-auth-email", payload.email);
+      localStorage.removeItem("tauri-pos-selected-store-id");
+      if (shouldSetupPassword) {
+        localStorage.setItem("tauri-pos-needs-password-setup", "true");
+      } else {
+        localStorage.removeItem("tauri-pos-needs-password-setup");
+      }
+    } catch {
+      shouldSetupPassword = payload.provider === "google";
+    }
+    setNeedsPasswordSetup(shouldSetupPassword);
+  };
+
+  const handleFinishPasswordSetup = (markDone: boolean) => {
+    setNeedsPasswordSetup(false);
+    try {
+      localStorage.removeItem("tauri-pos-needs-password-setup");
+      if (markDone) {
+        localStorage.setItem(
+          `tauri-pos-password-setup-done:${authEmail.toLowerCase()}`,
+          "true"
+        );
+      }
+    } catch {
+      // Abaikan error penyimpanan localStorage
+    }
+  };
+
+  const handleSelectStore = (outlet: PosOutletItem) => {
+    setSelectedStoreId(outlet.id);
+    try {
+      localStorage.setItem("tauri-pos-selected-store-id", outlet.id);
+      localStorage.setItem("tauri-pos-active-outlet", outlet.name);
+    } catch {
+      // Abaikan error penyimpanan localStorage
+    }
+  };
+
+  const handleOpenSelectStore = () => {
+    setSelectedStoreId(null);
+    try {
+      localStorage.removeItem("tauri-pos-selected-store-id");
+    } catch {
+      // Abaikan error penyimpanan localStorage
+    }
+  };
+
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+    setSelectedStoreId(null);
+    setNeedsPasswordSetup(false);
+    setAuthScreen("login");
+    try {
+      localStorage.removeItem("tauri-pos-authenticated");
+      localStorage.removeItem("tauri-pos-selected-store-id");
+      localStorage.removeItem("tauri-pos-needs-password-setup");
+    } catch {
+      // Abaikan error penyimpanan localStorage
+    }
+  };
   const navHistoryRef = useRef<PosMenuId[]>([]);
   const [isTxDetailOpen, setIsTxDetailOpen] = useState(false);
   const [historyViewState, setHistoryViewState] = useState<{
@@ -239,6 +354,44 @@ export function App() {
       enableSystem
       disableTransitionOnChange
     >
+      {!isAuthenticated ? (
+        <>
+          {authScreen === "login" ? (
+            <PosLoginView
+              onLogin={handleLogin}
+              onGoRegister={() => setAuthScreen("register")}
+              onGoForgotPassword={() => setAuthScreen("forgot")}
+            />
+          ) : authScreen === "register" ? (
+            <PosRegisterView
+              onRegister={handleLogin}
+              onGoLogin={() => setAuthScreen("login")}
+            />
+          ) : (
+            <PosForgotPasswordView
+              onBackToLogin={() => setAuthScreen("login")}
+            />
+          )}
+          <Toaster position="top-right" />
+        </>
+      ) : needsPasswordSetup ? (
+        <>
+          <PosSetupPasswordView
+            email={authEmail}
+            onComplete={() => handleFinishPasswordSetup(true)}
+            onBack={handleLogout}
+          />
+          <Toaster position="top-right" />
+        </>
+      ) : !selectedStoreId ? (
+        <>
+          <PosSelectStoreView
+            onSelectStore={handleSelectStore}
+            onLogout={handleLogout}
+          />
+          <Toaster position="top-right" />
+        </>
+      ) : (
       <TooltipProvider>
       <SidebarProvider
         style={
@@ -256,6 +409,8 @@ export function App() {
           catalogSubPage={catalogSubPage}
           onOpenProducts={openCatalogList}
           onOpenCategories={() => openCatalogCategories(false)}
+          onOpenSelectStore={handleOpenSelectStore}
+          onLogout={handleLogout}
         />
         <SidebarInset>
           {(activeMenu === "dashboard" ||
@@ -396,6 +551,7 @@ export function App() {
                   <PosMenuView
                     storeName={storeSettings.storeName}
                     onNavigate={navigateTo}
+                    onLogout={handleLogout}
                   />
                 ) : activeMenu === "notifikasi" ? (
                   <PosNotificationsView
@@ -434,6 +590,7 @@ export function App() {
       </SidebarProvider>
       <Toaster position="top-right" />
     </TooltipProvider>
+      )}
     </ThemeProvider>
   );
 }

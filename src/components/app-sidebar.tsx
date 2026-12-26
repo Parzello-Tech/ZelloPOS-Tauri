@@ -33,7 +33,6 @@ import {
   LayoutGridIcon,
   LogOutIcon,
   MenuIcon,
-  PlusIcon,
   PrinterIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
@@ -209,6 +208,8 @@ export function AppSidebar({
   catalogSubPage = "list",
   onOpenProducts,
   onOpenCategories,
+  onOpenSelectStore,
+  onLogout,
   ...props
 }: Omit<React.ComponentProps<typeof Sidebar>, "onSelect"> & {
   activeId: PosMenuId
@@ -217,6 +218,8 @@ export function AppSidebar({
   catalogSubPage?: "list" | "product-form" | "categories"
   onOpenProducts?: () => void
   onOpenCategories?: () => void
+  onOpenSelectStore?: () => void
+  onLogout?: () => void
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const primaryOutlet = storeName?.trim() || "Tauri POS"
@@ -361,20 +364,18 @@ export function AppSidebar({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onClick={() => handleSelect("pengaturan")}
-              className="rounded-xl px-2.5 py-2 text-[13px] font-semibold text-neutral-700 dark:text-foreground"
+              onClick={() => {
+                if (onOpenSelectStore) {
+                  onOpenSelectStore()
+                  if (isMobile) setOpenMobile(false)
+                } else {
+                  handleSelect("pengaturan")
+                }
+              }}
+              className="rounded-xl px-2.5 py-2.5 text-[13px] font-bold text-[#6FA800] focus:bg-[#F2F9E4] dark:text-lime-400"
             >
-              <Settings2Icon className="size-4 text-neutral-400" />
-              <span>Kelola Outlet &amp; Toko</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() =>
-                toast.info("Fitur tambah outlet baru akan terhubung ke backend.")
-              }
-              className="rounded-xl px-2.5 py-2 text-[13px] font-semibold text-[#6FA800] dark:text-lime-400"
-            >
-              <PlusIcon className="size-4" />
-              <span>Tambah Outlet Baru</span>
+              <StoreIcon className="size-4 shrink-0" />
+              <span>Kelola &amp; Pilih Toko</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -528,9 +529,14 @@ export function AppSidebar({
 
           <button
             type="button"
-            onClick={() =>
-              toast.info("Keluar akun belum dihubungkan ke autentikasi.")
-            }
+            onClick={() => {
+              if (onLogout) {
+                onLogout()
+                if (isMobile) setOpenMobile(false)
+              } else {
+                toast.info("Keluar akun belum dihubungkan ke autentikasi.")
+              }
+            }}
             aria-label="Keluar akun"
             className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
           >

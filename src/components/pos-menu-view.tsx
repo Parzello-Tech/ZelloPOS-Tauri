@@ -80,9 +80,11 @@ function StoreLogoMark() {
 export function PosMenuView({
   storeName,
   onNavigate,
+  onLogout,
 }: {
   storeName: string
   onNavigate: (id: PosMenuId) => void
+  onLogout?: () => void
 }) {
   const primaryOutlet = storeName?.trim() || "Tauri POS"
   const [selectedOutlet, setSelectedOutlet] = React.useState(() => {
@@ -345,9 +347,13 @@ export function PosMenuView({
       <div className="space-y-4 pt-1 pb-2">
         <button
           type="button"
-          onClick={() =>
-            toast.info("Keluar aplikasi belum dihubungkan ke autentikasi.")
-          }
+          onClick={() => {
+            if (onLogout) {
+              onLogout()
+            } else {
+              toast.info("Keluar aplikasi belum dihubungkan ke autentikasi.")
+            }
+          }}
           className="h-12 w-full rounded-[14px] bg-[#EF4E4E] text-[15px] font-bold text-white shadow-[0_4px_14px_rgba(239,78,78,0.28)] transition-colors hover:bg-[#E03F3F] active:scale-[0.985]"
         >
           Keluar Aplikasi
