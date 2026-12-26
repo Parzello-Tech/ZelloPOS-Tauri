@@ -156,8 +156,15 @@ import {
   DEFAULT_RECEIPT_SETTINGS,
   type PosReceiptSettings,
 } from "@/lib/pos-receipt";
+import { isTauriRuntime } from "@/lib/local-db";
 import { localDb } from "@/lib/local-db-store";
-import { startAutoSyncWatcher } from "@/lib/sync-engine";
+import { getSupabaseClient } from "@/lib/supabase-client";
+import {
+  handleOAuthDeepLinkUrl,
+  isGoogleUser,
+  signOutSupabase,
+} from "@/lib/supabase-auth";
+import { runFullSync, startAutoSyncWatcher } from "@/lib/sync-engine";
 import { mapBusinessCategoryToDb } from "@/lib/supabase-mappers";
 import {
   mapDbProductToUi,
@@ -235,6 +242,9 @@ export function App() {
       return "owner@tauripos.local";
     }
   });
+  const [checkingSession, setCheckingSession] = useState(() =>
+    Boolean(getSupabaseClient())
+  );
   const [authScreen, setAuthScreen] = useState<
     "login" | "register" | "forgot"
   >("login");
@@ -329,6 +339,7 @@ export function App() {
   };
 
   const handleLogout = () => {
+    void signOutSupabase();
     setIsAuthenticated(false);
     setSelectedStoreId(null);
     setNeedsPasswordSetup(false);
@@ -341,6 +352,106 @@ export function App() {
       // Abaikan error penyimpanan localStorage
     }
   };
+
+  // Cek session Supabase saat startup & pantau perubahan auth (termasuk SIGNED_OUT & Google OAuth)
+  useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      setCheckingSession(false);
+      return;
+    }
+
+    let active = true;
+
+    const applySession = (session: { user?: { email?: string; app_metadata?: Record<string, unknown> } } | null) => {
+      if (!active) return;
+      if (session?.user) {
+        const userEmail = session.user.email ?? "owner@tauripos.local";
+        const fromGoogle = isGoogleUser(session.user as never);
+        const doneKey = `tauri-pos-password-setup-done:${userEmail.toLowerCase()}`;
+        let needSetup = false;
+        try {
+          needSetup = fromGoogle && localStorage.getItem(doneKey) !== "true";
+          localStorage.setItem("tauri-pos-authenticated", "true");
+          localStorage.setItem("tauri-pos-auth-email", userEmail);
+          if (needSetup) {
+            localStorage.setItem("tauri-pos-needs-password-setup", "true");
+          } else {
+            localStorage.removeItem("tauri-pos-needs-password-setup");
+          }
+        } catch {
+          needSetup = fromGoogle;
+        }
+        setAuthEmail(userEmail);
+        setIsAuthenticated(true);
+        setNeedsPasswordSetup(needSetup);
+      } else {
+        setIsAuthenticated(false);
+        setNeedsPasswordSetup(false);
+        try {
+          localStorage.removeItem("tauri-pos-authenticated");
+          localStorage.removeItem("tauri-pos-needs-password-setup");
+        } catch {
+          // Abaikan error penyimpanan localStorage
+        }
+      }
+    };
+
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        applySession(data.session);
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (event === "SIGNED_OUT") {
+          setSelectedStoreId(null);
+          setAuthScreen("login");
+          try {
+            localStorage.removeItem("tauri-pos-selected-store-id");
+          } catch {
+            // Abaikan error penyimpanan localStorage
+          }
+          applySession(null);
+          return;
+        }
+        if (session?.user) {
+          applySession(session);
+        }
+      }
+    );
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Tangkap deep link callback OAuth Google di Tauri Desktop / Android
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | undefined;
+    void import("@tauri-apps/plugin-deep-link")
+      .then(({ onOpenUrl }) =>
+        onOpenUrl((urls) => {
+          for (const url of urls) {
+            void handleOAuthDeepLinkUrl(url);
+          }
+        })
+      )
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => undefined);
+
+    return () => {
+      unlisten?.();
+    };
+  }, []);
   const navHistoryRef = useRef<PosMenuId[]>([]);
   const [isTxDetailOpen, setIsTxDetailOpen] = useState(false);
   const [historyViewState, setHistoryViewState] = useState<{
@@ -581,6 +692,7 @@ export function App() {
   // Auto-sync background saat online & setiap 60 detik
   useEffect(() => {
     if (!isAuthenticated || !selectedStoreId) return;
+    void runFullSync(selectedStoreId);
     return startAutoSyncWatcher(() => selectedStoreId, 60_000);
   }, [isAuthenticated, selectedStoreId]);
 
@@ -622,7 +734,14 @@ export function App() {
       enableSystem
       disableTransitionOnChange
     >
-      {!isAuthenticated ? (
+      {checkingSession ? (
+        <div className="flex min-h-dvh w-full flex-col items-center justify-center gap-3 bg-white text-neutral-950 dark:bg-background dark:text-foreground">
+          <div className="size-8 animate-spin rounded-full border-[3px] border-neutral-200 border-t-[#9AE600]" />
+          <p className="text-[13px] font-medium text-neutral-500">
+            Memeriksa sesi...
+          </p>
+        </div>
+      ) : !isAuthenticated ? (
         <>
           {authScreen === "login" ? (
             <PosLoginView

@@ -16,6 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { setupUserPassword } from "@/lib/supabase-auth"
 import { cn } from "@/lib/utils"
 
 type AuthLang = "ID" | "EN"
@@ -171,7 +172,7 @@ export function PosSetupPasswordView({
     }
   }
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (isSubmitting) return
 
@@ -191,11 +192,18 @@ export function PosSetupPasswordView({
     setError(null)
     setIsSubmitting(true)
 
-    window.setTimeout(() => {
-      setIsSubmitting(false)
+    try {
+      await setupUserPassword(password)
       toast.success(t.success)
       onComplete()
-    }, 350)
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal menyimpan kata sandi."
+      setError(msg)
+      toast.error(msg)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const strengthColor =

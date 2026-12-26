@@ -15,6 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { sendPasswordReset } from "@/lib/supabase-auth"
 import { cn } from "@/lib/utils"
 
 type AuthLang = "ID" | "EN"
@@ -109,7 +110,7 @@ export function PosForgotPasswordView({
     }
   }
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (isSubmitting) return
 
@@ -126,20 +127,33 @@ export function PosForgotPasswordView({
     setError(null)
     setIsSubmitting(true)
 
-    window.setTimeout(() => {
-      setIsSubmitting(false)
+    try {
+      await sendPasswordReset(trimmedEmail)
       setIsSent(true)
       toast.success(t.sentToast)
-    }, 350)
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal mengirim tautan pemulihan."
+      setError(msg)
+      toast.error(msg)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
-  const handleResend = () => {
+  const handleResend = async () => {
     if (isSubmitting) return
     setIsSubmitting(true)
-    window.setTimeout(() => {
-      setIsSubmitting(false)
+    try {
+      await sendPasswordReset(email.trim())
       toast.success(t.resentToast)
-    }, 350)
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal mengirim ulang tautan."
+      toast.error(msg)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (

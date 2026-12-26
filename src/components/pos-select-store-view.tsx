@@ -15,6 +15,11 @@ import {
 } from "@/components/pos-create-store-view"
 import { useAppLang, type AppLang } from "@/hooks/use-app-lang"
 import { localDb } from "@/lib/local-db-store"
+import {
+  createStoreInSupabase,
+  joinStoreByInviteCode,
+  listMyStores,
+} from "@/lib/supabase-auth"
 import { mapBusinessCategoryToDb } from "@/lib/supabase-mappers"
 import { cn } from "@/lib/utils"
 
@@ -149,7 +154,28 @@ export function PosSelectStoreView({
 
   const [inviteOpen, setInviteOpen] = React.useState(false)
   const [inviteCode, setInviteCode] = React.useState("")
+  const [inviteLoading, setInviteLoading] = React.useState(false)
   const [createMode, setCreateMode] = React.useState(false)
+
+  // Muat daftar outlet langsung dari Supabase (merged ke localStorage)
+  React.useEffect(() => {
+    let cancelled = false
+    void listMyStores()
+      .then((remote) => {
+        if (!cancelled && remote.length > 0) {
+          setOutlets(remote)
+          try {
+            localStorage.setItem(STORAGE_OUTLETS_KEY, JSON.stringify(remote))
+          } catch {
+            // Abaikan error localStorage
+          }
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const persistOutlets = (next: PosOutletItem[]) => {
     setOutlets(next)
@@ -160,55 +186,72 @@ export function PosSelectStoreView({
     }
   }
 
-  const handleJoinInvite = (e: React.FormEvent) => {
+  const handleJoinInvite = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (inviteLoading) return
     const code = inviteCode.trim().toUpperCase()
     if (!code) {
       toast.error(t.inviteEmptyError)
       return
     }
-    const joined: PosOutletItem = {
-      id: `invite-${Date.now()}`,
-      name: `Outlet ${code}`,
-      role: "KARYAWAN",
-      typeLabel: "Outlet",
+    setInviteLoading(true)
+    try {
+      const joined = await joinStoreByInviteCode(code)
+      const exists = outlets.some((o) => o.id === joined.id)
+      persistOutlets(exists ? outlets : [...outlets, joined])
+      setInviteCode("")
+      setInviteOpen(false)
+      toast.success(t.inviteJoined(joined.name))
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal bergabung ke toko."
+      toast.error(msg)
+    } finally {
+      setInviteLoading(false)
     }
-    persistOutlets([...outlets, joined])
-    setInviteCode("")
-    setInviteOpen(false)
-    toast.success(t.inviteJoined(joined.name))
   }
 
-  const handleCompleteCreateStore = (payload: CreatedStorePayload) => {
-    const created: PosOutletItem = {
-      id: `store-${Date.now()}`,
-      name: payload.name,
-      role: "OWNER",
-      typeLabel: "Outlet",
+  const handleCompleteCreateStore = async (payload: CreatedStorePayload) => {
+    try {
+      const created = await createStoreInSupabase(payload)
+      const next = [...outlets.filter((o) => o.id !== created.id), created]
+      persistOutlets(next)
+      setCreateMode(false)
+      toast.success(t.storeCreated(created.name))
+      onSelectStore(created)
+    } catch (err) {
+      // Fallback simpan lokal jika sedang offline
+      const msg =
+        err instanceof Error ? err.message : "Gagal membuat toko di server."
+      toast.error(msg)
+      const fallback: PosOutletItem = {
+        id: `store-${Date.now()}`,
+        name: payload.name,
+        role: "OWNER",
+        typeLabel: "Outlet",
+      }
+      void localDb.upsertStore({
+        id: fallback.id,
+        owner_id: null,
+        name: payload.name,
+        address: payload.address,
+        phone: null,
+        email: null,
+        business_type: mapBusinessCategoryToDb(payload.category),
+        country: "Indonesia",
+        province: payload.provinceName,
+        city: payload.regencyName,
+        is_public: false,
+        invite_code: null,
+        logo_url: null,
+        settings: {},
+        created_at: new Date().toISOString(),
+        deleted_at: null,
+      })
+      persistOutlets([...outlets, fallback])
+      setCreateMode(false)
+      onSelectStore(fallback)
     }
-    void localDb.upsertStore({
-      id: created.id,
-      owner_id: null,
-      name: payload.name,
-      address: payload.address,
-      phone: null,
-      email: null,
-      business_type: mapBusinessCategoryToDb(payload.category),
-      country: "Indonesia",
-      province: payload.provinceName,
-      city: payload.regencyName,
-      is_public: false,
-      invite_code: null,
-      logo_url: null,
-      settings: {},
-      created_at: new Date().toISOString(),
-      deleted_at: null,
-    })
-    const next = [...outlets, created]
-    persistOutlets(next)
-    setCreateMode(false)
-    toast.success(t.storeCreated(payload.name))
-    onSelectStore(created)
   }
 
   if (createMode) {
@@ -383,9 +426,10 @@ export function PosSelectStoreView({
 
               <button
                 type="submit"
-                className="flex h-[52px] w-full items-center justify-center rounded-full bg-[#9AE600] text-[15px] font-bold text-neutral-950 transition-all hover:bg-[#8ED600] active:scale-[0.985]"
+                disabled={inviteLoading}
+                className="flex h-[52px] w-full items-center justify-center rounded-full bg-[#9AE600] text-[15px] font-bold text-neutral-950 transition-all hover:bg-[#8ED600] active:scale-[0.985] disabled:opacity-70"
               >
-                {t.inviteSubmit}
+                {inviteLoading ? "..." : t.inviteSubmit}
               </button>
             </form>
           </div>

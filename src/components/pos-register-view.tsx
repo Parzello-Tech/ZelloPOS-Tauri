@@ -14,6 +14,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  signInWithGoogle,
+  signUpWithEmail,
+} from "@/lib/supabase-auth"
 import { cn } from "@/lib/utils"
 
 type AuthLang = "ID" | "EN"
@@ -169,7 +173,7 @@ export function PosRegisterView({
     }
   }
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (isSubmitting || isGoogleLoading) return
 
@@ -196,30 +200,45 @@ export function PosRegisterView({
     setError(null)
     setIsSubmitting(true)
 
-    window.setTimeout(() => {
-      setIsSubmitting(false)
+    try {
+      const data = await signUpWithEmail(trimmedName, trimmedEmail, password)
+      if (!data.session) {
+        toast.info(
+          lang === "ID"
+            ? "Akun dibuat! Silakan verifikasi email Anda sebelum masuk."
+            : "Account created! Please verify your email before signing in."
+        )
+        onGoLogin()
+        return
+      }
       toast.success(t.registerSuccess)
       onRegister({
         fullName: trimmedName,
         email: trimmedEmail,
         provider: "email",
       })
-    }, 350)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal membuat akun."
+      setError(msg)
+      toast.error(msg)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
-  const handleGoogleRegister = () => {
+  const handleGoogleRegister = async () => {
     if (isSubmitting || isGoogleLoading) return
     setError(null)
     setIsGoogleLoading(true)
-    window.setTimeout(() => {
+    try {
+      await signInWithGoogle()
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal memulai daftar Google."
+      setError(msg)
+      toast.error(msg)
       setIsGoogleLoading(false)
-      toast.success(t.googleSuccess)
-      onRegister({
-        fullName: fullName.trim() || "Kasir Utama",
-        email: email.trim() || "owner@tauripos.local",
-        provider: "google",
-      })
-    }, 350)
+    }
   }
 
   return (

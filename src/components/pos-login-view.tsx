@@ -14,6 +14,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  signInWithEmail,
+  signInWithGoogle,
+} from "@/lib/supabase-auth"
 import { cn } from "@/lib/utils"
 
 type LoginLang = "ID" | "EN"
@@ -164,7 +168,7 @@ export function PosLoginView({
     }
   }
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (isSubmitting || isGoogleLoading) return
 
@@ -191,26 +195,32 @@ export function PosLoginView({
       // Abaikan error localStorage
     }
 
-    window.setTimeout(() => {
-      setIsSubmitting(false)
+    try {
+      await signInWithEmail(trimmedEmail, password)
       toast.success(t.loginSuccess)
       onLogin({ email: trimmedEmail, rememberMe, provider: "email" })
-    }, 350)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal masuk."
+      setError(msg)
+      toast.error(msg)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = async () => {
     if (isSubmitting || isGoogleLoading) return
     setError(null)
     setIsGoogleLoading(true)
-    window.setTimeout(() => {
+    try {
+      await signInWithGoogle()
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal memulai login Google."
+      setError(msg)
+      toast.error(msg)
       setIsGoogleLoading(false)
-      toast.success(t.googleSuccess)
-      onLogin({
-        email: email.trim() || "owner@tauripos.local",
-        rememberMe,
-        provider: "google",
-      })
-    }, 350)
+    }
   }
 
   return (
