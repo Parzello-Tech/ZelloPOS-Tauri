@@ -1,4 +1,7 @@
-export type UserRole = "Kasir" | "Supervisor" | "Admin"
+import { type UserRole as SupabaseUserRole } from "@/types/database"
+
+/** Mengikuti CHECK constraint Supabase: public.users.role & public.store_members.role */
+export type UserRole = SupabaseUserRole
 
 export interface PosUser {
   id: string
@@ -78,29 +81,7 @@ export const PERMISSION_LIST: PermissionMeta[] = [
 export type RolePermissionsMap = Record<UserRole, Record<PermissionKey, boolean>>
 
 export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
-  Kasir: {
-    pos_checkout: true,
-    hold_bill: true,
-    large_discount: false,
-    void_transaction: false,
-    refund_transaction: false,
-    manual_drawer: false,
-    manage_catalog_stock: false,
-    view_profit_reports: false,
-    manage_system: false,
-  },
-  Supervisor: {
-    pos_checkout: true,
-    hold_bill: true,
-    large_discount: true,
-    void_transaction: true,
-    refund_transaction: true,
-    manual_drawer: true,
-    manage_catalog_stock: true,
-    view_profit_reports: true,
-    manage_system: false,
-  },
-  Admin: {
+  Owner: {
     pos_checkout: true,
     hold_bill: true,
     large_discount: true,
@@ -111,6 +92,28 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     view_profit_reports: true,
     manage_system: true,
   },
+  Karyawan: {
+    pos_checkout: true,
+    hold_bill: true,
+    large_discount: false,
+    void_transaction: false,
+    refund_transaction: false,
+    manual_drawer: false,
+    manage_catalog_stock: false,
+    view_profit_reports: false,
+    manage_system: false,
+  },
+  Pelanggan: {
+    pos_checkout: false,
+    hold_bill: false,
+    large_discount: false,
+    void_transaction: false,
+    refund_transaction: false,
+    manual_drawer: false,
+    manage_catalog_stock: false,
+    view_profit_reports: false,
+    manage_system: false,
+  },
 }
 
 export const INITIAL_POS_USERS: PosUser[] = [
@@ -118,7 +121,7 @@ export const INITIAL_POS_USERS: PosUser[] = [
     id: "usr-1",
     name: "Kasir Utama",
     username: "admin",
-    role: "Admin",
+    role: "Owner",
     pin: "123456",
     active: true,
     lastLogin: "Hari ini, 20:15",
@@ -127,7 +130,7 @@ export const INITIAL_POS_USERS: PosUser[] = [
     id: "usr-2",
     name: "Rina Wulandari",
     username: "rina.spv",
-    role: "Supervisor",
+    role: "Karyawan",
     pin: "2580",
     active: true,
     lastLogin: "Hari ini, 14:02",
@@ -136,7 +139,7 @@ export const INITIAL_POS_USERS: PosUser[] = [
     id: "usr-3",
     name: "Dimas Pratama",
     username: "dimas.kasir",
-    role: "Kasir",
+    role: "Karyawan",
     pin: "1122",
     active: true,
     lastLogin: "Kemarin, 21:40",
@@ -145,7 +148,7 @@ export const INITIAL_POS_USERS: PosUser[] = [
     id: "usr-4",
     name: "Siti Rahma",
     username: "siti.kasir",
-    role: "Kasir",
+    role: "Karyawan",
     pin: "3344",
     active: false,
     lastLogin: "10 Des 2026",

@@ -55,7 +55,7 @@ interface UserFormState {
 const EMPTY_USER_FORM: UserFormState = {
   name: "",
   username: "",
-  role: "Kasir",
+  role: "Karyawan",
   pin: "",
   active: true,
 }
@@ -79,9 +79,7 @@ function getInitials(name: string) {
 }
 
 function roleDisplayLabel(role: UserRole) {
-  if (role === "Admin") return "Owner"
-  if (role === "Supervisor") return "Supervisor"
-  return "Kasir"
+  return role
 }
 
 export function PosUsersView({
@@ -107,12 +105,12 @@ export function PosUsersView({
   const [deleteTarget, setDeleteTarget] = React.useState<PosUser | null>(null)
 
   const primaryOwnerId = React.useMemo(
-    () => users.find((u) => u.role === "Admin")?.id ?? null,
+    () => users.find((u) => u.role === "Owner")?.id ?? null,
     [users]
   )
 
   const stats = React.useMemo(() => {
-    const ownerCount = users.filter((u) => u.role === "Admin").length
+    const ownerCount = users.filter((u) => u.role === "Owner").length
     const staffCount = users.length - ownerCount
     return { total: users.length, ownerCount, staffCount }
   }, [users])
@@ -120,8 +118,8 @@ export function PosUsersView({
   const filteredUsers = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return users.filter((u) => {
-      if (roleFilter === "owner" && u.role !== "Admin") return false
-      if (roleFilter === "staff" && u.role === "Admin") return false
+      if (roleFilter === "owner" && u.role !== "Owner") return false
+      if (roleFilter === "staff" && u.role === "Owner") return false
       if (!q) return true
       return (
         u.name.toLowerCase().includes(q) ||
@@ -414,8 +412,8 @@ export function PosUsersView({
         <div className="flex flex-col gap-2.5">
           {filteredUsers.map((user) => {
             const isCurrentOwner = user.id === primaryOwnerId
-            const isOwner = user.role === "Admin"
-            const isSupervisor = user.role === "Supervisor"
+            const isOwner = user.role === "Owner"
+            const isSupervisor = false
 
             return (
               <div
@@ -569,10 +567,12 @@ export function PosUsersView({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, role: "Kasir" }))}
+                  onClick={() =>
+                    setForm((prev) => ({ ...prev, role: "Karyawan" }))
+                  }
                   className={cn(
                     "flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2.5 text-left transition-colors active:scale-[0.99]",
-                    form.role !== "Admin"
+                    form.role !== "Owner"
                       ? "border-[#9AD914] bg-[#F8FDF0] dark:border-lime-500/50 dark:bg-lime-500/10"
                       : "border-neutral-200/80 bg-white hover:bg-neutral-50 dark:border-border dark:bg-muted/20"
                   )}
@@ -581,7 +581,7 @@ export function PosUsersView({
                     <MonitorIcon
                       className={cn(
                         "size-4 shrink-0 stroke-[1.9]",
-                        form.role !== "Admin"
+                        form.role !== "Owner"
                           ? "text-[#5C8F00] dark:text-lime-400"
                           : "text-neutral-400"
                       )}
@@ -590,12 +590,12 @@ export function PosUsersView({
                       <p
                         className={cn(
                           "truncate text-[12.5px] font-semibold leading-tight",
-                          form.role !== "Admin"
+                          form.role !== "Owner"
                             ? "text-neutral-950 dark:text-foreground"
                             : "text-neutral-600 dark:text-muted-foreground"
                         )}
                       >
-                        Kasir / Staf
+                        Karyawan
                       </p>
                       {!form.id && (
                         <p className="mt-0.5 truncate text-[10.5px] text-neutral-400">
@@ -604,17 +604,17 @@ export function PosUsersView({
                       )}
                     </div>
                   </div>
-                  {form.role !== "Admin" && (
+                  {form.role !== "Owner" && (
                     <CheckCircle2Icon className="size-4 shrink-0 text-[#6FA800] dark:text-lime-400" />
                   )}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, role: "Admin" }))}
+                  onClick={() => setForm((prev) => ({ ...prev, role: "Owner" }))}
                   className={cn(
                     "flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2.5 text-left transition-colors active:scale-[0.99]",
-                    form.role === "Admin"
+                    form.role === "Owner"
                       ? "border-[#9AD914] bg-[#F8FDF0] dark:border-lime-500/50 dark:bg-lime-500/10"
                       : "border-neutral-200/80 bg-white hover:bg-neutral-50 dark:border-border dark:bg-muted/20"
                   )}
@@ -623,7 +623,7 @@ export function PosUsersView({
                     <ShieldIcon
                       className={cn(
                         "size-4 shrink-0 stroke-[1.9]",
-                        form.role === "Admin"
+                        form.role === "Owner"
                           ? "text-[#5C8F00] dark:text-lime-400"
                           : "text-neutral-400"
                       )}
@@ -632,7 +632,7 @@ export function PosUsersView({
                       <p
                         className={cn(
                           "truncate text-[12.5px] font-semibold leading-tight",
-                          form.role === "Admin"
+                          form.role === "Owner"
                             ? "text-neutral-950 dark:text-foreground"
                             : "text-neutral-600 dark:text-muted-foreground"
                         )}
@@ -646,7 +646,7 @@ export function PosUsersView({
                       )}
                     </div>
                   </div>
-                  {form.role === "Admin" && (
+                  {form.role === "Owner" && (
                     <CheckCircle2Icon className="size-4 shrink-0 text-[#6FA800] dark:text-lime-400" />
                   )}
                 </button>

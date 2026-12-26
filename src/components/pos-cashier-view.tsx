@@ -151,7 +151,7 @@ export function PosCashierView({
   const [currentPage, setCurrentPage] = React.useState(1)
   const [pageSize, setPageSize] = React.useState(12)
   const [paymentMode, setPaymentMode] = React.useState<
-    "tunai" | "qris" | "kartu" | "split"
+    "tunai" | "qris" | "transfer" | "split"
   >("tunai")
   const [cashReceived, setCashReceived] = React.useState<number>(0)
   const [paymentRef, setPaymentRef] = React.useState("")
@@ -463,7 +463,7 @@ export function PosCashierView({
       },
       {
         id: "split-2",
-        method: "QRIS / Transfer",
+        method: "QRIS",
         amount: grandTotal - Math.floor(grandTotal / 2),
         reference: "",
       },
@@ -1288,7 +1288,7 @@ export function PosCashierView({
             <Tabs
               value={paymentMode}
               onValueChange={(v) =>
-                setPaymentMode(v as "tunai" | "qris" | "kartu" | "split")
+                setPaymentMode(v as "tunai" | "qris" | "transfer" | "split")
               }
             >
               <TabsList className="grid w-full grid-cols-4">
@@ -1300,9 +1300,9 @@ export function PosCashierView({
                   <QrCodeIcon className="size-3.5" />
                   QRIS
                 </TabsTrigger>
-                <TabsTrigger value="kartu" className="gap-1 text-xs">
+                <TabsTrigger value="transfer" className="gap-1 text-xs">
                   <CreditCardIcon className="size-3.5" />
-                  Kartu
+                  Transfer
                 </TabsTrigger>
                 <TabsTrigger value="split" className="gap-1 text-xs">
                   <SplitIcon className="size-3.5" />
@@ -1350,13 +1350,13 @@ export function PosCashierView({
               <TabsContent value="qris" className="space-y-3 pt-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="qris-ref">
-                    Nomor Referensi QRIS / Transfer
+                    Nomor Referensi QRIS
                   </Label>
                   <Input
                     id="qris-ref"
                     value={paymentRef}
                     onChange={(e) => setPaymentRef(e.target.value)}
-                    placeholder="Contoh: QRIS-982341 / BCA"
+                    placeholder="Contoh: QRIS-982341"
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -1368,20 +1368,20 @@ export function PosCashierView({
                 </p>
               </TabsContent>
 
-              <TabsContent value="kartu" className="space-y-3 pt-3">
+              <TabsContent value="transfer" className="space-y-3 pt-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="card-ref">
-                    Approval Code / 4 Digit Terakhir Kartu
+                  <Label htmlFor="transfer-ref">
+                    Nomor Referensi / Bank Pengirim
                   </Label>
                   <Input
-                    id="card-ref"
+                    id="transfer-ref"
                     value={paymentRef}
                     onChange={(e) => setPaymentRef(e.target.value)}
-                    placeholder="Contoh: EDC-4421"
+                    placeholder="Contoh: TRF-BCA-4421"
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Tagihan kartu sebesar{" "}
+                  Tagihan transfer sebesar{" "}
                   <span className="font-medium text-foreground">
                     {formatRupiah(grandTotal)}
                   </span>
@@ -1415,10 +1415,8 @@ export function PosCashierView({
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="Tunai">Tunai</SelectItem>
-                            <SelectItem value="QRIS / Transfer">
-                              QRIS / Transfer
-                            </SelectItem>
-                            <SelectItem value="Kartu">Kartu</SelectItem>
+                            <SelectItem value="QRIS">QRIS</SelectItem>
+                            <SelectItem value="Transfer">Transfer</SelectItem>
                           </SelectContent>
                         </Select>
                         <Input

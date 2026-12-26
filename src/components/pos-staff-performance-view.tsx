@@ -132,7 +132,6 @@ function getInitials(name: string) {
 }
 
 function roleLabel(role: string) {
-  if (role === "Admin") return "Owner"
   return role
 }
 

@@ -36,12 +36,17 @@ export interface PosProduct {
   id: string
   name: string
   category: PosCategory
+  categoryId?: string
+  description?: string
   sku: string
   barcode: string
   price: number
   costPrice?: number
   stock: number
   minStock: number
+  isInfiniteStock?: boolean
+  preparationArea?: "Kitchen" | "Bar"
+  discountId?: string
   image?: string
   archived?: boolean
   variants?: PosProductVariant[]
@@ -72,7 +77,8 @@ export interface PosHoldBill {
   taxEnabled: boolean
 }
 
-export type PaymentMethodType = "Tunai" | "QRIS / Transfer" | "Kartu"
+/** Mengikuti CHECK constraint Supabase: public.transactions.payment_method */
+export type PaymentMethodType = "Tunai" | "QRIS" | "Transfer" | "Pending"
 
 export interface SplitPaymentLine {
   id: string

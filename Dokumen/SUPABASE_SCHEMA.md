@@ -131,13 +131,27 @@ Seluruh tabel memiliki **RLS aktif (`rls_enabled = true`)**.
 3. **Status Transaksi**: DB memakai `'Berhasil' | 'Pending' | 'Dibatalkan'`.
 4. **Mutasi Stok**: DB memakai `change_type`: `'sale' | 'manual_addition' | 'manual_reduction' | 'manual_adjustment'`.
 5. **Kolom Ganda Legacy**: `products` memiliki `modal_price` & `cost_price`, serta `category` (text) & `category_id` (uuid). Gunakan `cost_price` dan `category_id` sebagai acuan utama.
-6. **Join Toko via Kode Undangan**: Frontend modal **Gabung ke Toko** sudah cocok 1:1 dengan RPC `join_store_by_code(p_code)`.
-7. **Fitur di DB yang Belum Ada Halaman UI-nya di Tauri POS**:
+6. **Standar Struktur Varian Produk (`products.variants` — `jsonb`)**:
+   - Keputusan arsitektur: tetap menggunakan kolom **`jsonb`** di `public.products` (bukan tabel terpisah) agar selaras dengan RPC yang ada dan ringan untuk sinkronisasi offline-first.
+   - Setiap elemen wajib mengikuti struktur standar (`ProductVariantJson` di [`src/types/database.ts`](../src/types/database.ts)):
+     ```json
+     {
+       "id": "uuid-atau-id-stabil",
+       "name": "Large (Ice)",
+       "sku": "KOP-001-L",
+       "barcode": "8991001000012",
+       "price": 27000,
+       "stock": 10
+     }
+     ```
+   - Untuk varian terpilih di `transaction_items.selected_variants` (`jsonb`), gunakan `SelectedVariantJson` (`id`, `name`, `sku?`, `price`).
+7. **Join Toko via Kode Undangan**: Frontend modal **Gabung ke Toko** sudah cocok 1:1 dengan RPC `join_store_by_code(p_code)`.
+8. **Fitur di DB yang Belum Ada Halaman UI-nya di Tauri POS**:
    - **Manajemen Meja** (`public.tables`)
    - **Reservasi** (`public.reservations`)
    - **Manajemen Pelanggan / CRM** (`public.customers`)
    - **Diskon & Voucher** (`public.discounts`, `public.vouchers`)
    - **Kitchen Display System / KDS** (`products.preparation_area`, `transaction_items.status`)
    - **Manajemen Shift Kasir** (belum ada tabelnya di Supabase juga).
-8. **Catatan Keamanan RLS** (untuk dirapikan sebelum rilis produksi):
+9. **Catatan Keamanan RLS** (untuk dirapikan sebelum rilis produksi):
    - Beberapa tabel (`stores`, `products`, `categories`, `profiles`) saat ini memiliki policy `SELECT` terbuka ke `{public}`. Sebaiknya diperketat sesuai keanggotaan toko (`is_store_member`) dan menggunakan `TO authenticated` dibanding `{public}`.

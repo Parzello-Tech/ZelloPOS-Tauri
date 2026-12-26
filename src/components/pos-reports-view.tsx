@@ -120,9 +120,9 @@ const DAILY_RECAP_DATA: DailyRecapRow[] = [
 
 const PAYMENT_METHOD_SUMMARY = [
   { method: "Tunai", amount: 2150000, count: 32, share: "44%" },
-  { method: "QRIS / Transfer", amount: 1620000, count: 23, share: "33%" },
-  { method: "Kartu (EDC)", amount: 780000, count: 9, share: "16%" },
-  { method: "Split Payment", amount: 300000, count: 4, share: "7%" },
+  { method: "QRIS", amount: 1620000, count: 23, share: "33%" },
+  { method: "Transfer", amount: 780000, count: 9, share: "16%" },
+  { method: "Pending", amount: 300000, count: 4, share: "7%" },
 ]
 
 const TOP_PRODUCTS_TODAY: TopProductRow[] = [

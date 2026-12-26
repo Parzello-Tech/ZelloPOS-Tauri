@@ -58,12 +58,27 @@ export interface StoreSettingsJson {
   }
 }
 
+/**
+ * Standar struktur tiap elemen pada public.products.variants (jsonb[]).
+ * Disimpan sebagai JSONB agar ringkas untuk sinkronisasi offline-first.
+ */
 export interface ProductVariantJson {
-  name?: string
-  price?: number
-  stock?: number
+  id: string
+  name: string
+  sku: string
+  barcode: string
+  price: number
+  stock: number
+}
+
+/**
+ * Standar struktur varian terpilih pada public.transaction_items.selected_variants (jsonb).
+ */
+export interface SelectedVariantJson {
+  id: string
+  name: string
   sku?: string
-  [key: string]: unknown
+  price: number
 }
 
 export interface DiscountAppliedJson {
