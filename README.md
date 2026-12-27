@@ -260,8 +260,77 @@ npm run build
 # Jalankan aplikasi Tauri desktop
 npm run tauri dev
 
-# Build aplikasi Tauri desktop
-npm run tauri build
+# Build aplikasi Tauri desktop (EXE & MSI)
+npx tauri build
+
+# Build aplikasi Tauri Android (APK universal release)
+npx tauri android build --apk
 ```
 
 > Catatan: pada `vite.config.ts`, terdapat peringatan minor Vite v8 mengenai penggunaan `__dirname` (disarankan diganti `import.meta.dirname`). Tidak memengaruhi hasil build.
+
+---
+
+## 9. Catatan Pembaruan (27 Desember 2026)
+
+### A. Sidebar / Drawer
+- Menambahkan kontrol **Tampilan (Terang / Gelap)** berbasis `next-themes` tepat di bawah item **Menu** (`src/components/app-sidebar.tsx`).
+- Memindahkan banner **Paket Langganan** ke bagian bawah tepat setelah kontrol switch tema.
+
+### B. Scan Barcode & Kamera Langsung
+- Mendesain ulang **`src/components/barcode-camera-sheet.tsx`**:
+  - Area kamera atas dengan tombol **senter/flash**, judul **Scan SKU / Barcode**, tombol **ganti kamera**, dan tombol tutup (`X`).
+  - Switch kamera adaptif: tombol sekali ketuk di **Android**, **Dropdown Pilih Kamera** di **Desktop**.
+  - Panel bawah **Sesi Scan Ini** menampilkan item hasil scan secara langsung (thumbnail, harga/varian, kontrol `- / qty / +`, subtotal), **Total Sesi**, dan tombol **Selesai**.
+  - Viewfinder sudut L hijau lime `#9DE100` dengan animasi laser scan (`animate-barcode-scan-line` di `src/App.css`).
+- Menambahkan **`src/components/camera-capture-sheet.tsx`** untuk foto langsung pakai kamera (`getUserMedia` + `ensureAndroidPermission("camera")`), lengkap dengan switch kamera (Android) / dropdown (Desktop), preview, **Foto Ulang**, dan **Pakai Foto**.
+
+### C. Kasir / POS (`src/components/pos-cashier-view.tsx`)
+- **Floating Total Belanja (Mobile)**: dirender via `createPortal(..., document.body)` agar tidak tenggelam di belakang `MobileBottomNav` saat `PullToRefresh` melakukan `transform`, serta menampilkan jumlah item (`Total Belanja (N Item)`).
+- **FAB Mobile**: tombol **Scan Barcode** dan **Tambah Produk Kustom** dipindahkan menjadi FAB di kanan bawah (otomatis naik saat card Total Belanja muncul), sementara di Desktop tetap di baris pencarian.
+- **Kartu Produk Kustom**: disembunyikan di Mobile, dan di Desktop otomatis disembunyikan saat kolom pencarian terisi.
+- **Filter & Ukuran Grid Produk**:
+  - Dropdown **Urutkan Produk** (dengan ikon): *Default*, *Nama (A–Z)*, *Harga Terendah*, *Harga Tertinggi*, *Stok Tertinggi*, *Stok Terendah*.
+  - Dropdown **Ukuran Grid** (dengan ikon, default **Besar**, tersimpan di `localStorage` `tauri-pos-cashier-grid-size`): *Besar* (`2/3` kolom), *Sedang* (`3/4` kolom), *Kecil* (`4/5` kolom) beserta skala teks, padding, radius, dan badge.
+  - Style chip kategori aktif diselaraskan dengan tombol sorting (border `#A3E60D` & latar `#F2FBE0`).
+  - Badge jumlah stok (`{stock} pcs`) dipindahkan ke pojok kiri atas thumbnail produk.
+- **Empty State Pencarian**: tampilan *Produk tidak ditemukan* dilengkapi tombol **Reset Pencarian** dan **Produk Kustom** (pre-fill kata kunci).
+- **Keranjang Transaksi (Desktop & Mobile)**:
+  - Menambahkan **Diskon Transaksi (Global)** dan **Diskon per item** di drawer **Detail Keranjang (Mobile)** beserta thumbnail produk.
+  - Merapikan panel **Keranjang Transaksi (Desktop)** (header `Kosongkan`, kartu item modern, perbaikan `<SelectValue>` diskon ke `Rp`/`%`, footer `Hold` & `Bayar` `h-12`).
+  - Memindahkan tombol **Hold** di Mobile ke sebelah kiri tombol **Bayar**, mengganti posisi atas menjadi **Kosongkan**, serta menambah akses cepat **Hold Bill** ber-badge di baris pencarian Mobile.
+  - Mendesain ulang drawer **Hold Bill** dan menyesuaikan lebar modal **Tambah Produk Kustom** di Desktop.
+  - Menyimpan preferensi checklist **Pajak** per toko di `localStorage` (`tauri-pos-cashier-tax-enabled:${storeId}`).
+- **Modal Pembayaran Transaksi & Sukses**:
+  - Menghapus metode **Split** dan checklist *Cetak Struk / Buka Laci*.
+  - Desain baru: tab **Tunai / QRIS / Transfer**, input & tombol nominal cepat modern, tombol **Selesaikan Transaksi** lebih besar (`h-14 bg-[#A3E60D]`).
+  - **QRIS**: menampilkan gambar QR Code dari Pengaturan Toko (`settings.payment.qris_image_url`).
+  - **QRIS & Transfer**: fitur **Foto Bukti Transfer** (opsional) via kamera langsung atau galeri, otomatis dikompres ke JPEG **`1024px @ 0.62`** (`compressImageToDataUrl`).
+  - **Dialog Transaksi Berhasil!**: menampilkan nomor struk (**8 karakter pertama UUID transaksi**), ringkasan bayar/kembalian, serta tombol **Cetak Struk**, **Lihat Transaksi** (langsung ke halaman Detail Transaksi terkait), dan **Transaksi Baru**.
+
+### D. Pengaturan QRIS & Detail Transaksi
+- **`src/components/pos-settings-view.tsx`**: menambahkan kartu **Kode QRIS Pembayaran** (upload, preview, ganti, hapus) yang dipetakan ke `stores.settings.payment.qris_image_url`.
+- **`src/components/pos-history-view.tsx`**: menampilkan & mengelola **Bukti Transfer** (ambil foto / galeri / hapus) untuk transaksi **Transfer** & **QRIS**; auto-buka detail dari tombol *Lihat Transaksi* tanpa mengganggu tombol **Back** (`handledInitialTxIdRef`).
+
+### E. Model Data, SQLite, Supabase & Sinkronisasi Realtime
+- **Migrasi Supabase (`nolawradcdkemdyumoqs`)**:
+  - `add_transfer_proof_url_to_transactions`: menambah kolom `public.transactions.transfer_proof_url text`.
+  - `add_tax_columns_to_transactions`: menambah kolom `tax_amount numeric DEFAULT 0`, `tax_rate numeric DEFAULT 0`, dan `tax_mode text DEFAULT 'exclusive'`.
+  - `create_get_public_receipt_rpc`: membuat fungsi `SECURITY DEFINER` `public.get_public_receipt(p_transaction_id uuid)` untuk akses baca struk publik yang aman (`anon` & `authenticated`).
+- **SQLite Lokal** (`src-tauri/sql/001_initial_schema.sql` & `src/lib/local-sqlite-driver.ts`): menambahkan kolom `tax_amount`, `tax_rate`, `tax_mode`, dan `transfer_proof_url` beserta migrasi otomatis `ensureColumnExists` untuk database lama; `voucher_info` kini murni khusus voucher.
+- **Storage Bukti Transfer** (`src/lib/supabase-storage.ts`):
+  - Upload ke bucket `store-assets` (`transfer-proofs/{store_id}/proof-{txId}.{ext}`) dengan `upsert: true` untuk mencegah file duplikat.
+  - Menyimpan balik URL publik cloud ke SQLite lokal setelah upload sukses.
+  - Hapus otomatis file lama dari bucket saat bukti transfer dihapus/diganti (`deleteImageAssetByUrl`), sekaligus mengosongkan kolom `transfer_proof_url` menjadi `NULL`.
+- **Sinkronisasi Realtime** (`src/lib/local-db-store.ts` & `src/lib/sync-engine.ts`):
+  - Event `tauri-pos-sync-enqueued` langsung memicu `flushOutboxRealtime()` ketika perangkat **online**, sehingga perubahan langsung terkirim ke Supabase tanpa menunggu interval 3 menit (tetap aman di outbox SQLite saat offline).
+
+### F. Halaman Publik Struk Digital (Vercel)
+- Link QR Code struk online diarahkan ke **`https://parzello-pos.vercel.app/receipt/{uuid}`** (fallback dari `VITE_RECEIPT_BASE_URL`).
+- Menambahkan **`src/components/pos-public-receipt-view.tsx`** (mobile-first & siap cetak/PDF), rute `/receipt/:id` di **`src/main.tsx`** (lazy-loaded tanpa login), dan **`vercel.json`** untuk SPA rewrite di Vercel.
+
+### G. Hasil Build Terbaru (v0.1.0)
+- **Android APK (Universal Release)**: `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk` (`31.25 MB`)
+- **Windows NSIS Installer**: `src-tauri/target/release/bundle/nsis/ZelloPOS_0.1.0_x64-setup.exe` (`2.94 MB`)
+- **Windows MSI Installer**: `src-tauri/target/release/bundle/msi/ZelloPOS_0.1.0_x64_en-US.msi` (`3.86 MB`)
+- **Windows Portable EXE**: `src-tauri/target/release/tauri-pos.exe` (`7.38 MB`)
