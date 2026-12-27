@@ -21,18 +21,18 @@ export interface PosHardwareSettings {
 }
 
 export const DEFAULT_HARDWARE_SETTINGS: PosHardwareSettings = {
-  printerEnabled: true,
+  printerEnabled: false,
   printerConnection: "USB",
-  printerNameOrPort: "EPSON TM-T82 (USB001)",
-  printerIp: "192.168.1.200",
+  printerNameOrPort: "",
+  printerIp: "",
   printerPort: 9100,
-  printerBluetoothAddr: "RPP02N (00:11:22:33:44:55)",
-  paperWidth: "80mm",
+  printerBluetoothAddr: "",
+  paperWidth: "58mm",
   autoCut: true,
-  drawerEnabled: true,
+  drawerEnabled: false,
   drawerTriggerMode: "printer_rj11",
   drawerPin: "pin2",
-  drawerAutoOpenCash: true,
+  drawerAutoOpenCash: false,
   scannerMode: "hid_keyboard",
   scannerSuffix: "Enter",
 }

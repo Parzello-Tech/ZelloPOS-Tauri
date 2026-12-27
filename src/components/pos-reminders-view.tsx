@@ -8,6 +8,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  loadReminders,
+  playReminderSound,
+  saveReminders,
+  type ReminderSettings,
+} from "@/lib/pos-reminders"
 import { cn } from "@/lib/utils"
 import {
   BellIcon,
@@ -19,46 +25,6 @@ import {
   SaveIcon,
   Volume2Icon,
 } from "lucide-react"
-
-const STORAGE_KEY = "tauri-pos-reminders"
-
-interface ReminderSettings {
-  lowStock: boolean
-  lowStockThreshold: number
-  outOfStock: boolean
-  pendingSync: boolean
-  voidAlert: boolean
-  dailySummary: boolean
-  dailySummaryTime: string
-  shiftClosing: boolean
-  subscriptionAlert: boolean
-  soundEnabled: boolean
-  systemPush: boolean
-}
-
-const DEFAULT_REMINDERS: ReminderSettings = {
-  lowStock: true,
-  lowStockThreshold: 5,
-  outOfStock: true,
-  pendingSync: true,
-  voidAlert: true,
-  dailySummary: true,
-  dailySummaryTime: "21:00",
-  shiftClosing: false,
-  subscriptionAlert: true,
-  soundEnabled: true,
-  systemPush: true,
-}
-
-function loadReminders(): ReminderSettings {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return DEFAULT_REMINDERS
-    return { ...DEFAULT_REMINDERS, ...JSON.parse(raw) }
-  } catch {
-    return DEFAULT_REMINDERS
-  }
-}
 
 function ToggleSwitch({
   checked,
@@ -91,11 +57,23 @@ function ToggleSwitch({
   )
 }
 
-export function PosRemindersView({ onBack }: { onBack?: () => void }) {
+export function PosRemindersView({
+  storeId = "default",
+  onBack,
+}: {
+  storeId?: string
+  onBack?: () => void
+}) {
   const [saved, setSaved] = React.useState<ReminderSettings>(() =>
-    loadReminders()
+    loadReminders(storeId)
   )
   const [draft, setDraft] = React.useState<ReminderSettings>(saved)
+
+  React.useEffect(() => {
+    const next = loadReminders(storeId)
+    setSaved(next)
+    setDraft(next)
+  }, [storeId])
 
   const isDirty = React.useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(saved),
@@ -103,18 +81,36 @@ export function PosRemindersView({ onBack }: { onBack?: () => void }) {
   )
 
   const handleSave = () => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
-    } catch {
-      // Abaikan error localStorage
-    }
+    saveReminders(draft, storeId)
     setSaved(draft)
     toast.success("Pengaturan notifikasi & pengingat disimpan")
   }
 
   const handleTestNotification = () => {
+    if (draft.soundEnabled) {
+      playReminderSound()
+    }
+    if (
+      draft.systemPush &&
+      typeof window !== "undefined" &&
+      "Notification" in window
+    ) {
+      if (Notification.permission === "granted") {
+        new Notification("Tauri POS — Notifikasi Uji", {
+          body: `Pengingat stok rendah (ambang ≤ ${draft.lowStockThreshold}) & laporan harian aktif.`,
+        })
+      } else if (Notification.permission === "default") {
+        void Notification.requestPermission().then((perm) => {
+          if (perm === "granted") {
+            new Notification("Tauri POS — Notifikasi Uji", {
+              body: `Pengingat stok rendah (ambang ≤ ${draft.lowStockThreshold}) & laporan harian aktif.`,
+            })
+          }
+        })
+      }
+    }
     toast.success("Notifikasi Uji", {
-      description: "Pengingat stok rendah & laporan harian aktif dengan baik.",
+      description: `Ambang stok rendah ≤ ${draft.lowStockThreshold} • Laporan harian ${draft.dailySummaryTime}.`,
     })
   }
 

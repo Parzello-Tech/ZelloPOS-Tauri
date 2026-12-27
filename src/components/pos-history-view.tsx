@@ -179,6 +179,7 @@ import {
   fetchPosReportSummary,
   formatReportBucketLabel,
   invalidateAnalyticsCache,
+  usePendingTxSyncCount,
   type AnalyticsRangeKey,
   type PosReportSummary,
 } from "@/lib/analytics-service"
@@ -467,6 +468,7 @@ export function PosHistoryView({
   const [rpcAnalytics, setRpcAnalytics] =
     React.useState<PosReportSummary | null>(null)
   const [rpcAnalyticsLoading, setRpcAnalyticsLoading] = React.useState(false)
+  const pendingTxSyncCount = usePendingTxSyncCount(storeId)
 
   const rpcAnalyticsReqIdRef = React.useRef(0)
 
@@ -747,7 +749,17 @@ export function PosHistoryView({
     const displayStore = receiptSettings.storeName.trim() || storeName
     const prefix = receiptSettings.receiptPrefix.trim()
     const displayTxNo = prefix ? `${prefix}${selectedTx.id}` : selectedTx.id
-    const receiptUrl = `https://parzello-pos.vercel.app/receipt/${selectedTx.uuid}`
+    const receiptBase = (
+      import.meta.env.VITE_RECEIPT_BASE_URL as string | undefined
+    )?.trim()
+    const siteBase = receiptSettings.website.trim()
+    const receiptUrl = receiptBase
+      ? `${receiptBase.replace(/\/$/, "")}/receipt/${selectedTx.uuid}`
+      : siteBase
+        ? siteBase.startsWith("http")
+          ? siteBase
+          : `https://${siteBase}`
+        : `TAURIPOS:${selectedTx.uuid}:${selectedTx.amount}`
     const receiptText = [
       displayStore,
       receiptSettings.showAddress ? receiptSettings.storeAddress : "",
@@ -2132,6 +2144,11 @@ export function PosHistoryView({
                 <p className="mt-0.5 text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
                   {analytics.subtitle}
                 </p>
+                {rpcAnalytics && pendingTxSyncCount > 0 && (
+                  <p className="mt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                    {pendingTxSyncCount} transaksi lokal belum tersinkron ke cloud
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button

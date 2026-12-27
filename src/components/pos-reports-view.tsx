@@ -36,6 +36,7 @@ import {
   fetchPosReportSummary,
   formatReportBucketDate,
   formatReportBucketLabel,
+  usePendingTxSyncCount,
   type PosReportSummary,
 } from "@/lib/analytics-service"
 
@@ -117,6 +118,7 @@ export function PosReportsView({
     null
   )
   const [rpcLoading, setRpcLoading] = React.useState(false)
+  const pendingTxSyncCount = usePendingTxSyncCount(storeId)
 
   React.useEffect(() => {
     let cancelled = false
@@ -477,6 +479,11 @@ export function PosReportsView({
       />
 
       {/* Toolbar Periode & Ekspor */}
+      {rpcSummary && pendingTxSyncCount > 0 && (
+        <div className="rounded-[14px] border border-amber-200 bg-amber-50 px-3.5 py-2 text-[12px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+          {pendingTxSyncCount} transaksi lokal belum tersinkron ke cloud — angka Cloud RPC akan diperbarui setelah sinkronisasi selesai.
+        </div>
+      )}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
           {[

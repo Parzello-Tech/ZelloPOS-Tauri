@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { setupUserPassword } from "@/lib/supabase-auth"
+import { useAppLang, type AppLang } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 
 type AuthLang = "ID" | "EN"
@@ -94,8 +95,6 @@ const COPY: Record<
   },
 }
 
-const STORAGE_LANG_KEY = "tauri-pos-login-lang"
-
 function GoogleMonochromeIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -144,15 +143,7 @@ export function PosSetupPasswordView({
   onComplete: () => void
   onBack: () => void
 }) {
-  const [lang, setLang] = React.useState<AuthLang>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_LANG_KEY)
-      if (saved === "ID" || saved === "EN") return saved
-    } catch {
-      // Abaikan error localStorage
-    }
-    return "ID"
-  })
+  const [lang, setLang] = useAppLang()
   const [password, setPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
   const [showPassword, setShowPassword] = React.useState(false)
@@ -163,13 +154,8 @@ export function PosSetupPasswordView({
   const t = COPY[lang]
   const strength = getPasswordStrength(password)
 
-  const handleSelectLang = (next: AuthLang) => {
+  const handleSelectLang = (next: AppLang) => {
     setLang(next)
-    try {
-      localStorage.setItem(STORAGE_LANG_KEY, next)
-    } catch {
-      // Abaikan error localStorage
-    }
   }
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {

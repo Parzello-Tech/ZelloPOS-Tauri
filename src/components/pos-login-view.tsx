@@ -18,6 +18,7 @@ import {
   signInWithEmail,
   signInWithGoogle,
 } from "@/lib/supabase-auth"
+import { useAppLang, type AppLang } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 
 type LoginLang = "ID" | "EN"
@@ -100,7 +101,6 @@ const COPY: Record<
 }
 
 const STORAGE_REMEMBER_KEY = "tauri-pos-remember-email"
-const STORAGE_LANG_KEY = "tauri-pos-login-lang"
 
 function GoogleMonochromeIcon({ className }: { className?: string }) {
   return (
@@ -134,15 +134,7 @@ export function PosLoginView({
   onGoRegister?: () => void
   onGoForgotPassword?: () => void
 }) {
-  const [lang, setLang] = React.useState<LoginLang>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_LANG_KEY)
-      if (saved === "ID" || saved === "EN") return saved
-    } catch {
-      // Abaikan error localStorage
-    }
-    return "ID"
-  })
+  const [lang, setLang] = useAppLang()
   const [email, setEmail] = React.useState(() => {
     try {
       return localStorage.getItem(STORAGE_REMEMBER_KEY) ?? ""
@@ -168,13 +160,8 @@ export function PosLoginView({
 
   const t = COPY[lang]
 
-  const handleSelectLang = (next: LoginLang) => {
+  const handleSelectLang = (next: AppLang) => {
     setLang(next)
-    try {
-      localStorage.setItem(STORAGE_LANG_KEY, next)
-    } catch {
-      // Abaikan error localStorage
-    }
   }
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {

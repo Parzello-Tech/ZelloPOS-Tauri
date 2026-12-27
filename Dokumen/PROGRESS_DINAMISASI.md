@@ -2,7 +2,8 @@
 
 **Terakhir diperbarui:** 27 Desember 2026  
 **Status Build Frontend:** `npm run build` (`tsc && vite build`) **LULUS (exit code 0)**  
-**Status Supabase (`nolawradcdkemdyumoqs`):** Migrasi `fix_sync_pos_transaction_and_join_store` & `add_get_pos_report_summary_rpc` **AKTIF**
+**Status Supabase (`nolawradcdkemdyumoqs`):** Migrasi `fix_sync_pos_transaction_and_join_store`, `add_get_pos_report_summary_rpc`, & `harden_public_select_rls` **AKTIF**  
+**Status Build Native:** Windows NSIS/MSI & Android Universal Release APK/AAB **LULUS (exit code 0)**
 
 Dokumen ini mencatat seluruh progres transisi aplikasi **Tauri POS** ke arsitektur **offline-first** dinamis yang terhubung ke **SQLite fisik (`@tauri-apps/plugin-sql`)** dan **Supabase (`nolawradcdkemdyumoqs`)**. Lihat detail audit & checklist lengkap di [`Dokumen/Penyesuaian Dinamis.md`](Penyesuaian%20Dinamis.md).
 

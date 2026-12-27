@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { sendPasswordReset } from "@/lib/supabase-auth"
+import { useAppLang, type AppLang } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 
 type AuthLang = "ID" | "EN"
@@ -78,22 +79,12 @@ const COPY: Record<
   },
 }
 
-const STORAGE_LANG_KEY = "tauri-pos-login-lang"
-
 export function PosForgotPasswordView({
   onBackToLogin,
 }: {
   onBackToLogin: () => void
 }) {
-  const [lang, setLang] = React.useState<AuthLang>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_LANG_KEY)
-      if (saved === "ID" || saved === "EN") return saved
-    } catch {
-      // Abaikan error localStorage
-    }
-    return "ID"
-  })
+  const [lang, setLang] = useAppLang()
   const [email, setEmail] = React.useState("")
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [isSent, setIsSent] = React.useState(false)
@@ -101,13 +92,8 @@ export function PosForgotPasswordView({
 
   const t = COPY[lang]
 
-  const handleSelectLang = (next: AuthLang) => {
+  const handleSelectLang = (next: AppLang) => {
     setLang(next)
-    try {
-      localStorage.setItem(STORAGE_LANG_KEY, next)
-    } catch {
-      // Abaikan error localStorage
-    }
   }
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {

@@ -5,6 +5,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts"
 import {
   fetchPosReportSummary,
   formatReportBucketLabel,
+  usePendingTxSyncCount,
   type AnalyticsRangeKey,
   type PosReportSummary,
 } from "@/lib/analytics-service"
@@ -174,6 +175,7 @@ export function PosDashboardView({
   const [rpcSummary, setRpcSummary] = React.useState<PosReportSummary | null>(
     null
   )
+  const pendingTxSyncCount = usePendingTxSyncCount(storeId)
 
   React.useEffect(() => {
     let cancelled = false
@@ -238,7 +240,7 @@ export function PosDashboardView({
         transaksiValue: rpcSummary.total_transactions.toLocaleString("id-ID"),
         chartSubtitle:
           rpcSummary.total_transactions > 0
-            ? `Tren omzet (${rpcSummary.total_transactions.toLocaleString("id-ID")} transaksi • Cloud RPC)`
+            ? `Tren omzet (${rpcSummary.total_transactions.toLocaleString("id-ID")} transaksi • Cloud RPC)${pendingTxSyncCount > 0 ? ` • ${pendingTxSyncCount} pending lokal` : ""}`
             : base.chartSubtitle,
         chartData,
       }
@@ -286,7 +288,7 @@ export function PosDashboardView({
           : base.chartSubtitle,
       chartData,
     }
-  }, [period, transactions, rpcSummary])
+  }, [period, transactions, rpcSummary, pendingTxSyncCount])
 
   return (
     <div className="flex flex-col gap-6 px-4 lg:px-6">

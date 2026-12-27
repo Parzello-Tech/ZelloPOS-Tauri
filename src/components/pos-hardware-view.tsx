@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { localDb } from "@/lib/local-db-store"
 import {
   type PaperWidth,
   type PosHardwareSettings,
@@ -64,9 +65,17 @@ export function PosHardwareView({
   const [draft, setDraft] = React.useState<PosHardwareSettings>(hardware)
   const [detectedPrinters, setDetectedPrinters] = React.useState<string[]>([])
   const [customPrinters, setCustomPrinters] = React.useState<string[]>(() => {
+    const saved = localDb.readStoreScopedJson<string[]>(
+      "custom_printers",
+      "default"
+    )
+    if (Array.isArray(saved)) return saved
     try {
-      const saved = localStorage.getItem("tauri-pos-custom-printers")
-      if (saved) return JSON.parse(saved)
+      const legacy = localStorage.getItem("tauri-pos-custom-printers")
+      if (legacy) {
+        const parsed = JSON.parse(legacy)
+        if (Array.isArray(parsed)) return parsed
+      }
     } catch {
       // Abaikan error localStorage
     }
@@ -130,8 +139,9 @@ export function PosHardwareView({
     }
     const nextCustom = Array.from(new Set([...customPrinters, name]))
     setCustomPrinters(nextCustom)
+    localDb.writeStoreScopedJson("custom_printers", "default", nextCustom)
     try {
-      localStorage.setItem("tauri-pos-custom-printers", JSON.stringify(nextCustom))
+      localStorage.removeItem("tauri-pos-custom-printers")
     } catch {
       // Abaikan error localStorage
     }

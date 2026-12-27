@@ -11,7 +11,9 @@
  * saat offline atau saat Supabase belum dikonfigurasi.
  */
 
+import * as React from "react"
 import { isValidUuid } from "@/lib/local-db"
+import { localDb } from "@/lib/local-db-store"
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client"
 
 export type ReportBucket = "hour" | "day" | "week" | "month"
@@ -277,4 +279,34 @@ export async function fetchPosReportSummary(params: {
     console.warn("[analytics-service] gagal memanggil RPC:", err)
     return null
   }
+}
+
+export function usePendingTxSyncCount(storeId: string): number {
+  const [count, setCount] = React.useState(0)
+
+  React.useEffect(() => {
+    let cancelled = false
+    const refresh = async () => {
+      try {
+        const rows = await localDb.listPendingSync(200, true)
+        if (cancelled) return
+        const pending = rows.filter(
+          (q) =>
+            q.entity_type === "transaction" &&
+            (!storeId || storeId === "default" || q.store_id === storeId)
+        ).length
+        setCount(pending)
+      } catch {
+        if (!cancelled) setCount(0)
+      }
+    }
+    void refresh()
+    window.addEventListener("tauri-pos-sync-queue-changed", refresh)
+    return () => {
+      cancelled = true
+      window.removeEventListener("tauri-pos-sync-queue-changed", refresh)
+    }
+  }, [storeId])
+
+  return count
 }

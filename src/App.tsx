@@ -1173,7 +1173,7 @@ export function App() {
                     onBack={goBack}
                   />
                 ) : activeMenu === "pengingat" ? (
-                  <PosRemindersView onBack={goBack} />
+                  <PosRemindersView storeId={activeStoreKey} onBack={goBack} />
                 ) : activeMenu === "broadcast" ? (
                   <PosBroadcastView
                     storeId={activeStoreKey}
@@ -1206,6 +1206,7 @@ export function App() {
                     onSaveSettings={handleSaveReceiptSettings}
                     hardware={hardwareSettings}
                     onSaveHardware={handleSaveHardwareSettings}
+                    storeId={activeStoreKey}
                     storeLogoUrl={activeStoreLogoUrl}
                     onOpenPrinter={() => navigateTo("perangkat")}
                     onBack={goBack}

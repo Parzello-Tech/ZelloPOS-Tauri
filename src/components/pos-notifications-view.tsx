@@ -16,6 +16,7 @@ import {
 import { localDb } from "@/lib/local-db-store"
 import { type PosProduct } from "@/lib/pos-catalog"
 import { type PosMenuId } from "@/lib/pos-menu"
+import { loadReminders } from "@/lib/pos-reminders"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import { type Notification as DbNotification } from "@/types/database"
 import { cn } from "@/lib/utils"
@@ -157,6 +158,18 @@ export function PosNotificationsView({
     [storeId]
   )
 
+  const [reminders, setReminders] = React.useState(() =>
+    loadReminders(storeId)
+  )
+
+  React.useEffect(() => {
+    setReminders(loadReminders(storeId))
+    const onChanged = () => setReminders(loadReminders(storeId))
+    window.addEventListener("tauri-pos-reminders-changed", onChanged)
+    return () =>
+      window.removeEventListener("tauri-pos-reminders-changed", onChanged)
+  }, [storeId])
+
   const todayGroup = React.useMemo(() => formatDateGroup(new Date().toISOString()), [])
 
   // Gabungkan notifikasi DB Supabase dengan alert stok menipis & sync lokal real-time
@@ -189,12 +202,17 @@ export function PosNotificationsView({
     })
 
     const lowStockNotifs: NotificationItem[] = products
-      .filter((p) => !p.archived && !p.isInfiniteStock && p.stock <= p.minStock)
+      .filter((p) => {
+        if (p.archived || p.isInfiniteStock) return false
+        const threshold = Math.max(p.minStock, reminders.lowStockThreshold)
+        if (p.stock <= 0) return reminders.outOfStock
+        return reminders.lowStock && p.stock <= threshold
+      })
       .map((p) => ({
         id: `low-${p.id}`,
         tab: "toko" as NotifTab,
         kind: "low-stock" as NotifKind,
-        title: "Stok Menipis!",
+        title: p.stock <= 0 ? "Stok Habis!" : "Stok Menipis!",
         message: `Produk "${p.name}" sisa ${p.stock}. Segera lakukan restock.`,
         dateGroup: todayGroup,
         timeLabel: "Real-time",
@@ -203,7 +221,7 @@ export function PosNotificationsView({
       }))
 
     const syncNotif: NotificationItem[] =
-      pendingSyncCount > 0
+      reminders.pendingSync && pendingSyncCount > 0
         ? [
             {
               id: "sync-pending",
@@ -220,7 +238,14 @@ export function PosNotificationsView({
         : []
 
     return [...lowStockNotifs, ...syncNotif, ...dbItems]
-  }, [products, pendingSyncCount, dbNotifications, readIds, todayGroup])
+  }, [
+    products,
+    pendingSyncCount,
+    dbNotifications,
+    readIds,
+    todayGroup,
+    reminders,
+  ])
 
   const filteredNotifications = React.useMemo(() => {
     return allNotifications.filter((n) => {

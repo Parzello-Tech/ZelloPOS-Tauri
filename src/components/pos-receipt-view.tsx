@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { localDb } from "@/lib/local-db-store"
 import {
   type PaperWidth,
   type PosHardwareSettings,
@@ -247,6 +248,7 @@ export function PosReceiptView({
   onSaveSettings,
   hardware,
   onSaveHardware,
+  storeId = "default",
   storeLogoUrl,
   onOpenPrinter,
   onBack,
@@ -255,10 +257,33 @@ export function PosReceiptView({
   onSaveSettings: (next: PosReceiptSettings) => void
   hardware: PosHardwareSettings
   onSaveHardware: (next: PosHardwareSettings) => void
+  storeId?: string
   storeLogoUrl?: string | null
   onOpenPrinter?: () => void
   onBack?: () => void
 }) {
+  const isPaidPlan = React.useMemo(() => {
+    const sub = localDb.readStoreScopedJson<{
+      status?: string
+      plan?: { price_monthly?: number; price?: number; name?: string }
+    }>("db_subscription", storeId)
+    if (!sub || (sub.status && sub.status !== "active")) return false
+    const price = Number(sub.plan?.price_monthly ?? sub.plan?.price ?? 0)
+    const name = (sub.plan?.name ?? "").toLowerCase()
+    return price > 0 || (Boolean(name) && !name.includes("free") && !name.includes("gratis"))
+  }, [storeId])
+
+  const previewQrValue = React.useMemo(() => {
+    const base = (import.meta.env.VITE_RECEIPT_BASE_URL as string | undefined)?.trim()
+    if (base) {
+      return `${base.replace(/\/$/, "")}/receipt/preview`
+    }
+    const site = settings.website.trim()
+    if (site) {
+      return site.startsWith("http") ? site : `https://${site}`
+    }
+    return `TAURIPOS:${(settings.receiptPrefix.trim() || "INV")}PREVIEW`
+  }, [settings.website, settings.receiptPrefix])
   const [draft, setDraft] = React.useState<PosReceiptSettings>(settings)
   const [mobileTab, setMobileTab] = React.useState<"editor" | "preview">(
     "editor"
@@ -751,17 +776,29 @@ export function PosReceiptView({
               description="Tunai, QRIS, Kartu, atau Split."
             />
             <ToggleSwitch
-              checked={draft.showWatermark}
-              onChange={(showWatermark) =>
+              checked={isPaidPlan ? draft.showWatermark : true}
+              onChange={(showWatermark) => {
+                if (!isPaidPlan && !showWatermark) {
+                  toast.info(
+                    "Menyembunyikan watermark tersedia pada paket berbayar (Pro)."
+                  )
+                  return
+                }
                 setDraft((p) => ({ ...p, showWatermark }))
-              }
+              }}
               label="Tampilkan Watermark TauriPOS"
               description='Tulisan "Powered by TauriPOS" di bawah struk.'
               badge={
-                <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700">
-                  <LockIcon className="size-2.5" />
-                  PRO
-                </span>
+                isPaidPlan ? (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                    AKTIF
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700">
+                    <LockIcon className="size-2.5" />
+                    PRO
+                  </span>
+                )
               }
             />
           </AccordionCard>
@@ -1010,7 +1047,7 @@ export function PosReceiptView({
                   <>
                     <div className="flex items-center justify-center rounded-xl border border-neutral-200 bg-white p-2 shadow-xs">
                       <QRCodeSVG
-                        value="https://parzello-pos.vercel.app/receipt/1a936e41-3724-4baf-b2a0-f7b3a4267a03"
+                        value={previewQrValue}
                         size={64}
                         level="M"
                         bgColor="#FFFFFF"
