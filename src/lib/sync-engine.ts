@@ -15,6 +15,10 @@ import { localDb } from "@/lib/local-db-store"
 import { type RawStoreMemberRow } from "@/lib/local-sqlite-driver"
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client"
 import {
+  deleteImageAssetByUrl,
+  uploadImageAsset,
+} from "@/lib/supabase-storage"
+import {
   type Category,
   type Customer,
   type DiningTable,
@@ -66,17 +70,104 @@ async function pushSingleOutboxItem(row: SyncQueueRow): Promise<void> {
         const patch: Record<string, unknown> = {}
         if (payload.status !== undefined) patch.status = payload.status
         if (payload.notes !== undefined) patch.notes = payload.notes
+        if (payload.transfer_proof_url !== undefined) {
+          let proofUrl =
+            typeof payload.transfer_proof_url === "string"
+              ? payload.transfer_proof_url
+              : null
+          if (proofUrl && proofUrl.startsWith("data:image/")) {
+            try {
+              const res = await fetch(proofUrl)
+              const blob = await res.blob()
+              const ext = blob.type.includes("png") ? "png" : "jpg"
+              const file = new File([blob], `proof-${txId}.${ext}`, {
+                type: blob.type || "image/jpeg",
+              })
+              const uploaded = await uploadImageAsset({
+                bucket: "store-assets",
+                file,
+                folder: row.store_id
+                  ? `transfer-proofs/${row.store_id}`
+                  : "transfer-proofs",
+                fileName: `proof-${txId}.${ext}`,
+                upsert: true,
+              })
+              if (uploaded.uploadedToCloud) {
+                proofUrl = uploaded.url
+                if (row.store_id) {
+                  await localDb.updateTransactionTransferProof(
+                    row.store_id,
+                    txId,
+                    proofUrl,
+                    null,
+                    false
+                  )
+                }
+              }
+            } catch {
+              // Jangan blokir sinkronisasi transaksi bila upload bukti gagal
+            }
+          }
+          patch.transfer_proof_url = proofUrl
+        }
         const { error } = await supabase
           .from("transactions")
           .update(patch)
           .eq("id", txId)
         if (error) throw new Error(error.message)
+        // Hapus file bukti transfer lama dari bucket jika dihapus atau diganti
+        const prevProofUrl =
+          typeof payload.previous_transfer_proof_url === "string"
+            ? payload.previous_transfer_proof_url
+            : null
+        if (prevProofUrl && prevProofUrl !== patch.transfer_proof_url) {
+          void deleteImageAssetByUrl(prevProofUrl, "store-assets")
+        }
         return
       }
 
       const tx = payload.transaction as Transaction | undefined
       const items = (payload.items as TransactionItem[] | undefined) ?? []
       if (!tx) throw new Error("Payload transaksi tidak valid")
+
+      // Jika ada bukti transfer masih berupa Data URL lokal, unggah dulu ke Supabase Storage
+      let resolvedTransferProof =
+        typeof tx.transfer_proof_url === "string"
+          ? tx.transfer_proof_url
+          : null
+      if (resolvedTransferProof && resolvedTransferProof.startsWith("data:image/")) {
+        try {
+          const res = await fetch(resolvedTransferProof)
+          const blob = await res.blob()
+          const ext = blob.type.includes("png") ? "png" : "jpg"
+          const file = new File([blob], `proof-${tx.id}.${ext}`, {
+            type: blob.type || "image/jpeg",
+          })
+          const uploaded = await uploadImageAsset({
+            bucket: "store-assets",
+            file,
+            folder: tx.store_id
+              ? `transfer-proofs/${tx.store_id}`
+              : "transfer-proofs",
+            fileName: `proof-${tx.id}.${ext}`,
+            upsert: true,
+          })
+          if (uploaded.uploadedToCloud) {
+            resolvedTransferProof = uploaded.url
+            if (tx.store_id) {
+              await localDb.updateTransactionTransferProof(
+                tx.store_id,
+                tx.id,
+                resolvedTransferProof,
+                null,
+                false
+              )
+            }
+          }
+        } catch {
+          // Jangan blokir sinkronisasi transaksi bila upload bukti gagal
+        }
+      }
 
       // Titipkan metadata tambahan (_local_id, _notes, _customer_id, _created_at)
       // melalui p_voucher_info agar signature RPC tetap kompatibel 12 parameter
@@ -107,6 +198,19 @@ async function pushSingleOutboxItem(row: SyncQueueRow): Promise<void> {
       if (rpcRes && rpcRes.success === false) {
         throw new Error(rpcRes.error || "RPC sync_pos_transaction gagal")
       }
+      // Simpan kolom khusus (tax_amount, tax_rate, tax_mode, transfer_proof_url) langsung di public.transactions
+      const extraPatch: Record<string, unknown> = {
+        tax_amount: tx.tax_amount ?? 0,
+        tax_rate: tx.tax_rate ?? 0,
+        tax_mode: tx.tax_mode ?? "exclusive",
+        ...(resolvedTransferProof
+          ? { transfer_proof_url: resolvedTransferProof }
+          : {}),
+      }
+      await supabase
+        .from("transactions")
+        .update(extraPatch)
+        .eq("id", tx.id)
       return
     }
 
@@ -276,7 +380,7 @@ export interface SyncCursors {
 
 /** Kolom ramping agar egress PostgREST jauh lebih hemat dibanding select("*") */
 const TX_SLIM_SELECT =
-  "id,local_id,store_id,cashier_id,table_id,customer_id,total_amount,discount_total,voucher_info,payment_method,cash_paid,change_amount,status,notes,created_at,transaction_items(id,transaction_id,product_id,product_name,product_sku,unit_price,cost_price,quantity,subtotal,selected_variants,discount_applied,notes,status)"
+  "id,local_id,store_id,cashier_id,table_id,customer_id,total_amount,discount_total,voucher_info,payment_method,cash_paid,change_amount,status,notes,tax_amount,tax_rate,tax_mode,transfer_proof_url,created_at,transaction_items(id,transaction_id,product_id,product_name,product_sku,unit_price,cost_price,quantity,subtotal,selected_variants,discount_applied,notes,status)"
 
 const DEFAULT_MASTER_THROTTLE_MS = 15 * 60 * 1000 // 15 menit
 const DEFAULT_AUTO_SYNC_INTERVAL_MS = 3 * 60 * 1000 // 3 menit
@@ -1055,6 +1159,52 @@ export async function runFullSync(
   return activeSyncPromise
 }
 
+let activeRealtimePushPromise: Promise<void> | null = null
+let needsAnotherRealtimePush = false
+
+/**
+ * Push outbox langsung secara realtime begitu perangkat online & ada perubahan baru,
+ * tanpa harus menunggu interval auto-sync atau menjalankan full pull master data.
+ */
+export async function flushOutboxRealtime(): Promise<void> {
+  if (!isSupabaseConfigured()) return
+  if (typeof navigator !== "undefined" && !navigator.onLine) return
+
+  if (activeRealtimePushPromise || activeSyncPromise) {
+    needsAnotherRealtimePush = true
+    return
+  }
+
+  activeRealtimePushPromise = (async () => {
+    try {
+      const supabase = getSupabaseClient()
+      const { data: sessionData } = (await supabase?.auth.getSession()) ?? {
+        data: { session: null },
+      }
+      if (!sessionData.session) return
+
+      do {
+        needsAnotherRealtimePush = false
+        const res = await pushPendingQueue(50, false)
+        if (res.pushed > 0 || res.failed > 0) {
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("tauri-pos-sync-queue-changed"))
+          }
+        }
+      } while (
+        needsAnotherRealtimePush &&
+        (typeof navigator === "undefined" || navigator.onLine)
+      )
+    } catch {
+      // Tetap aman di outbox SQLite untuk dicoba lagi saat retry / online
+    } finally {
+      activeRealtimePushPromise = null
+    }
+  })()
+
+  return activeRealtimePushPromise
+}
+
 export function startAutoSyncWatcher(
   getStoreId: () => UUID | null,
   intervalMs = DEFAULT_AUTO_SYNC_INTERVAL_MS,
@@ -1073,11 +1223,18 @@ export function startAutoSyncWatcher(
     trigger()
   }
 
+  const handleEnqueued = () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return
+    void flushOutboxRealtime()
+  }
+
   window.addEventListener("online", handleOnline)
+  window.addEventListener("tauri-pos-sync-enqueued", handleEnqueued)
   const timerId = window.setInterval(trigger, intervalMs)
 
   return () => {
     window.removeEventListener("online", handleOnline)
+    window.removeEventListener("tauri-pos-sync-enqueued", handleEnqueued)
     window.clearInterval(timerId)
   }
 }

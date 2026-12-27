@@ -19,6 +19,7 @@ export interface PosStoreSettings {
   syncEndpoint: string
   syncInterval: SyncInterval
   logo?: string
+  qrisImage?: string
   businessType?: string
   province?: string
   city?: string
@@ -44,6 +45,7 @@ export const DEFAULT_STORE_SETTINGS: PosStoreSettings = {
   syncEndpoint: "",
   syncInterval: "1m",
   logo: "",
+  qrisImage: "",
   businessType: "RETAIL",
   province: "",
   city: "",

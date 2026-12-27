@@ -274,16 +274,11 @@ export function PosReceiptView({
   }, [storeId])
 
   const previewQrValue = React.useMemo(() => {
-    const base = (import.meta.env.VITE_RECEIPT_BASE_URL as string | undefined)?.trim()
-    if (base) {
-      return `${base.replace(/\/$/, "")}/receipt/preview`
-    }
-    const site = settings.website.trim()
-    if (site) {
-      return site.startsWith("http") ? site : `https://${site}`
-    }
-    return `ZELLOPOS:${(settings.receiptPrefix.trim() || "INV")}PREVIEW`
-  }, [settings.website, settings.receiptPrefix])
+    const base =
+      (import.meta.env.VITE_RECEIPT_BASE_URL as string | undefined)?.trim() ||
+      "https://parzello-pos.vercel.app"
+    return `${base.replace(/\/$/, "")}/receipt/preview`
+  }, [])
   const [draft, setDraft] = React.useState<PosReceiptSettings>(settings)
   const [mobileTab, setMobileTab] = React.useState<"editor" | "preview">(
     "editor"

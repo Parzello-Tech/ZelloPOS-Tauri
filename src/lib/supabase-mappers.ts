@@ -215,6 +215,7 @@ export function mapDbStoreToSettings(
         : defaults.operatingDays,
     openTime: settings.operational?.open_time ?? defaults.openTime,
     closeTime: settings.operational?.close_time ?? defaults.closeTime,
+    qrisImage: settings.payment?.qris_image_url ?? defaults.qrisImage ?? "",
   }
 }
 
@@ -243,6 +244,9 @@ export function mapSettingsToStorePatch(
         operating_days: ui.operatingDays,
         open_time: ui.openTime,
         close_time: ui.closeTime,
+      },
+      payment: {
+        qris_image_url: ui.qrisImage || "",
       },
     },
   }

@@ -1186,6 +1186,13 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                 {visitedRootTabs.includes("kasir") && (
                   <div className={activeMenu === "kasir" ? "block" : "hidden"}>
                     <PosCashierView
+                      isActive={activeMenu === "kasir"}
+                      onViewTransactions={(txId) => {
+                        if (txId) {
+                          setHistoryViewState({ txId, receiptOpen: false });
+                        }
+                        navigateTo("transaksi");
+                      }}
                       products={products}
                       setProducts={setProducts}
                       categories={categories}

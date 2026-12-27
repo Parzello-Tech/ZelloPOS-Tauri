@@ -1,10 +1,12 @@
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { CachedImage } from "@/components/cached-image"
 import {
   BarcodeCameraSheet,
   type BarcodeSessionItem,
 } from "@/components/barcode-camera-sheet"
+import { CameraCaptureSheet } from "@/components/camera-capture-sheet"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -35,38 +37,57 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   calcItemNetTotal,
   formatRupiah,
-  type PaymentMethodType,
   type PosCartItem,
   type PosHoldBill,
   type PosProduct,
   type PosProductVariant,
   type PosStockMovement,
-  type SplitPaymentLine,
 } from "@/lib/pos-catalog"
 import {
+  ArrowDownAZIcon,
+  ArrowDownWideNarrowIcon,
   ArrowUpDownIcon,
+  ArrowUpNarrowWideIcon,
   BanknoteIcon,
+  CameraIcon,
   CheckCircle2Icon,
+  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
   CreditCardIcon,
+  Grid2x2Icon,
+  Grid3x3Icon,
+  ImageIcon,
+  LayoutGridIcon,
+  ListFilterIcon,
   MinusIcon,
   PackageIcon,
   PauseCircleIcon,
   PlusIcon,
   PrinterIcon,
   QrCodeIcon,
+  ReceiptTextIcon,
   ScanBarcodeIcon,
   SearchIcon,
   ShoppingCartIcon,
-  SplitIcon,
   Trash2Icon,
+  TrendingDownIcon,
+  TrendingUpIcon,
   XIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -74,6 +95,7 @@ import { cn } from "@/lib/utils"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import { generateUuid, isValidUuid } from "@/lib/local-db"
 import { localDb } from "@/lib/local-db-store"
+import { compressImageToDataUrl } from "@/lib/supabase-storage"
 import { type PosHardwareSettings } from "@/lib/pos-hardware"
 import {
   DEFAULT_STORE_SETTINGS,
@@ -99,6 +121,8 @@ export function PosCashierView({
   storeSettings = DEFAULT_STORE_SETTINGS,
   hardware,
   currentUserId = null,
+  isActive = true,
+  onViewTransactions,
   onStockSale,
   onTransactionSaved,
 }: {
@@ -109,14 +133,40 @@ export function PosCashierView({
   storeSettings?: PosStoreSettings
   hardware?: PosHardwareSettings
   currentUserId?: string | null
+  isActive?: boolean
+  onViewTransactions?: (txId?: string) => void
   onStockSale?: (movements: PosStockMovement[]) => void
   onTransactionSaved?: (tx: Transaction, items: TransactionItem[]) => void
 }) {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [activeCategory, setActiveCategory] = React.useState<string>("Semua")
   const [sortOrder, setSortOrder] = React.useState<
-    "default" | "name_asc" | "price_asc" | "price_desc"
+    | "default"
+    | "name_asc"
+    | "price_asc"
+    | "price_desc"
+    | "stock_desc"
+    | "stock_asc"
   >("default")
+  const [productGridSize, setProductGridSize] = React.useState<
+    "sm" | "md" | "lg"
+  >(() => {
+    try {
+      const saved = localStorage.getItem("tauri-pos-cashier-grid-size")
+      if (saved === "sm" || saved === "md" || saved === "lg") return saved
+    } catch {
+      // Abaikan error localStorage
+    }
+    return "lg"
+  })
+  const updateProductGridSize = (next: "sm" | "md" | "lg") => {
+    setProductGridSize(next)
+    try {
+      localStorage.setItem("tauri-pos-cashier-grid-size", next)
+    } catch {
+      // Abaikan error localStorage
+    }
+  }
   const [cart, setCart] = React.useState<PosCartItem[]>([])
   const [mobileCartOpen, setMobileCartOpen] = React.useState(false)
   const [customItemOpen, setCustomItemOpen] = React.useState(false)
@@ -129,13 +179,45 @@ export function PosCashierView({
     "nominal" | "percent"
   >("nominal")
   const [globalDiscountValue, setGlobalDiscountValue] = React.useState(0)
-  const [taxEnabled, setTaxEnabled] = React.useState(
-    () => storeSettings.taxEnabled
+  const taxStorageKey = `tauri-pos-cashier-tax-enabled:${storeId}`
+  const readSavedTaxEnabled = React.useCallback((): boolean | null => {
+    try {
+      const saved = localStorage.getItem(taxStorageKey)
+      if (saved === "true") return true
+      if (saved === "false") return false
+    } catch {
+      // Abaikan error pembacaan localStorage
+    }
+    return null
+  }, [taxStorageKey])
+
+  const [taxEnabled, setTaxEnabled] = React.useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(`tauri-pos-cashier-tax-enabled:${storeId}`)
+      if (saved === "true") return true
+      if (saved === "false") return false
+    } catch {
+      // Abaikan error pembacaan localStorage
+    }
+    return storeSettings.taxEnabled
+  })
+
+  const updateTaxEnabled = React.useCallback(
+    (next: boolean) => {
+      setTaxEnabled(next)
+      try {
+        localStorage.setItem(taxStorageKey, String(next))
+      } catch {
+        // Abaikan error penyimpanan localStorage
+      }
+    },
+    [taxStorageKey]
   )
 
   React.useEffect(() => {
-    setTaxEnabled(storeSettings.taxEnabled)
-  }, [storeSettings.taxEnabled])
+    const saved = readSavedTaxEnabled()
+    setTaxEnabled(saved !== null ? saved : storeSettings.taxEnabled)
+  }, [readSavedTaxEnabled, storeSettings.taxEnabled])
 
   // Hold bills (dipersist per toko di localDb)
   const [holdBills, setHoldBills] = React.useState<PosHoldBill[]>(
@@ -175,25 +257,19 @@ export function PosCashierView({
   const [currentPage, setCurrentPage] = React.useState(1)
   const [pageSize, setPageSize] = React.useState(12)
   const [paymentMode, setPaymentMode] = React.useState<
-    "tunai" | "qris" | "transfer" | "split"
+    "tunai" | "qris" | "transfer"
   >("tunai")
   const [cashReceived, setCashReceived] = React.useState<number>(0)
-  const [paymentRef, setPaymentRef] = React.useState("")
-  const [splitLines, setSplitLines] = React.useState<SplitPaymentLine[]>([])
-  const [autoPrint, setAutoPrint] = React.useState(
-    () => storeSettings.autoPrintReceipt
+  const [transferProofUrl, setTransferProofUrl] = React.useState<string | null>(
+    null
   )
-  const [autoDrawer, setAutoDrawer] = React.useState(
-    () => storeSettings.autoOpenDrawer
-  )
-
-  React.useEffect(() => {
-    setAutoPrint(storeSettings.autoPrintReceipt)
-  }, [storeSettings.autoPrintReceipt])
-
-  React.useEffect(() => {
-    setAutoDrawer(storeSettings.autoOpenDrawer)
-  }, [storeSettings.autoOpenDrawer])
+  const [transferCameraOpen, setTransferCameraOpen] = React.useState(false)
+  const transferProofInputRef = React.useRef<HTMLInputElement | null>(null)
+  const [completedTx, setCompletedTx] = React.useState<{
+    tx: Transaction
+    receiptText: string
+    hasTransferProof: boolean
+  } | null>(null)
 
   const filteredProducts = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -225,6 +301,12 @@ export function PosCashierView({
     if (sortOrder === "price_desc") {
       return [...list].sort((a, b) => b.price - a.price)
     }
+    if (sortOrder === "stock_desc") {
+      return [...list].sort((a, b) => b.stock - a.stock)
+    }
+    if (sortOrder === "stock_asc") {
+      return [...list].sort((a, b) => a.stock - b.stock)
+    }
     return list
   }, [products, activeCategory, searchQuery, sortOrder])
 
@@ -235,24 +317,6 @@ export function PosCashierView({
     }
     return map
   }, [cart])
-
-  const cycleSortOrder = () => {
-    const nextMap: Record<typeof sortOrder, typeof sortOrder> = {
-      default: "name_asc",
-      name_asc: "price_asc",
-      price_asc: "price_desc",
-      price_desc: "default",
-    }
-    const labelMap: Record<typeof sortOrder, string> = {
-      default: "Urutan default",
-      name_asc: "Urutkan: Nama A–Z",
-      price_asc: "Urutkan: Harga terendah",
-      price_desc: "Urutkan: Harga tertinggi",
-    }
-    const next = nextMap[sortOrder]
-    setSortOrder(next)
-    toast.info(labelMap[next])
-  }
 
   const handleAddCustomItem = () => {
     const name = customName.trim()
@@ -532,35 +596,73 @@ export function PosCashierView({
     }
     setPaymentMode("tunai")
     setCashReceived(grandTotal)
-    setPaymentRef("")
-    setSplitLines([
-      {
-        id: "split-1",
-        method: "Tunai",
-        amount: Math.floor(grandTotal / 2),
-        reference: "",
-      },
-      {
-        id: "split-2",
-        method: "QRIS",
-        amount: grandTotal - Math.floor(grandTotal / 2),
-        reference: "",
-      },
-    ])
+    setTransferProofUrl(null)
     setCheckoutOpen(true)
   }
 
-  const totalSplitPaid = React.useMemo(
-    () => splitLines.reduce((sum, l) => sum + (l.amount || 0), 0),
-    [splitLines]
+  const handleTransferProofChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    if (!file.type.startsWith("image/")) {
+      toast.error("File bukti transfer harus berupa gambar")
+      return
+    }
+    try {
+      const compressedDataUrl = await compressImageToDataUrl(file, {
+        maxDim: 1024,
+        quality: 0.62,
+      })
+      setTransferProofUrl(compressedDataUrl)
+      toast.success("Foto bukti transfer dikompres & dilampirkan")
+    } catch {
+      toast.error("Gagal memproses foto bukti transfer")
+    }
+  }
+
+  const printReceiptText = React.useCallback(
+    (receiptText: string) => {
+      if (!hardware?.printerEnabled || !isTauri()) {
+        toast.info("Printer belum terkonfigurasi di menu Cetak & Struk")
+        return
+      }
+      const printPromise =
+        hardware.printerConnection === "LAN"
+          ? invoke("print_escpos_lan", {
+              ip: hardware.printerIp,
+              port: hardware.printerPort,
+              autoCut: hardware.autoCut,
+              text: receiptText,
+            })
+          : hardware.printerConnection === "USB"
+            ? invoke("print_raw_system", {
+                printerName: hardware.printerNameOrPort,
+                text: receiptText,
+                autoCut: hardware.autoCut,
+              })
+            : null
+
+      if (!printPromise) {
+        toast.info("Jenis koneksi printer tidak didukung untuk cetak langsung")
+        return
+      }
+      toast.info("Mengirim struk ke printer...")
+      void printPromise.catch((err) => {
+        toast.error(
+          `Cetak struk gagal: ${typeof err === "string" ? err : err instanceof Error ? err.message : "Error printer"}`
+        )
+      })
+    },
+    [hardware]
   )
 
   const isPaymentValid = React.useMemo(() => {
     if (grandTotal <= 0) return cart.length > 0
     if (paymentMode === "tunai") return cashReceived >= grandTotal
-    if (paymentMode === "split") return totalSplitPaid >= grandTotal
     return true
-  }, [cart.length, grandTotal, paymentMode, cashReceived, totalSplitPaid])
+  }, [cart.length, grandTotal, paymentMode, cashReceived])
 
   const completeTransaction = () => {
     if (!isPaymentValid) {
@@ -629,29 +731,20 @@ export function PosCashierView({
     )
 
     const change =
-      paymentMode === "tunai"
-        ? Math.max(0, cashReceived - grandTotal)
-        : paymentMode === "split"
-          ? Math.max(0, totalSplitPaid - grandTotal)
-          : 0
+      paymentMode === "tunai" ? Math.max(0, cashReceived - grandTotal) : 0
 
     const mappedMethod: Transaction["payment_method"] =
       paymentMode === "tunai"
         ? "Tunai"
         : paymentMode === "qris"
           ? "QRIS"
-          : paymentMode === "transfer"
-            ? "Transfer"
-            : splitLines.some((s) => s.method === "Tunai" && s.amount > 0)
-              ? "Tunai"
-              : "QRIS"
+          : "Transfer"
 
-    const localReceiptNo = `INV-${nowIso.slice(0, 10).replace(/-/g, "")}-${String(Date.now()).slice(-4)}`
+    const localReceiptNo = txId.slice(0, 8).toUpperCase()
 
-    const voucherInfo: Record<string, unknown> = {
-      ...(paymentMode === "split" ? { split_lines: splitLines } : {}),
-      ...(taxAmount > 0 ? { tax_amount: taxAmount, tax_rate: taxRate, tax_mode: taxMode } : {}),
-    }
+    const hasTransferProof =
+      (paymentMode === "transfer" || paymentMode === "qris") &&
+      Boolean(transferProofUrl)
 
     const txRecord: Transaction = {
       id: txId,
@@ -662,17 +755,16 @@ export function PosCashierView({
       customer_id: null,
       total_amount: grandTotal,
       discount_total: globalDiscountAmount,
-      voucher_info: voucherInfo,
+      voucher_info: {},
       payment_method: mappedMethod,
-      cash_paid:
-        paymentMode === "tunai"
-          ? cashReceived
-          : paymentMode === "split"
-            ? totalSplitPaid
-            : grandTotal,
+      cash_paid: paymentMode === "tunai" ? cashReceived : grandTotal,
       change_amount: change,
       status: "Berhasil",
-      notes: paymentRef.trim() || null,
+      notes: null,
+      tax_amount: taxAmount,
+      tax_rate: taxAmount > 0 ? taxRate : 0,
+      tax_mode: taxMode,
+      transfer_proof_url: hasTransferProof ? transferProofUrl : null,
       created_at: nowIso,
     }
 
@@ -711,91 +803,36 @@ export function PosCashierView({
     const cartSnapshot = [...cart]
     onTransactionSaved?.(txRecord, txItems)
 
-    // Cetak struk nyata di Tauri jika autoPrint aktif dan printer terkonfigurasi
-    const hwNotes: string[] = []
-    if (autoPrint && hardware?.printerEnabled && isTauri()) {
-      const receiptText = [
-        storeSettings.storeName || "ZelloPOS",
-        storeSettings.address || "",
-        storeSettings.phone ? `Telp: ${storeSettings.phone}` : "",
-        "------------------------",
-        `No: ${localReceiptNo}`,
-        `Metode: ${mappedMethod}`,
-        "------------------------",
-        ...cartSnapshot.map(
-          (i) =>
-            `${i.name}${i.variantName ? ` (${i.variantName})` : ""}\n${i.qty} x ${formatRupiah(i.unitPrice)}  ${formatRupiah(calcItemNetTotal(i))}`
-        ),
-        "------------------------",
-        taxAmount > 0 ? `Pajak (${taxRate}%): ${formatRupiah(taxAmount)}` : "",
-        `Total: ${formatRupiah(grandTotal)}`,
-        `Bayar: ${formatRupiah(txRecord.cash_paid ?? grandTotal)}`,
-        `Kembali: ${formatRupiah(change)}`,
-        storeSettings.receiptFooter || "",
-      ]
-        .filter(Boolean)
-        .join("\n")
-
-      const printPromise =
-        hardware.printerConnection === "LAN"
-          ? invoke("print_escpos_lan", {
-              ip: hardware.printerIp,
-              port: hardware.printerPort,
-              autoCut: hardware.autoCut,
-              text: receiptText,
-            })
-          : hardware.printerConnection === "USB"
-            ? invoke("print_raw_system", {
-                printerName: hardware.printerNameOrPort,
-                text: receiptText,
-                autoCut: hardware.autoCut,
-              })
-            : null
-
-      if (printPromise) {
-        hwNotes.push("Mengirim ke printer")
-        void printPromise.catch((err) => {
-          toast.error(
-            `Cetak otomatis gagal: ${typeof err === "string" ? err : err instanceof Error ? err.message : "Error printer"}`
-          )
-        })
-      }
-    }
-
-    if (
-      autoDrawer &&
-      hardware?.drawerEnabled &&
-      isTauri() &&
-      (paymentMode === "tunai" ||
-        (paymentMode === "split" &&
-          splitLines.some((s) => s.method === "Tunai" && s.amount > 0)))
-    ) {
-      const target =
-        hardware.printerConnection === "LAN"
-          ? hardware.printerIp
-          : hardware.printerNameOrPort
-      if (target) {
-        hwNotes.push("Membuka laci kas")
-        void invoke("open_cash_drawer", {
-          connection: hardware.printerConnection,
-          target,
-          port: hardware.printerPort,
-          pin: hardware.drawerPin === "pin5" ? 5 : 2,
-        }).catch((err) => {
-          toast.error(
-            `Gagal membuka laci kas: ${typeof err === "string" ? err : err instanceof Error ? err.message : "Error drawer"}`
-          )
-        })
-      }
-    }
+    const receiptText = [
+      storeSettings.storeName || "ZelloPOS",
+      storeSettings.address || "",
+      storeSettings.phone ? `Telp: ${storeSettings.phone}` : "",
+      "------------------------",
+      `No: ${localReceiptNo}`,
+      `Metode: ${mappedMethod}`,
+      "------------------------",
+      ...cartSnapshot.map(
+        (i) =>
+          `${i.name}${i.variantName ? ` (${i.variantName})` : ""}\n${i.qty} x ${formatRupiah(i.unitPrice)}  ${formatRupiah(calcItemNetTotal(i))}`
+      ),
+      "------------------------",
+      taxAmount > 0 ? `Pajak (${taxRate}%): ${formatRupiah(taxAmount)}` : "",
+      `Total: ${formatRupiah(grandTotal)}`,
+      `Bayar: ${formatRupiah(txRecord.cash_paid ?? grandTotal)}`,
+      `Kembali: ${formatRupiah(change)}`,
+      storeSettings.receiptFooter || "",
+    ]
+      .filter(Boolean)
+      .join("\n")
 
     clearCart()
+    setTransferProofUrl(null)
     setCheckoutOpen(false)
-    toast.success(
-      `Transaksi selesai (${formatRupiah(grandTotal)})${
-        change > 0 ? ` • Kembalian ${formatRupiah(change)}` : ""
-      }${hwNotes.length > 0 ? ` • ${hwNotes.join(" & ")}` : ""}`
-    )
+    setCompletedTx({
+      tx: txRecord,
+      receiptText,
+      hasTransferProof,
+    })
   }
 
   return (
@@ -831,10 +868,29 @@ export function PosCashierView({
           </div>
           <button
             type="button"
+            onClick={() => setHoldSheetOpen(true)}
+            aria-label="Hold Bill"
+            title="Hold Bill"
+            className={cn(
+              "relative flex size-12 shrink-0 items-center justify-center rounded-full border bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all active:scale-95 lg:hidden dark:bg-card",
+              holdBills.length > 0
+                ? "border-[#A3E60D] text-neutral-950 dark:border-lime-500/50 dark:text-foreground"
+                : "border-neutral-200/80 text-neutral-700 hover:bg-neutral-50 dark:border-border dark:text-foreground"
+            )}
+          >
+            <PauseCircleIcon className="size-5 stroke-[1.9]" />
+            {holdBills.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-[#A3E60D] px-1 text-[10px] font-extrabold leading-none text-neutral-950 shadow-xs ring-2 ring-white dark:ring-background">
+                {holdBills.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => setCameraScannerOpen(true)}
             aria-label="Scan barcode dengan kamera"
             title="Scan Barcode"
-            className="flex size-12 shrink-0 items-center justify-center rounded-full border border-[#CBEF78] bg-white text-neutral-900 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all hover:bg-[#F5FDE6] active:scale-95 dark:border-lime-500/40 dark:bg-card dark:text-foreground"
+            className="hidden size-12 shrink-0 items-center justify-center rounded-full border border-[#CBEF78] bg-white text-neutral-900 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all hover:bg-[#F5FDE6] active:scale-95 lg:flex dark:border-lime-500/40 dark:bg-card dark:text-foreground"
           >
             <ScanBarcodeIcon className="size-5 stroke-[1.9]" />
           </button>
@@ -843,7 +899,7 @@ export function PosCashierView({
             onClick={() => setCustomItemOpen(true)}
             aria-label="Tambah produk kustom"
             title="Produk Kustom"
-            className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_4px_14px_rgba(163,230,13,0.32)] transition-all hover:bg-[#95D60A] active:scale-95"
+            className="hidden size-12 shrink-0 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_4px_14px_rgba(163,230,13,0.32)] transition-all hover:bg-[#95D60A] active:scale-95 lg:flex"
           >
             <PlusIcon className="size-6 stroke-[2]" />
           </button>
@@ -851,20 +907,151 @@ export function PosCashierView({
 
         {/* Baris Sortir & Chip Kategori */}
         <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 lg:mx-0 lg:px-0">
-          <button
-            type="button"
-            onClick={cycleSortOrder}
-            aria-label="Urutkan produk"
-            title="Urutkan produk"
-            className={cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-full border transition-all active:scale-95",
-              sortOrder !== "default"
-                ? "border-[#A3E60D] bg-[#F2FBE0] text-neutral-950 dark:bg-lime-500/20 dark:text-lime-300"
-                : "border-neutral-200/70 bg-[#F5F6F5] text-neutral-800 hover:bg-neutral-200/70 dark:border-border dark:bg-muted dark:text-foreground"
-            )}
-          >
-            <ArrowUpDownIcon className="size-4 stroke-[2]" />
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="Urutkan produk"
+              title="Urutkan produk"
+              className={cn(
+                "flex size-10 shrink-0 items-center justify-center rounded-full border outline-none transition-all active:scale-95",
+                sortOrder !== "default"
+                  ? "border-[#A3E60D] bg-[#F2FBE0] text-neutral-950 dark:border-lime-500/60 dark:bg-lime-500/20 dark:text-lime-300"
+                  : "border-neutral-200/70 bg-[#F5F6F5] text-neutral-800 hover:bg-neutral-200/70 dark:border-border dark:bg-muted dark:text-foreground"
+              )}
+            >
+              <ArrowUpDownIcon className="size-4 stroke-[2]" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              sideOffset={8}
+              className="w-52 rounded-2xl border border-neutral-100 p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.14)] dark:border-border"
+            >
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-bold tracking-[0.1em] text-neutral-400 uppercase dark:text-muted-foreground">
+                  Urutkan Produk
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {(
+                  [
+                    { id: "default", label: "Default", icon: ListFilterIcon },
+                    { id: "name_asc", label: "Nama (A–Z)", icon: ArrowDownAZIcon },
+                    {
+                      id: "price_asc",
+                      label: "Harga Terendah",
+                      icon: TrendingDownIcon,
+                    },
+                    {
+                      id: "price_desc",
+                      label: "Harga Tertinggi",
+                      icon: TrendingUpIcon,
+                    },
+                    {
+                      id: "stock_desc",
+                      label: "Stok Tertinggi",
+                      icon: ArrowDownWideNarrowIcon,
+                    },
+                    {
+                      id: "stock_asc",
+                      label: "Stok Terendah",
+                      icon: ArrowUpNarrowWideIcon,
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const isSelected = sortOrder === opt.id
+                  const Icon = opt.icon
+                  return (
+                    <DropdownMenuItem
+                      key={opt.id}
+                      onClick={() => setSortOrder(opt.id)}
+                      className={cn(
+                        "flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium",
+                        isSelected &&
+                          "bg-[#F2F9E4] font-bold text-neutral-950 focus:bg-[#ECF7D7] dark:bg-lime-500/20 dark:text-lime-300"
+                      )}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon
+                          className={cn(
+                            "size-4 shrink-0 stroke-[2]",
+                            isSelected
+                              ? "text-[#6FA800] dark:text-lime-400"
+                              : "text-neutral-400 dark:text-muted-foreground"
+                          )}
+                        />
+                        <span>{opt.label}</span>
+                      </span>
+                      {isSelected && (
+                        <CheckIcon className="size-4 shrink-0 stroke-[2.5] text-[#6FA800] dark:text-lime-400" />
+                      )}
+                    </DropdownMenuItem>
+                  )
+                })}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="Ukuran grid produk"
+              title="Ukuran grid produk"
+              className={cn(
+                "flex size-10 shrink-0 items-center justify-center rounded-full border outline-none transition-all active:scale-95",
+                productGridSize !== "lg"
+                  ? "border-[#A3E60D] bg-[#F2FBE0] text-neutral-950 dark:border-lime-500/60 dark:bg-lime-500/20 dark:text-lime-300"
+                  : "border-neutral-200/70 bg-[#F5F6F5] text-neutral-800 hover:bg-neutral-200/70 dark:border-border dark:bg-muted dark:text-foreground"
+              )}
+            >
+              <LayoutGridIcon className="size-4 stroke-[2]" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              sideOffset={8}
+              className="w-44 rounded-2xl border border-neutral-100 p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.14)] dark:border-border"
+            >
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-bold tracking-[0.1em] text-neutral-400 uppercase dark:text-muted-foreground">
+                  Ukuran Grid
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {(
+                  [
+                    { id: "lg", label: "Besar", icon: Grid2x2Icon },
+                    { id: "md", label: "Sedang", icon: LayoutGridIcon },
+                    { id: "sm", label: "Kecil", icon: Grid3x3Icon },
+                  ] as const
+                ).map((opt) => {
+                  const isSelected = productGridSize === opt.id
+                  const Icon = opt.icon
+                  return (
+                    <DropdownMenuItem
+                      key={opt.id}
+                      onClick={() => updateProductGridSize(opt.id)}
+                      className={cn(
+                        "flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium",
+                        isSelected &&
+                          "bg-[#F2F9E4] font-bold text-neutral-950 focus:bg-[#ECF7D7] dark:bg-lime-500/20 dark:text-lime-300"
+                      )}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon
+                          className={cn(
+                            "size-4 shrink-0 stroke-[2]",
+                            isSelected
+                              ? "text-[#6FA800] dark:text-lime-400"
+                              : "text-neutral-400 dark:text-muted-foreground"
+                          )}
+                        />
+                        <span>{opt.label}</span>
+                      </span>
+                      {isSelected && (
+                        <CheckIcon className="size-4 shrink-0 stroke-[2.5] text-[#6FA800] dark:text-lime-400" />
+                      )}
+                    </DropdownMenuItem>
+                  )
+                })}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
           {["Semua", ...categories].map((cat) => {
             const isActive = activeCategory === cat
             return (
@@ -873,10 +1060,10 @@ export function PosCashierView({
                 type="button"
                 onClick={() => setActiveCategory(cat)}
                 className={cn(
-                  "h-10 shrink-0 rounded-full px-5 text-[13.5px] whitespace-nowrap transition-all active:scale-95",
+                  "h-10 shrink-0 rounded-full border px-5 text-[13.5px] whitespace-nowrap transition-all active:scale-95",
                   isActive
-                    ? "bg-[#A3E60D] font-bold text-neutral-950 shadow-[0_3px_10px_rgba(163,230,13,0.28)]"
-                    : "border border-neutral-200/60 bg-[#F5F6F5] font-semibold text-neutral-800 hover:bg-neutral-200/60 dark:border-border dark:bg-muted dark:text-foreground"
+                    ? "border-[#A3E60D] bg-[#F2FBE0] font-bold text-neutral-950 dark:border-lime-500/60 dark:bg-lime-500/20 dark:text-lime-300"
+                    : "border-neutral-200/70 bg-[#F5F6F5] font-semibold text-neutral-700 hover:bg-neutral-200/60 dark:border-border dark:bg-muted dark:text-muted-foreground dark:hover:text-foreground"
                 )}
               >
                 {cat}
@@ -885,32 +1072,138 @@ export function PosCashierView({
           })}
         </div>
 
-        {/* Grid Produk 2 Kolom (3 di desktop/tablet) */}
-        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3">
-          {/* Kartu Produk Kustom */}
-          <button
-            type="button"
-            onClick={() => setCustomItemOpen(true)}
-            className="group flex flex-col overflow-hidden rounded-[22px] border-[1.5px] border-[#C6EC74] bg-white text-left shadow-[0_2px_12px_rgba(0,0,0,0.025)] transition-all hover:border-[#A3E60D] active:scale-[0.985] dark:border-lime-500/40 dark:bg-card"
-          >
-            <div className="flex aspect-square w-full items-center justify-center bg-[#F6FDEA] dark:bg-lime-500/10">
-              <div className="flex size-16 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_6px_18px_rgba(163,230,13,0.35)] transition-transform group-hover:scale-105">
-                <PlusIcon className="size-8 stroke-[1.9]" />
+        {/* Grid Produk (Besar / Sedang / Kecil) */}
+        <div
+          className={cn(
+            "grid",
+            productGridSize === "sm"
+              ? "grid-cols-4 gap-2 sm:grid-cols-5"
+              : productGridSize === "md"
+                ? "grid-cols-3 gap-2.5 sm:grid-cols-4"
+                : "grid-cols-2 gap-3.5 sm:grid-cols-3"
+          )}
+        >
+          {/* Kartu Produk Kustom (Desktop, disembunyikan saat mencari) */}
+          {!searchQuery.trim() && (
+            <button
+              type="button"
+              onClick={() => setCustomItemOpen(true)}
+              className={cn(
+                "group hidden flex-col overflow-hidden border-[1.5px] border-[#C6EC74] bg-white text-left shadow-[0_2px_12px_rgba(0,0,0,0.025)] transition-all hover:border-[#A3E60D] active:scale-[0.985] lg:flex dark:border-lime-500/40 dark:bg-card",
+                productGridSize === "sm"
+                  ? "rounded-[14px]"
+                  : productGridSize === "md"
+                    ? "rounded-[18px]"
+                    : "rounded-[22px]"
+              )}
+            >
+              <div className="flex aspect-square w-full items-center justify-center bg-[#F6FDEA] dark:bg-lime-500/10">
+                <div
+                  className={cn(
+                    "flex items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_6px_18px_rgba(163,230,13,0.35)] transition-transform group-hover:scale-105",
+                    productGridSize === "sm"
+                      ? "size-10"
+                      : productGridSize === "md"
+                        ? "size-12"
+                        : "size-16"
+                  )}
+                >
+                  <PlusIcon
+                    className={cn(
+                      "stroke-[1.9]",
+                      productGridSize === "sm"
+                        ? "size-5"
+                        : productGridSize === "md"
+                          ? "size-6"
+                          : "size-8"
+                    )}
+                  />
+                </div>
               </div>
-            </div>
-            <div className="flex flex-1 flex-col justify-center px-3.5 py-3">
-              <p className="truncate text-[14px] font-extrabold leading-tight text-neutral-950 dark:text-foreground">
-                Produk Kustom
-              </p>
-              <p className="mt-1 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Tambah Produk Kustom
-              </p>
-            </div>
-          </button>
+              <div
+                className={cn(
+                  "flex flex-1 flex-col justify-center",
+                  productGridSize === "sm"
+                    ? "px-2 py-2"
+                    : productGridSize === "md"
+                      ? "px-2.5 py-2.5"
+                      : "px-3.5 py-3"
+                )}
+              >
+                <p
+                  className={cn(
+                    "truncate font-extrabold leading-tight text-neutral-950 dark:text-foreground",
+                    productGridSize === "sm"
+                      ? "text-[11px]"
+                      : productGridSize === "md"
+                        ? "text-[12.5px]"
+                        : "text-[14px]"
+                  )}
+                >
+                  {productGridSize === "sm" ? "Kustom" : "Produk Kustom"}
+                </p>
+                {productGridSize !== "sm" && (
+                  <p
+                    className={cn(
+                      "mt-1 truncate font-medium text-neutral-500 dark:text-muted-foreground",
+                      productGridSize === "md" ? "text-[10.5px]" : "text-[12px]"
+                    )}
+                  >
+                    Tambah Produk Kustom
+                  </p>
+                )}
+              </div>
+            </button>
+          )}
 
           {paginatedProducts.length === 0 ? (
-            <div className="col-span-full rounded-[22px] border border-dashed py-10 text-center text-sm text-muted-foreground">
-              Produk tidak ditemukan. Coba kata kunci atau SKU lain.
+            <div className="col-span-full flex flex-col items-center justify-center rounded-[24px] border border-dashed border-neutral-200 bg-neutral-50/70 px-6 py-12 text-center dark:border-border dark:bg-muted/20">
+              <div className="flex size-16 items-center justify-center rounded-2xl bg-[#EEF9CE] text-[#6FA800] ring-8 ring-[#F6FDEA] dark:bg-lime-500/20 dark:text-lime-300 dark:ring-lime-500/10">
+                <SearchIcon className="size-7 stroke-[2]" />
+              </div>
+              <h3 className="mt-5 text-[16px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                Produk tidak ditemukan
+              </h3>
+              <p className="mt-1.5 max-w-[260px] text-[13px] leading-relaxed text-neutral-500 dark:text-muted-foreground">
+                {searchQuery.trim() ? (
+                  <>
+                    Tidak ada hasil untuk{" "}
+                    <span className="font-bold text-neutral-900 dark:text-foreground">
+                      &ldquo;{searchQuery.trim()}&rdquo;
+                    </span>
+                    . Coba kata kunci, SKU, atau barcode lain.
+                  </>
+                ) : (
+                  "Belum ada produk di kategori ini. Coba pilih kategori lain."
+                )}
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                {(searchQuery.trim() || activeCategory !== "Semua") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("")
+                      setActiveCategory("Semua")
+                    }}
+                    className="h-10 rounded-full border border-neutral-200 bg-white px-4 text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+                  >
+                    Reset Pencarian
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (searchQuery.trim()) {
+                      setCustomName(searchQuery.trim())
+                    }
+                    setCustomItemOpen(true)
+                  }}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#A3E60D] px-4 text-[13px] font-extrabold text-neutral-950 shadow-[0_4px_12px_rgba(163,230,13,0.28)] transition-colors hover:bg-[#95D60A] active:scale-95"
+                >
+                  <PlusIcon className="size-4 stroke-[2.2]" />
+                  <span>Produk Kustom</span>
+                </button>
+              </div>
             </div>
           ) : (
             paginatedProducts.map((product) => {
@@ -926,7 +1219,12 @@ export function PosCashierView({
                   type="button"
                   onClick={() => handleProductClick(product)}
                   className={cn(
-                    "group flex flex-col overflow-hidden rounded-[22px] border bg-white text-left shadow-[0_3px_14px_rgba(0,0,0,0.03)] transition-all active:scale-[0.985] dark:bg-card",
+                    "group flex flex-col overflow-hidden border bg-white text-left shadow-[0_3px_14px_rgba(0,0,0,0.03)] transition-all active:scale-[0.985] dark:bg-card",
+                    productGridSize === "sm"
+                      ? "rounded-[14px]"
+                      : productGridSize === "md"
+                        ? "rounded-[18px]"
+                        : "rounded-[22px]",
                     qtyInCart > 0
                       ? "border-[#CBEF78] dark:border-lime-500/50"
                       : "border-neutral-100 hover:border-[#CBEF78] dark:border-border"
@@ -942,34 +1240,88 @@ export function PosCashierView({
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-neutral-400">
-                        <PackageIcon className="size-10" />
+                        <PackageIcon
+                          className={cn(
+                            productGridSize === "sm"
+                              ? "size-6"
+                              : productGridSize === "md"
+                                ? "size-8"
+                                : "size-10"
+                          )}
+                        />
                       </div>
                     )}
+                    <span
+                      className={cn(
+                        "absolute flex items-center rounded-full font-bold tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.2)] backdrop-blur-xs",
+                        productGridSize === "sm"
+                          ? "top-1.5 left-1.5 px-1.5 py-0.5 text-[9px]"
+                          : productGridSize === "md"
+                            ? "top-2 left-2 px-2 py-0.5 text-[10px]"
+                            : "top-2.5 left-2.5 px-2.5 py-1 text-[11px]",
+                        isOut
+                          ? "bg-red-600/85 text-white"
+                          : "bg-black/60 text-white"
+                      )}
+                    >
+                      {product.stock} pcs
+                    </span>
                     {qtyInCart > 0 && (
-                      <span className="absolute top-2.5 right-2.5 flex size-8 items-center justify-center rounded-full bg-[#A3E60D] text-[13px] font-extrabold text-neutral-950 shadow-[0_3px_10px_rgba(0,0,0,0.16)] tabular-nums">
+                      <span
+                        className={cn(
+                          "absolute flex items-center justify-center rounded-full bg-[#A3E60D] font-extrabold text-neutral-950 shadow-[0_3px_10px_rgba(0,0,0,0.16)] tabular-nums",
+                          productGridSize === "sm"
+                            ? "top-1.5 right-1.5 size-6 text-[11px]"
+                            : productGridSize === "md"
+                              ? "top-2 right-2 size-7 text-[12px]"
+                              : "top-2.5 right-2.5 size-8 text-[13px]"
+                        )}
+                      >
                         {qtyInCart}
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-1 flex-col justify-between px-3.5 py-3">
-                    <p className="line-clamp-1 text-[14px] font-bold leading-snug text-neutral-950 dark:text-foreground">
+                  <div
+                    className={cn(
+                      "flex flex-1 flex-col justify-between",
+                      productGridSize === "sm"
+                        ? "px-2 py-2"
+                        : productGridSize === "md"
+                          ? "px-2.5 py-2.5"
+                          : "px-3.5 py-3"
+                    )}
+                  >
+                    <p
+                      className={cn(
+                        "line-clamp-1 font-bold leading-snug text-neutral-950 dark:text-foreground",
+                        productGridSize === "sm"
+                          ? "text-[11px]"
+                          : productGridSize === "md"
+                            ? "text-[12.5px]"
+                            : "text-[14px]"
+                      )}
+                    >
                       {product.name}
                     </p>
-                    <div className="mt-2 flex items-center justify-between gap-1.5">
-                      <span className="truncate text-[14.5px] font-extrabold tracking-tight text-[#96D600] tabular-nums">
+                    <div
+                      className={cn(
+                        "flex items-center justify-between gap-1",
+                        productGridSize === "sm" ? "mt-1" : "mt-1.5"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "truncate font-extrabold tracking-tight text-[#96D600] tabular-nums",
+                          productGridSize === "sm"
+                            ? "text-[10.5px]"
+                            : productGridSize === "md"
+                              ? "text-[12.5px]"
+                              : "text-[14.5px]"
+                        )}
+                      >
                         {hasVariants
                           ? `${formatRupiah(product.price)}`
                           : formatRupiah(product.price)}
-                      </span>
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
-                          isOut
-                            ? "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400"
-                            : "bg-[#F2F3F2] text-neutral-700 dark:bg-muted dark:text-muted-foreground"
-                        )}
-                      >
-                        {product.stock} pcs
                       </span>
                     </div>
                   </div>
@@ -1048,38 +1400,40 @@ export function PosCashierView({
 
       {/* Panel Kanan: Keranjang & Hitung Transaksi (Desktop) */}
       <div className="hidden flex-col gap-4 lg:sticky lg:top-4 lg:col-span-5 lg:flex lg:self-start">
-        <Card className="flex flex-col">
-          <CardHeader className="pb-3">
+        <Card className="flex flex-col rounded-[24px] border-neutral-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] dark:border-border">
+          <CardHeader className="border-b border-neutral-100 pb-3.5 dark:border-border">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <ShoppingCartIcon className="size-5 text-primary" />
-                <CardTitle className="text-base">Keranjang Transaksi</CardTitle>
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-[#EEF9CE] text-[#6FA800] dark:bg-lime-500/20 dark:text-lime-300">
+                  <ShoppingCartIcon className="size-4.5 stroke-[2.1]" />
+                </div>
+                <CardTitle className="text-[16px] font-extrabold tracking-tight">
+                  Keranjang Transaksi
+                </CardTitle>
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setHoldSheetOpen(true)}
+              {cart.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearCart}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 text-[12.5px] font-bold text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:text-red-400 dark:hover:bg-red-500/10"
                 >
-                  <PauseCircleIcon className="size-4" />
-                  Hold ({holdBills.length})
-                </Button>
-                {cart.length > 0 && (
-                  <Button variant="ghost" size="sm" onClick={clearCart}>
-                    <Trash2Icon className="size-4" />
-                    Kosongkan
-                  </Button>
-                )}
-              </div>
+                  <Trash2Icon className="size-3.5 stroke-[2]" />
+                  <span>Kosongkan</span>
+                </button>
+              )}
             </div>
           </CardHeader>
 
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3 pt-3">
             {cart.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12 text-center">
-                <ShoppingCartIcon className="mb-2 size-8 text-muted-foreground/60" />
-                <p className="text-sm font-medium">Keranjang masih kosong</p>
-                <p className="text-xs text-muted-foreground">
+              <div className="flex flex-col items-center justify-center rounded-[20px] border border-dashed border-neutral-200 bg-neutral-50/60 py-12 text-center dark:border-border dark:bg-muted/20">
+                <div className="flex size-14 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-muted dark:text-muted-foreground/70">
+                  <ShoppingCartIcon className="size-6 stroke-[1.8]" />
+                </div>
+                <p className="mt-3 text-[14px] font-bold text-neutral-900 dark:text-foreground">
+                  Keranjang masih kosong
+                </p>
+                <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
                   Pilih produk di sebelah kiri atau pindai barcode
                 </p>
               </div>
@@ -1094,11 +1448,11 @@ export function PosCashierView({
                 {cart.map((item) => (
                   <div
                     key={item.key}
-                    className="rounded-lg border p-3 space-y-2"
+                    className="space-y-2.5 rounded-[18px] border border-neutral-100 bg-neutral-50/60 p-3 dark:border-border dark:bg-muted/25"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2.5">
-                        <div className="size-10 shrink-0 overflow-hidden rounded-md border bg-muted/40">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <div className="size-11 shrink-0 overflow-hidden rounded-xl border border-neutral-100 bg-white dark:border-border dark:bg-muted">
                           {item.image ? (
                             <CachedImage
                               src={item.image}
@@ -1107,20 +1461,20 @@ export function PosCashierView({
                             />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-                              <PackageIcon className="size-4" />
+                              <PackageIcon className="size-4.5" />
                             </div>
                           )}
                         </div>
-                        <div>
-                          <div className="text-sm font-medium leading-tight">
+                        <div className="min-w-0">
+                          <div className="truncate text-[13.5px] font-bold leading-tight text-neutral-950 dark:text-foreground">
                             {item.name}
                             {item.variantName && (
-                              <span className="ml-1.5 text-xs text-muted-foreground">
+                              <span className="ml-1.5 text-xs font-medium text-muted-foreground">
                                 ({item.variantName})
                               </span>
                             )}
                           </div>
-                          <div className="text-xs text-muted-foreground tabular-nums">
+                          <div className="mt-0.5 text-[11.5px] text-neutral-500 tabular-nums dark:text-muted-foreground">
                             {formatRupiah(item.unitPrice)} / unit • {item.sku}
                             {item.qty > item.maxStock && (
                               <Badge
@@ -1133,33 +1487,33 @@ export function PosCashierView({
                           </div>
                         </div>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7 text-muted-foreground hover:text-destructive"
+                      <button
+                        type="button"
+                        aria-label="Hapus item"
                         onClick={() => updateCartQty(item.key, -item.qty)}
+                        className="flex size-8 shrink-0 items-center justify-center rounded-xl text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-500 active:scale-95 dark:hover:bg-red-500/10"
                       >
-                        <Trash2Icon className="size-3.5" />
-                      </Button>
+                        <Trash2Icon className="size-4 stroke-[2]" />
+                      </button>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200/60 pt-2 dark:border-border">
                       <div className="flex items-center gap-1.5">
                         <Button
                           variant="outline"
                           size="icon"
-                          className="size-7"
+                          className="size-8 rounded-full bg-white dark:bg-card"
                           onClick={() => updateCartQty(item.key, -1)}
                         >
                           <MinusIcon className="size-3.5" />
                         </Button>
-                        <span className="w-7 text-center text-sm font-medium tabular-nums">
+                        <span className="w-7 text-center text-sm font-bold tabular-nums">
                           {item.qty}
                         </span>
                         <Button
                           variant="outline"
                           size="icon"
-                          className="size-7"
+                          className="size-8 rounded-full bg-white dark:bg-card"
                           onClick={() => updateCartQty(item.key, 1)}
                         >
                           <PlusIcon className="size-3.5" />
@@ -1167,7 +1521,7 @@ export function PosCashierView({
                       </div>
 
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs font-medium text-muted-foreground">
                           Diskon:
                         </span>
                         <Select
@@ -1182,8 +1536,10 @@ export function PosCashierView({
                             }
                           }}
                         >
-                          <SelectTrigger className="h-7 w-16 text-xs">
-                            <SelectValue />
+                          <SelectTrigger className="h-8 w-16 rounded-xl bg-white text-xs font-bold dark:bg-card">
+                            <SelectValue>
+                              {item.discountType === "percent" ? "%" : "Rp"}
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="nominal">Rp</SelectItem>
@@ -1202,11 +1558,11 @@ export function PosCashierView({
                             )
                           }
                           placeholder="0"
-                          className="h-7 w-20 text-right text-xs tabular-nums"
+                          className="h-8 w-20 rounded-xl bg-white text-right text-xs font-semibold tabular-nums dark:bg-card"
                         />
                       </div>
 
-                      <div className="text-sm font-semibold tabular-nums">
+                      <div className="text-[13.5px] font-extrabold text-[#6FA800] tabular-nums dark:text-lime-400">
                         {formatRupiah(calcItemNetTotal(item))}
                       </div>
                     </div>
@@ -1247,7 +1603,9 @@ export function PosCashierView({
             {/* Diskon Global & Pajak */}
             <div className="space-y-2.5 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Diskon Transaksi</span>
+                <span className="font-medium text-muted-foreground">
+                  Diskon Transaksi
+                </span>
                 <div className="flex items-center gap-1.5">
                   <Select
                     value={globalDiscountType}
@@ -1257,8 +1615,10 @@ export function PosCashierView({
                       }
                     }}
                   >
-                    <SelectTrigger className="h-8 w-16 text-xs">
-                      <SelectValue />
+                    <SelectTrigger className="h-9 w-16 rounded-xl text-xs font-bold">
+                      <SelectValue>
+                        {globalDiscountType === "percent" ? "%" : "Rp"}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="nominal">Rp</SelectItem>
@@ -1275,17 +1635,17 @@ export function PosCashierView({
                       )
                     }
                     placeholder="0"
-                    className="h-8 w-24 text-right tabular-nums"
+                    className="h-9 w-24 rounded-xl text-right font-semibold tabular-nums"
                   />
                 </div>
               </div>
 
               <div className="flex items-center justify-between">
-                <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
+                <label className="flex cursor-pointer items-center gap-2 font-medium text-muted-foreground">
                   <Checkbox
                     checked={taxEnabled}
                     onCheckedChange={(checked) =>
-                      setTaxEnabled(Boolean(checked))
+                      updateTaxEnabled(Boolean(checked))
                     }
                   />
                   <span>
@@ -1293,43 +1653,59 @@ export function PosCashierView({
                     {taxRate}%)
                   </span>
                 </label>
-                <span className="tabular-nums">{formatRupiah(taxAmount)}</span>
+                <span className="font-semibold tabular-nums">
+                  {formatRupiah(taxAmount)}
+                </span>
               </div>
 
               <Separator />
 
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>Subtotal</span>
-                <span className="tabular-nums">{formatRupiah(subtotal)}</span>
+                <span className="font-semibold tabular-nums">
+                  {formatRupiah(subtotal)}
+                </span>
               </div>
               {globalDiscountAmount > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
                   <span>Diskon Global</span>
-                  <span className="tabular-nums">
+                  <span className="font-bold tabular-nums">
                     -{formatRupiah(globalDiscountAmount)}
                   </span>
                 </div>
               )}
-              <div className="flex items-center justify-between text-lg font-bold">
-                <span>Grand Total</span>
+              <div className="flex items-center justify-between pt-0.5 text-[18px] font-extrabold tracking-tight">
+                <span>
+                  Grand Total ({cart.reduce((sum, i) => sum + i.qty, 0)} Item)
+                </span>
                 <span className="tabular-nums">{formatRupiah(grandTotal)}</span>
               </div>
             </div>
           </CardContent>
 
-          <CardFooter className="grid grid-cols-2 gap-2 pt-2">
-            <Button
-              variant="outline"
-              disabled={cart.length === 0}
+          <CardFooter className="grid grid-cols-[auto_1fr] gap-2.5 border-t border-neutral-100 pt-4 dark:border-border">
+            <button
+              type="button"
               onClick={() => setHoldSheetOpen(true)}
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-[14px] border border-neutral-200 bg-white px-4 text-[14px] font-bold text-neutral-900 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
             >
-              <PauseCircleIcon className="size-4" />
-              Hold Bill
-            </Button>
-            <Button disabled={cart.length === 0} onClick={openCheckout}>
-              <BanknoteIcon className="size-4" />
-              Bayar
-            </Button>
+              <PauseCircleIcon className="size-4.5 stroke-[2]" />
+              <span>Hold ({holdBills.length})</span>
+            </button>
+            <button
+              type="button"
+              disabled={cart.length === 0}
+              onClick={openCheckout}
+              className={cn(
+                "inline-flex h-12 items-center justify-center gap-2 rounded-[14px] text-[15px] font-extrabold tracking-tight transition-all",
+                cart.length > 0
+                  ? "bg-[#A3E60D] text-neutral-950 shadow-[0_6px_18px_rgba(163,230,13,0.3)] hover:bg-[#95D60A] active:scale-[0.985]"
+                  : "cursor-not-allowed bg-neutral-200 text-neutral-400 dark:bg-muted dark:text-muted-foreground"
+              )}
+            >
+              <BanknoteIcon className="size-5 stroke-[2.1]" />
+              <span>Bayar</span>
+            </button>
           </CardFooter>
         </Card>
       </div>
@@ -1393,412 +1769,650 @@ export function PosCashierView({
         open={holdSheetOpen}
         onOpenChange={setHoldSheetOpen}
       >
-        <DrawerContent className="sm:mx-auto sm:max-w-lg sm:border-x">
-          <DrawerHeader className="relative pr-10 text-left">
-            <DrawerTitle>Hold Bill (Tagihan Sementara)</DrawerTitle>
-            <DrawerDescription>
-              Simpan keranjang aktif atau panggil kembali tagihan yang tertahan.
+        <DrawerContent className="rounded-t-[28px] sm:mx-auto sm:max-w-lg sm:border-x">
+          <DrawerHeader className="relative px-5 pt-3 pb-2 text-left">
+            <DrawerTitle className="flex items-center gap-2 text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              <PauseCircleIcon className="size-5 text-[#78B700]" />
+              <span>Hold Bill</span>
+            </DrawerTitle>
+            <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
+              Simpan keranjang aktif atau panggil kembali tagihan sementara.
             </DrawerDescription>
             <DrawerClose
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="absolute top-3 right-3"
-                />
-              }
+              aria-label="Tutup"
+              className="absolute top-3 right-4 flex size-9 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
             >
-              <XIcon />
-              <span className="sr-only">Tutup</span>
+              <XIcon className="size-4.5 stroke-[2.2]" />
             </DrawerClose>
           </DrawerHeader>
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
             {cart.length > 0 && (
-              <div className="space-y-2 rounded-lg border p-3">
-                <Label htmlFor="hold-label">Simpan Keranjang Saat Ini</Label>
+              <div className="space-y-3 rounded-[20px] border border-[#D7F09A] bg-[#F6FDEA] p-4 dark:border-lime-500/30 dark:bg-lime-500/10">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <Label
+                      htmlFor="hold-label"
+                      className="text-[13.5px] font-extrabold text-neutral-950 dark:text-foreground"
+                    >
+                      Simpan Keranjang Saat Ini
+                    </Label>
+                    <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                      {cart.reduce((sum, i) => sum + i.qty, 0)} item •{" "}
+                      {formatRupiah(grandTotal)}
+                    </p>
+                  </div>
+                </div>
                 <div className="flex gap-2">
                   <Input
                     id="hold-label"
                     value={holdLabel}
                     onChange={(e) => setHoldLabel(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSaveHoldBill()
+                    }}
                     placeholder="Contoh: Meja 4 / Nama Pelanggan"
+                    className="h-11 flex-1 rounded-[14px] border-neutral-200 bg-white text-[13.5px] focus-visible:border-[#A3E60D] focus-visible:ring-[#A3E60D]/30 dark:border-border dark:bg-card"
                   />
-                  <Button onClick={handleSaveHoldBill}>Simpan</Button>
+                  <button
+                    type="button"
+                    onClick={handleSaveHoldBill}
+                    className="h-11 shrink-0 rounded-[14px] bg-[#A3E60D] px-5 text-[13.5px] font-extrabold text-neutral-950 shadow-[0_4px_12px_rgba(163,230,13,0.28)] transition-colors hover:bg-[#95D60A] active:scale-95"
+                  >
+                    Simpan
+                  </button>
                 </div>
               </div>
             )}
 
-            <div className="space-y-2">
-              <div className="text-sm font-medium">
-                Daftar Hold Bill ({holdBills.length})
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[12px] font-bold tracking-[0.12em] text-neutral-400 uppercase dark:text-muted-foreground">
+                  Daftar Hold Bill
+                </span>
+                <span className="rounded-full bg-[#EEF9CE] px-2 py-0.5 text-[11px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
+                  {holdBills.length}
+                </span>
               </div>
+
               {holdBills.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Belum ada tagihan yang disimpan.
-                </p>
+                <div className="flex flex-col items-center justify-center gap-2 rounded-[20px] border border-dashed border-neutral-200 py-10 text-center dark:border-border">
+                  <PauseCircleIcon className="size-9 stroke-[1.6] text-neutral-300 dark:text-muted-foreground/50" />
+                  <p className="text-[13.5px] font-semibold text-neutral-500 dark:text-muted-foreground">
+                    Belum ada tagihan sementara
+                  </p>
+                  <p className="max-w-[240px] text-[11.5px] text-neutral-400 dark:text-muted-foreground/80">
+                    Tambahkan item ke keranjang lalu simpan agar dapat dipanggil kembali kapan saja.
+                  </p>
+                </div>
               ) : (
-                holdBills.map((bill) => {
-                  const billTotal = bill.items.reduce(
-                    (sum, item) => sum + calcItemNetTotal(item),
-                    0
-                  )
-                  return (
-                    <div
-                      key={bill.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border p-3"
-                    >
-                      <div>
-                        <div className="text-sm font-medium">{bill.label}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {bill.createdAt} • {bill.items.length} item •{" "}
-                          {formatRupiah(billTotal)}
+                <div className="space-y-2.5">
+                  {holdBills.map((bill) => {
+                    const billTotal = bill.items.reduce(
+                      (sum, item) => sum + calcItemNetTotal(item),
+                      0
+                    )
+                    const totalQty = bill.items.reduce(
+                      (sum, item) => sum + item.qty,
+                      0
+                    )
+                    const previewNames = bill.items
+                      .slice(0, 2)
+                      .map((i) => `${i.name}${i.qty > 1 ? ` x${i.qty}` : ""}`)
+                      .join(", ")
+                    return (
+                      <div
+                        key={bill.id}
+                        className="flex items-center justify-between gap-3 rounded-[18px] border border-neutral-100 bg-neutral-50/70 p-3.5 transition-colors dark:border-border dark:bg-muted/30"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <p className="truncate text-[14px] font-extrabold text-neutral-950 dark:text-foreground">
+                              {bill.label}
+                            </p>
+                            <span className="shrink-0 rounded-full bg-neutral-200/80 px-2 py-0.5 text-[10.5px] font-bold text-neutral-600 dark:bg-muted dark:text-muted-foreground">
+                              {bill.createdAt}
+                            </span>
+                          </div>
+                          {previewNames && (
+                            <p className="mt-0.5 truncate text-[12px] text-neutral-500 dark:text-muted-foreground">
+                              {previewNames}
+                              {bill.items.length > 2
+                                ? ` +${bill.items.length - 2} lainnya`
+                                : ""}
+                            </p>
+                          )}
+                          <p className="mt-1 text-[13px] font-extrabold text-[#6FA800] tabular-nums dark:text-lime-400">
+                            {formatRupiah(billTotal)}
+                            <span className="ml-1.5 text-[11.5px] font-semibold text-neutral-500 dark:text-muted-foreground">
+                              ({totalQty} item)
+                            </span>
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleResumeHoldBill(bill)}
+                            className="h-9 rounded-[11px] bg-[#A3E60D] px-3.5 text-[12.5px] font-extrabold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
+                          >
+                            Panggil
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Hapus hold bill"
+                            onClick={() =>
+                              setHoldBills((prev) =>
+                                prev.filter((b) => b.id !== bill.id)
+                              )
+                            }
+                            className="flex size-9 shrink-0 items-center justify-center rounded-[11px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
+                          >
+                            <Trash2Icon className="size-4 stroke-[2]" />
+                          </button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleResumeHoldBill(bill)}
-                        >
-                          Panggil
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="size-8 text-destructive"
-                          onClick={() =>
-                            setHoldBills((prev) =>
-                              prev.filter((b) => b.id !== bill.id)
-                            )
-                          }
-                        >
-                          <Trash2Icon className="size-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  )
-                })
+                    )
+                  })}
+                </div>
               )}
             </div>
           </div>
         </DrawerContent>
       </Drawer>
 
-      {/* Drawer Multi-Metode Pembayaran (Bottom) */}
+      {/* Drawer Pembayaran Transaksi (Bottom) */}
       <Drawer
         showSwipeHandle
         open={checkoutOpen}
         onOpenChange={setCheckoutOpen}
       >
-        <DrawerContent className="sm:mx-auto sm:max-w-lg sm:border-x">
-          <DrawerHeader className="relative pr-10 text-left">
-            <DrawerTitle>Pembayaran Transaksi</DrawerTitle>
-            <DrawerDescription>
-              Total tagihan:{" "}
-              <span className="font-semibold text-foreground">
-                {formatRupiah(grandTotal)}
-              </span>
+        <DrawerContent className="rounded-t-[28px] sm:mx-auto sm:max-w-lg sm:border-x">
+          <DrawerHeader className="relative px-5 pt-3 pb-2 text-left">
+            <DrawerTitle className="text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              Pembayaran Transaksi
+            </DrawerTitle>
+            <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
+              Pilih metode pembayaran untuk menyelesaikan pesanan
             </DrawerDescription>
             <DrawerClose
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="absolute top-3 right-3"
-                />
-              }
+              aria-label="Tutup"
+              className="absolute top-3 right-4 flex size-9 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
             >
-              <XIcon />
-              <span className="sr-only">Tutup</span>
+              <XIcon className="size-4.5 stroke-[2.2]" />
             </DrawerClose>
           </DrawerHeader>
 
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pt-2 pb-4">
+            {/* Ringkasan Total Tagihan */}
+            <div className="flex items-center justify-between rounded-[20px] bg-[#131C26] px-4 py-3.5 text-white ring-1 ring-[#9DE100]/30">
+              <div>
+                <p className="text-[11.5px] font-medium text-neutral-300/80">
+                  Total Tagihan
+                </p>
+                <p className="mt-0.5 text-[24px] font-extrabold leading-tight tracking-tight text-[#9DE100] tabular-nums">
+                  {formatRupiah(grandTotal)}
+                </p>
+              </div>
+              <span className="rounded-full bg-white/10 px-3 py-1 text-[12px] font-bold text-white/90">
+                {cart.reduce((s, i) => s + i.qty, 0)} Item
+              </span>
+            </div>
+
+            {/* Segmented Payment Method Tabs: Tunai / QRIS / Transfer */}
             <Tabs
               value={paymentMode}
               onValueChange={(v) =>
-                setPaymentMode(v as "tunai" | "qris" | "transfer" | "split")
+                setPaymentMode(v as "tunai" | "qris" | "transfer")
               }
             >
-              <TabsList className="grid w-full grid-cols-4">
-                <TabsTrigger value="tunai" className="gap-1 text-xs">
-                  <BanknoteIcon className="size-3.5" />
-                  Tunai
+              <TabsList className="grid h-12 w-full grid-cols-3 gap-1 rounded-[16px] bg-[#EEF1F4] p-1 dark:bg-muted">
+                <TabsTrigger
+                  value="tunai"
+                  className="h-full gap-1.5 rounded-[12px] text-[13px] font-bold data-active:bg-white data-active:text-neutral-950 data-active:shadow-xs dark:data-active:bg-card dark:data-active:text-foreground"
+                >
+                  <BanknoteIcon className="size-4 stroke-[2]" />
+                  <span>Tunai</span>
                 </TabsTrigger>
-                <TabsTrigger value="qris" className="gap-1 text-xs">
-                  <QrCodeIcon className="size-3.5" />
-                  QRIS
+                <TabsTrigger
+                  value="qris"
+                  className="h-full gap-1.5 rounded-[12px] text-[13px] font-bold data-active:bg-white data-active:text-neutral-950 data-active:shadow-xs dark:data-active:bg-card dark:data-active:text-foreground"
+                >
+                  <QrCodeIcon className="size-4 stroke-[2]" />
+                  <span>QRIS</span>
                 </TabsTrigger>
-                <TabsTrigger value="transfer" className="gap-1 text-xs">
-                  <CreditCardIcon className="size-3.5" />
-                  Transfer
-                </TabsTrigger>
-                <TabsTrigger value="split" className="gap-1 text-xs">
-                  <SplitIcon className="size-3.5" />
-                  Split
+                <TabsTrigger
+                  value="transfer"
+                  className="h-full gap-1.5 rounded-[12px] text-[13px] font-bold data-active:bg-white data-active:text-neutral-950 data-active:shadow-xs dark:data-active:bg-card dark:data-active:text-foreground"
+                >
+                  <CreditCardIcon className="size-4 stroke-[2]" />
+                  <span>Transfer</span>
                 </TabsTrigger>
               </TabsList>
 
-              <TabsContent value="tunai" className="space-y-3 pt-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="cash-input">Uang Diterima (Rp)</Label>
-                  <Input
-                    id="cash-input"
-                    type="number"
-                    min={0}
-                    value={cashReceived || ""}
-                    onChange={(e) =>
-                      setCashReceived(Number(e.target.value) || 0)
-                    }
-                    className="text-lg font-semibold tabular-nums"
-                  />
+              {/* TUNAI */}
+              <TabsContent value="tunai" className="space-y-3.5 pt-4">
+                <div className="space-y-2">
+                  <Label
+                    htmlFor="cash-input"
+                    className="text-[12.5px] font-bold text-neutral-700 dark:text-foreground"
+                  >
+                    Uang Diterima
+                  </Label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[15px] font-extrabold text-neutral-400">
+                      Rp
+                    </span>
+                    <Input
+                      id="cash-input"
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={cashReceived || ""}
+                      onChange={(e) =>
+                        setCashReceived(Number(e.target.value) || 0)
+                      }
+                      placeholder="0"
+                      className="h-14 rounded-[16px] border-neutral-200 bg-neutral-50/70 pl-12 pr-4 text-[22px] font-extrabold tracking-tight tabular-nums focus-visible:border-[#9DE100] focus-visible:ring-[#9DE100]/30 dark:border-border dark:bg-muted/40"
+                    />
+                  </div>
                 </div>
+
                 <div className="grid grid-cols-2 gap-2">
-                  {[grandTotal, 50000, 100000, 200000].map((preset, idx) => (
-                    <Button
-                      key={`${preset}-${idx}`}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setCashReceived(preset)}
-                    >
-                      {idx === 0 ? "Uang Pas" : formatRupiah(preset)}
-                    </Button>
-                  ))}
+                  {[grandTotal, 50000, 100000, 200000].map((preset, idx) => {
+                    const isSelected = cashReceived === preset
+                    return (
+                      <button
+                        key={`${preset}-${idx}`}
+                        type="button"
+                        onClick={() => setCashReceived(preset)}
+                        className={cn(
+                          "h-11 rounded-[14px] border text-[13.5px] font-bold tabular-nums transition-all active:scale-[0.98]",
+                          isSelected
+                            ? "border-[#A3E60D] bg-[#EEF9CE] text-neutral-950 dark:border-lime-500/60 dark:bg-lime-500/20 dark:text-lime-200"
+                            : "border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
+                        )}
+                      >
+                        {idx === 0 ? "Uang Pas" : formatRupiah(preset)}
+                      </button>
+                    )
+                  })}
                 </div>
-                <div className="flex items-center justify-between rounded-lg bg-muted p-3">
-                  <span className="text-sm font-medium">
-                    {cashReceived >= grandTotal ? "Kembalian" : "Kurang"}
+
+                <div
+                  className={cn(
+                    "flex items-center justify-between rounded-[16px] border px-4 py-3.5",
+                    cashReceived >= grandTotal
+                      ? "border-[#D7F09A] bg-[#F6FDEA] dark:border-lime-500/30 dark:bg-lime-500/10"
+                      : "border-red-200 bg-red-50/70 dark:border-red-500/30 dark:bg-red-500/10"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "text-[13.5px] font-bold",
+                      cashReceived >= grandTotal
+                        ? "text-[#4D7C0F] dark:text-lime-300"
+                        : "text-red-600 dark:text-red-400"
+                    )}
+                  >
+                    {cashReceived >= grandTotal ? "Kembalian" : "Kurang Bayar"}
                   </span>
-                  <span className="text-lg font-bold tabular-nums">
+                  <span
+                    className={cn(
+                      "text-[20px] font-extrabold tracking-tight tabular-nums",
+                      cashReceived >= grandTotal
+                        ? "text-neutral-950 dark:text-foreground"
+                        : "text-red-600 dark:text-red-400"
+                    )}
+                  >
                     {formatRupiah(Math.abs(cashReceived - grandTotal))}
                   </span>
                 </div>
               </TabsContent>
 
-              <TabsContent value="qris" className="space-y-3 pt-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="qris-ref">
-                    Nomor Referensi QRIS
-                  </Label>
-                  <Input
-                    id="qris-ref"
-                    value={paymentRef}
-                    onChange={(e) => setPaymentRef(e.target.value)}
-                    placeholder="Contoh: QRIS-982341"
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Nominal diterima otomatis sebesar{" "}
-                  <span className="font-medium text-foreground">
-                    {formatRupiah(grandTotal)}
-                  </span>
-                  .
-                </p>
-              </TabsContent>
-
-              <TabsContent value="transfer" className="space-y-3 pt-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="transfer-ref">
-                    Nomor Referensi / Bank Pengirim
-                  </Label>
-                  <Input
-                    id="transfer-ref"
-                    value={paymentRef}
-                    onChange={(e) => setPaymentRef(e.target.value)}
-                    placeholder="Contoh: TRF-BCA-4421"
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Tagihan transfer sebesar{" "}
-                  <span className="font-medium text-foreground">
-                    {formatRupiah(grandTotal)}
-                  </span>
-                  .
-                </p>
-              </TabsContent>
-
-              <TabsContent value="split" className="space-y-3 pt-3">
-                <div className="space-y-2">
-                  {splitLines.map((line, index) => (
-                    <div
-                      key={line.id}
-                      className="space-y-2 rounded-lg border p-2.5"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Select
-                          value={line.method}
-                          onValueChange={(val) => {
-                            if (!val) return
-                            setSplitLines((prev) =>
-                              prev.map((l) =>
-                                l.id === line.id
-                                  ? { ...l, method: val as PaymentMethodType }
-                                  : l
-                              )
-                            )
-                          }}
-                        >
-                          <SelectTrigger className="h-8 flex-1 text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="Tunai">Tunai</SelectItem>
-                            <SelectItem value="QRIS">QRIS</SelectItem>
-                            <SelectItem value="Transfer">Transfer</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <Input
-                          type="number"
-                          min={0}
-                          value={line.amount || ""}
-                          onChange={(e) => {
-                            const val = Number(e.target.value) || 0
-                            setSplitLines((prev) =>
-                              prev.map((l) =>
-                                l.id === line.id ? { ...l, amount: val } : l
-                              )
-                            )
-                          }}
-                          className="h-8 w-28 text-right text-xs tabular-nums"
+              {/* QRIS */}
+              <TabsContent value="qris" className="space-y-3 pt-4">
+                <div className="flex flex-col items-center gap-3 rounded-[20px] border border-neutral-100 bg-neutral-50/80 p-4 text-center dark:border-border dark:bg-muted/30">
+                  {storeSettings.qrisImage ? (
+                    <>
+                      <div className="overflow-hidden rounded-[18px] border border-neutral-200 bg-white p-3 shadow-xs">
+                        <CachedImage
+                          src={storeSettings.qrisImage}
+                          alt="Kode QRIS Pembayaran"
+                          className="max-h-60 w-auto object-contain"
                         />
-                        {splitLines.length > 2 && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            onClick={() =>
-                              setSplitLines((prev) =>
-                                prev.filter((_, i) => i !== index)
-                              )
-                            }
-                          >
-                            <Trash2Icon className="size-3.5" />
-                          </Button>
-                        )}
                       </div>
+                      <p className="text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                        Minta pelanggan scan QRIS sebesar{" "}
+                        <span className="font-bold text-neutral-950 dark:text-foreground">
+                          {formatRupiah(grandTotal)}
+                        </span>
+                      </p>
+                    </>
+                  ) : (
+                    <div className="flex flex-col items-center gap-2 py-6">
+                      <div className="flex size-14 items-center justify-center rounded-2xl bg-white text-neutral-400 shadow-2xs ring-1 ring-neutral-100 dark:bg-muted dark:text-muted-foreground dark:ring-border">
+                        <QrCodeIcon className="size-7 stroke-[1.8]" />
+                      </div>
+                      <p className="text-[14px] font-bold text-neutral-900 dark:text-foreground">
+                        Gambar QRIS Belum Diatur
+                      </p>
+                      <p className="max-w-[260px] text-[12px] leading-relaxed text-neutral-500 dark:text-muted-foreground">
+                        Unggah gambar QR Code QRIS di menu{" "}
+                        <span className="font-semibold text-neutral-800 dark:text-foreground">
+                          Pengaturan Toko
+                        </span>{" "}
+                        agar tampil otomatis di sini.
+                      </p>
                     </div>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="w-full"
-                    onClick={() =>
-                      setSplitLines((prev) => [
-                        ...prev,
-                        {
-                          id: `split-${Date.now()}`,
-                          method: "Tunai",
-                          amount: Math.max(0, grandTotal - totalSplitPaid),
-                          reference: "",
-                        },
-                      ])
-                    }
-                  >
-                    <PlusIcon className="size-3.5" />
-                    Tambah Metode Pembayaran
-                  </Button>
-                </div>
-                <div className="space-y-1 rounded-lg bg-muted p-3 text-sm">
-                  <div className="flex justify-between">
-                    <span>Total Dibayar</span>
-                    <span className="font-semibold tabular-nums">
-                      {formatRupiah(totalSplitPaid)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>
-                      {totalSplitPaid >= grandTotal
-                        ? "Kembalian"
-                        : "Sisa Tagihan"}
-                    </span>
-                    <span className="font-bold tabular-nums">
-                      {formatRupiah(Math.abs(totalSplitPaid - grandTotal))}
-                    </span>
-                  </div>
+                  )}
                 </div>
               </TabsContent>
+
+              {/* TRANSFER */}
+              <TabsContent value="transfer" className="pt-4" />
             </Tabs>
 
-            <Separator />
+            {/* Bukti Transfer / Pembayaran (Opsional — untuk QRIS & Transfer) */}
+            {(paymentMode === "qris" || paymentMode === "transfer") && (
+              <>
+                <input
+                  ref={transferProofInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleTransferProofChange}
+                  className="hidden"
+                />
+                <div className="space-y-3 rounded-[20px] border border-neutral-100 bg-neutral-50/80 p-4 dark:border-border dark:bg-muted/30">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
+                        Foto Bukti Transfer
+                      </p>
+                      <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
+                        Opsional — tidak wajib untuk menyelesaikan transaksi
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-neutral-200/80 px-2.5 py-0.5 text-[10.5px] font-bold text-neutral-600 dark:bg-muted dark:text-muted-foreground">
+                      Opsional
+                    </span>
+                  </div>
 
-            <div className="space-y-2 text-sm">
-              <label className="flex cursor-pointer items-center gap-2">
-                <Checkbox
-                  checked={autoPrint}
-                  onCheckedChange={(c) => setAutoPrint(Boolean(c))}
-                />
-                <PrinterIcon className="size-4 text-muted-foreground" />
-                <span>Cetak struk otomatis (ESC/POS)</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <Checkbox
-                  checked={autoDrawer}
-                  onCheckedChange={(c) => setAutoDrawer(Boolean(c))}
-                />
-                <BanknoteIcon className="size-4 text-muted-foreground" />
-                <span>Buka laci kas otomatis untuk pembayaran tunai</span>
-              </label>
-            </div>
+                  {transferProofUrl ? (
+                    <div className="space-y-2.5">
+                      <div className="overflow-hidden rounded-[16px] border border-neutral-200 bg-white dark:border-border">
+                        <img
+                          src={transferProofUrl}
+                          alt="Bukti Transfer"
+                          className="max-h-52 w-full object-contain"
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTransferCameraOpen(true)}
+                          className="flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground"
+                        >
+                          <CameraIcon className="size-4 stroke-[2]" />
+                          <span>Foto Ulang</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => transferProofInputRef.current?.click()}
+                          className="flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground"
+                        >
+                          <ImageIcon className="size-4 stroke-[2]" />
+                          <span>Galeri</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTransferProofUrl(null)}
+                          aria-label="Hapus foto bukti transfer"
+                          className="flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
+                        >
+                          <Trash2Icon className="size-4 stroke-[2]" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTransferCameraOpen(true)}
+                        className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#A3E60D] bg-[#F6FDEA] text-[13.5px] font-bold text-neutral-900 transition-colors hover:bg-[#EEF9CE] active:scale-[0.98] dark:border-lime-500/50 dark:bg-lime-500/10 dark:text-foreground"
+                      >
+                        <CameraIcon className="size-4.5 stroke-[2] text-[#6FA800] dark:text-lime-400" />
+                        <span>Ambil Foto</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => transferProofInputRef.current?.click()}
+                        className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-neutral-300 bg-white text-[13.5px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
+                      >
+                        <ImageIcon className="size-4.5 stroke-[2] text-neutral-500 dark:text-muted-foreground" />
+                        <span>Pilih Galeri</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
-          <DrawerFooter className="border-t pt-3">
-            <Button
-              className="w-full"
+          <DrawerFooter className="border-t border-neutral-100 bg-white px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] dark:border-border dark:bg-card">
+            <button
+              type="button"
               disabled={!isPaymentValid}
               onClick={completeTransaction}
+              className={cn(
+                "flex h-14 w-full items-center justify-center gap-2 rounded-[16px] text-[15.5px] font-extrabold tracking-tight transition-all",
+                isPaymentValid
+                  ? "bg-[#A3E60D] text-neutral-950 shadow-[0_8px_22px_rgba(163,230,13,0.34)] hover:bg-[#95D60A] active:scale-[0.985]"
+                  : "cursor-not-allowed bg-neutral-200 text-neutral-400 dark:bg-muted dark:text-muted-foreground"
+              )}
             >
-              <CheckCircle2Icon className="size-4" />
-              Selesaikan Transaksi ({formatRupiah(grandTotal)})
-            </Button>
+              <CheckCircle2Icon className="size-5 stroke-[2.3]" />
+              <span>Selesaikan Transaksi ({formatRupiah(grandTotal)})</span>
+            </button>
           </DrawerFooter>
         </DrawerContent>
       </Drawer>
 
-      {/* Floating Cart Summary Bar (Mobile) */}
-      {cart.length > 0 && (
-        <div className="fixed inset-x-3 bottom-[calc(5.85rem+env(safe-area-inset-bottom))] z-20 lg:hidden">
-          <div className="flex items-center justify-between gap-3 rounded-[24px] border border-neutral-100 bg-white px-4 py-3 shadow-[0_8px_30px_rgba(0,0,0,0.12)] dark:border-border dark:bg-card">
-            <div className="min-w-0">
-              <p className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Total Belanja
-              </p>
-              <p className="truncate text-[20px] font-extrabold leading-tight tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
-                {formatRupiah(grandTotal)}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2.5">
+      {/* Dialog Transaksi Berhasil */}
+      <Drawer
+        showSwipeHandle
+        open={completedTx !== null}
+        onOpenChange={(open) => {
+          if (!open) setCompletedTx(null)
+        }}
+      >
+        <DrawerContent className="rounded-t-[28px] sm:mx-auto sm:max-w-md sm:border-x">
+          {completedTx && (
+            <div className="px-5 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+              <div className="flex flex-col items-center text-center">
+                <div className="flex size-16 items-center justify-center rounded-full bg-[#EEF9CE] text-[#6FA800] ring-8 ring-[#F6FDEA] dark:bg-lime-500/20 dark:text-lime-300 dark:ring-lime-500/10">
+                  <CheckCircle2Icon className="size-9 stroke-[2.2]" />
+                </div>
+                <h3 className="mt-4 text-[20px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                  Transaksi Berhasil!
+                </h3>
+                <p className="mt-1 font-mono text-[12.5px] font-semibold text-neutral-500 dark:text-muted-foreground">
+                  {completedTx.tx.local_id}
+                </p>
+              </div>
+
+              <div className="mt-5 space-y-2.5 rounded-[20px] border border-neutral-100 bg-neutral-50/80 p-4 text-[13.5px] dark:border-border dark:bg-muted/30">
+                <div className="flex items-center justify-between">
+                  <span className="text-neutral-500 dark:text-muted-foreground">
+                    Metode Pembayaran
+                  </span>
+                  <span className="rounded-full bg-[#EEF9CE] px-2.5 py-0.5 text-[11.5px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
+                    {completedTx.tx.payment_method}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-neutral-500 dark:text-muted-foreground">
+                    Total Tagihan
+                  </span>
+                  <span className="font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
+                    {formatRupiah(completedTx.tx.total_amount)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-neutral-500 dark:text-muted-foreground">
+                    Dibayar
+                  </span>
+                  <span className="font-bold text-neutral-800 tabular-nums dark:text-foreground">
+                    {formatRupiah(
+                      completedTx.tx.cash_paid ?? completedTx.tx.total_amount
+                    )}
+                  </span>
+                </div>
+                {(completedTx.tx.change_amount ?? 0) > 0 && (
+                  <div className="flex items-center justify-between border-t border-neutral-200/70 pt-2.5 dark:border-border">
+                    <span className="font-bold text-[#4D7C0F] dark:text-lime-300">
+                      Kembalian
+                    </span>
+                    <span className="text-[16px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
+                      {formatRupiah(completedTx.tx.change_amount ?? 0)}
+                    </span>
+                  </div>
+                )}
+                {completedTx.hasTransferProof && (
+                  <div className="flex items-center justify-between border-t border-neutral-200/70 pt-2.5 dark:border-border">
+                    <span className="text-neutral-500 dark:text-muted-foreground">
+                      Bukti Transfer
+                    </span>
+                    <span className="text-[12px] font-bold text-[#6FA800] dark:text-lime-400">
+                      Terlampir
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => printReceiptText(completedTx.receiptText)}
+                  className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-neutral-200 bg-white text-[13.5px] font-bold text-neutral-900 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
+                >
+                  <PrinterIcon className="size-4.5 stroke-[2]" />
+                  <span>Cetak Struk</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId =
+                      completedTx.tx.local_id ?? completedTx.tx.id
+                    setCompletedTx(null)
+                    onViewTransactions?.(targetId)
+                  }}
+                  className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-neutral-200 bg-white text-[13.5px] font-bold text-neutral-900 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
+                >
+                  <ReceiptTextIcon className="size-4.5 stroke-[2]" />
+                  <span>Lihat Transaksi</span>
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={clearCart}
-                aria-label="Kosongkan keranjang"
-                className="flex size-11 items-center justify-center rounded-[14px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
+                onClick={() => setCompletedTx(null)}
+                className="mt-2.5 flex h-13 w-full items-center justify-center rounded-[16px] bg-[#A3E60D] text-[15px] font-extrabold text-neutral-950 shadow-[0_6px_18px_rgba(163,230,13,0.3)] transition-colors hover:bg-[#95D60A] active:scale-[0.985]"
               >
-                <Trash2Icon className="size-5 stroke-[1.9]" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileCartOpen(true)}
-                className="h-11 rounded-[14px] bg-[#A3E60D] px-5 text-[14px] font-bold text-neutral-950 shadow-[0_4px_12px_rgba(163,230,13,0.3)] transition-colors hover:bg-[#95D60A] active:scale-95"
-              >
-                Cek Detail
+                Transaksi Baru
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          )}
+        </DrawerContent>
+      </Drawer>
+
+      {/* Floating Action Buttons (Mobile): Scan Barcode & Tambah Produk Kustom */}
+      {isActive &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className={cn(
+              "fixed right-4 z-30 flex flex-col items-center gap-3 transition-[bottom] duration-200 lg:hidden",
+              cart.length > 0
+                ? "bottom-[calc(11.35rem+env(safe-area-inset-bottom))]"
+                : "bottom-[calc(6.125rem+env(safe-area-inset-bottom))]"
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => setCameraScannerOpen(true)}
+              aria-label="Scan barcode dengan kamera"
+              title="Scan Barcode"
+              className="flex size-13 items-center justify-center rounded-full border border-[#CBEF78] bg-white text-neutral-950 shadow-[0_8px_22px_rgba(0,0,0,0.16)] transition-transform hover:bg-[#F5FDE6] active:scale-95 dark:border-lime-500/50 dark:bg-card dark:text-foreground"
+            >
+              <ScanBarcodeIcon className="size-5.5 stroke-[2]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCustomItemOpen(true)}
+              aria-label="Tambah produk kustom"
+              title="Produk Kustom"
+              className="flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-transform hover:bg-[#95D60A] active:scale-95"
+            >
+              <PlusIcon className="size-6.5 stroke-[2.2]" />
+            </button>
+          </div>,
+          document.body
+        )}
+
+      {/* Floating Cart Summary Bar (Mobile) - dirender via portal agar tidak terjebak transform PullToRefresh */}
+      {isActive &&
+        cart.length > 0 &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-x-3 bottom-[calc(6.125rem+env(safe-area-inset-bottom))] z-30 lg:hidden">
+            <div className="flex items-center justify-between gap-3 rounded-[24px] border border-neutral-100 bg-white px-4 py-3 shadow-[0_8px_30px_rgba(0,0,0,0.12)] dark:border-border dark:bg-card">
+              <div className="min-w-0">
+                <p className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                  Total Belanja ({cart.reduce((sum, i) => sum + i.qty, 0)} Item)
+                </p>
+                <p className="truncate text-[20px] font-extrabold leading-tight tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
+                  {formatRupiah(grandTotal)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={clearCart}
+                  aria-label="Kosongkan keranjang"
+                  className="flex size-11 items-center justify-center rounded-[14px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
+                >
+                  <Trash2Icon className="size-5 stroke-[1.9]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileCartOpen(true)}
+                  className="h-11 rounded-[14px] bg-[#A3E60D] px-5 text-[14px] font-bold text-neutral-950 shadow-[0_4px_12px_rgba(163,230,13,0.3)] transition-colors hover:bg-[#95D60A] active:scale-95"
+                >
+                  Cek Detail
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Drawer Produk Kustom */}
-      <Drawer open={customItemOpen} onOpenChange={setCustomItemOpen}>
-        <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>Tambah Produk Kustom</DrawerTitle>
+      <Drawer
+        showSwipeHandle
+        open={customItemOpen}
+        onOpenChange={setCustomItemOpen}
+      >
+        <DrawerContent className="rounded-t-[28px] sm:mx-auto sm:max-w-lg sm:border-x">
+          <DrawerHeader className="px-5 pt-3 pb-2 text-left">
+            <DrawerTitle className="text-[18px] font-extrabold tracking-tight">
+              Tambah Produk Kustom
+            </DrawerTitle>
             <DrawerDescription>
               Masukkan item manual yang belum terdaftar di katalog produk.
             </DrawerDescription>
           </DrawerHeader>
-          <div className="space-y-4 px-4 pb-2">
+          <div className="space-y-4 px-5 pb-2">
             <div className="space-y-1.5">
               <Label htmlFor="custom-product-name">Nama Produk</Label>
               <Input
@@ -1882,15 +2496,14 @@ export function PosCashierView({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
-                className="rounded-full"
+                className="h-10 gap-1.5 rounded-full border-red-200 px-3.5 text-[13px] font-bold text-red-500 hover:bg-red-50 hover:text-red-600 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
                 onClick={() => {
+                  clearCart()
                   setMobileCartOpen(false)
-                  setHoldSheetOpen(true)
                 }}
               >
-                <PauseCircleIcon className="size-4" />
-                Hold ({holdBills.length})
+                <Trash2Icon className="size-4 stroke-[2]" />
+                Kosongkan
               </Button>
             </div>
           </DrawerHeader>
@@ -1899,55 +2512,148 @@ export function PosCashierView({
             {cart.map((item) => (
               <div
                 key={item.key}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-neutral-100 p-3 dark:border-border"
+                className="space-y-2.5 rounded-2xl border border-neutral-100 p-3 dark:border-border"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold">
-                    {item.name}
-                    {item.variantName ? ` (${item.variantName})` : ""}
-                  </p>
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    {formatRupiah(item.unitPrice)}
-                  </p>
-                  <p className="mt-1 text-sm font-extrabold text-[#86C900] tabular-nums">
-                    {formatRupiah(calcItemNetTotal(item))}
-                  </p>
+                <div className="flex items-center justify-between gap-3">
+                  {item.image ? (
+                    <CachedImage
+                      src={item.image}
+                      alt={item.name}
+                      className="size-12 shrink-0 rounded-xl border border-neutral-100 object-cover dark:border-border"
+                    />
+                  ) : (
+                    <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-400 dark:bg-muted dark:text-muted-foreground">
+                      <PackageIcon className="size-5 stroke-[1.8]" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold">
+                      {item.name}
+                      {item.variantName ? ` (${item.variantName})` : ""}
+                    </p>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {formatRupiah(item.unitPrice)}
+                    </p>
+                    <p className="mt-1 text-sm font-extrabold text-[#86C900] tabular-nums">
+                      {formatRupiah(calcItemNetTotal(item))}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="size-8 rounded-full"
+                      onClick={() => updateCartQty(item.key, -1)}
+                    >
+                      <MinusIcon className="size-3.5" />
+                    </Button>
+                    <span className="w-7 text-center text-sm font-bold tabular-nums">
+                      {item.qty}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="size-8 rounded-full"
+                      onClick={() => updateCartQty(item.key, 1)}
+                    >
+                      <PlusIcon className="size-3.5" />
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    className="size-8 rounded-full"
-                    onClick={() => updateCartQty(item.key, -1)}
-                  >
-                    <MinusIcon className="size-3.5" />
-                  </Button>
-                  <span className="w-7 text-center text-sm font-bold tabular-nums">
-                    {item.qty}
+
+                {/* Diskon per item */}
+                <div className="flex items-center justify-between gap-2 border-t border-neutral-100 pt-2 dark:border-border">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Diskon item
                   </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    className="size-8 rounded-full"
-                    onClick={() => updateCartQty(item.key, 1)}
-                  >
-                    <PlusIcon className="size-3.5" />
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Select
+                      value={item.discountType}
+                      onValueChange={(val) => {
+                        if (val === "nominal" || val === "percent") {
+                          updateItemDiscount(item.key, val, item.discountValue)
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-16 rounded-xl text-xs">
+                        <SelectValue>
+                          {item.discountType === "percent" ? "%" : "Rp"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="nominal">Rp</SelectItem>
+                        <SelectItem value="percent">%</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={item.discountValue || ""}
+                      onChange={(e) =>
+                        updateItemDiscount(
+                          item.key,
+                          item.discountType,
+                          Number(e.target.value) || 0
+                        )
+                      }
+                      placeholder="0"
+                      className="h-8 w-24 rounded-xl text-right text-xs tabular-nums"
+                    />
+                  </div>
                 </div>
               </div>
             ))}
 
             <Separator />
 
-            <div className="space-y-2 text-sm">
+            <div className="space-y-2.5 text-sm">
+              {/* Diskon Transaksi (Global) */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Diskon Transaksi</span>
+                <div className="flex items-center gap-1.5">
+                  <Select
+                    value={globalDiscountType}
+                    onValueChange={(val) => {
+                      if (val === "nominal" || val === "percent") {
+                        setGlobalDiscountType(val)
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="h-9 w-16 rounded-xl text-xs font-bold">
+                      <SelectValue>
+                        {globalDiscountType === "percent" ? "%" : "Rp"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="nominal">Rp</SelectItem>
+                      <SelectItem value="percent">%</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={globalDiscountValue || ""}
+                    onChange={(e) =>
+                      setGlobalDiscountValue(
+                        Math.max(0, Number(e.target.value) || 0)
+                      )
+                    }
+                    placeholder="0"
+                    className="h-9 w-28 rounded-xl text-right font-semibold tabular-nums"
+                  />
+                </div>
+              </div>
+
               <div className="flex items-center justify-between">
                 <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
                   <Checkbox
                     checked={taxEnabled}
                     onCheckedChange={(checked) =>
-                      setTaxEnabled(Boolean(checked))
+                      updateTaxEnabled(Boolean(checked))
                     }
                   />
                   <span>
@@ -1957,10 +2663,21 @@ export function PosCashierView({
                 </label>
                 <span className="tabular-nums">{formatRupiah(taxAmount)}</span>
               </div>
+
+              <Separator />
+
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>Subtotal</span>
                 <span className="tabular-nums">{formatRupiah(subtotal)}</span>
               </div>
+              {globalDiscountAmount > 0 && (
+                <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
+                  <span>Diskon Global</span>
+                  <span className="tabular-nums">
+                    -{formatRupiah(globalDiscountAmount)}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between pt-1 text-base font-extrabold">
                 <span>Total Belanja</span>
                 <span className="tabular-nums">{formatRupiah(grandTotal)}</span>
@@ -1969,20 +2686,44 @@ export function PosCashierView({
           </div>
 
           <DrawerFooter className="border-t pt-3">
-            <Button
-              type="button"
-              onClick={() => {
-                setMobileCartOpen(false)
-                openCheckout()
-              }}
-              className="h-12 w-full rounded-2xl bg-[#A3E60D] text-[15px] font-bold text-neutral-950 hover:bg-[#95D60A]"
-            >
-              <CheckCircle2Icon className="size-4" />
-              Bayar Sekarang ({formatRupiah(grandTotal)})
-            </Button>
+            <div className="grid grid-cols-[auto_1fr] gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setMobileCartOpen(false)
+                  setHoldSheetOpen(true)
+                }}
+                className="h-12 gap-2 rounded-2xl px-4 text-[14px] font-bold"
+              >
+                <PauseCircleIcon className="size-4.5 stroke-[2]" />
+                Hold ({holdBills.length})
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  setMobileCartOpen(false)
+                  openCheckout()
+                }}
+                className="h-12 w-full rounded-2xl bg-[#A3E60D] text-[15px] font-bold text-neutral-950 hover:bg-[#95D60A]"
+              >
+                <CheckCircle2Icon className="size-4.5" />
+                Bayar ({formatRupiah(grandTotal)})
+              </Button>
+            </div>
           </DrawerFooter>
         </DrawerContent>
       </Drawer>
+
+      <CameraCaptureSheet
+        open={transferCameraOpen}
+        onOpenChange={setTransferCameraOpen}
+        title="Foto Bukti Transfer"
+        onCapture={(dataUrl) => {
+          setTransferProofUrl(dataUrl)
+          toast.success("Foto bukti transfer berhasil diambil")
+        }}
+      />
 
       <BarcodeCameraSheet
         open={cameraScannerOpen}

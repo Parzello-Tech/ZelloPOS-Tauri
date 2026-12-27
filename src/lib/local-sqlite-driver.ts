@@ -123,6 +123,10 @@ export async function getSqliteDb(): Promise<Database | null> {
       await ensureColumnExists(db, "categories", "synced_at", "TEXT")
       await ensureColumnExists(db, "products", "synced_at", "TEXT")
       await ensureColumnExists(db, "transactions", "synced_at", "TEXT")
+      await ensureColumnExists(db, "transactions", "tax_amount", "REAL DEFAULT 0")
+      await ensureColumnExists(db, "transactions", "tax_rate", "REAL DEFAULT 0")
+      await ensureColumnExists(db, "transactions", "tax_mode", "TEXT DEFAULT 'exclusive'")
+      await ensureColumnExists(db, "transactions", "transfer_proof_url", "TEXT")
     })()
   }
   await schemaInitPromise
@@ -867,8 +871,8 @@ export async function sqliteBulkSaveTransactions(
 
     await db.execute(
       `INSERT OR REPLACE INTO transactions
-        (id, local_id, store_id, cashier_id, table_id, customer_id, total_amount, discount_total, voucher_info_json, payment_method, cash_paid, change_amount, status, notes, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        (id, local_id, store_id, cashier_id, table_id, customer_id, total_amount, discount_total, voucher_info_json, payment_method, cash_paid, change_amount, status, notes, tax_amount, tax_rate, tax_mode, transfer_proof_url, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [
         tx.id,
         tx.local_id,
@@ -884,6 +888,10 @@ export async function sqliteBulkSaveTransactions(
         tx.change_amount ?? 0,
         tx.status ?? "Berhasil",
         tx.notes,
+        tx.tax_amount ?? 0,
+        tx.tax_rate ?? 0,
+        tx.tax_mode ?? "exclusive",
+        tx.transfer_proof_url ?? null,
         tx.created_at ?? new Date().toISOString(),
       ]
     )
@@ -945,6 +953,19 @@ export async function sqliteUpdateTransactionStatus(
   return true
 }
 
+export async function sqliteUpdateTransactionTransferProof(
+  transactionId: UUID,
+  transferProofUrl: string | null
+): Promise<boolean> {
+  const db = await getSqliteDb()
+  if (!db) return false
+  await db.execute(
+    `UPDATE transactions SET transfer_proof_url = $1 WHERE id = $2`,
+    [transferProofUrl, transactionId]
+  )
+  return true
+}
+
 function mapTransactionRow(r: Record<string, unknown>): Transaction {
   const voucher = safeJsonParse<Record<string, unknown>>(r.voucher_info_json, {})
   const fallbackCashier =
@@ -966,6 +987,13 @@ function mapTransactionRow(r: Record<string, unknown>): Transaction {
     change_amount: Number(r.change_amount ?? 0),
     status: (r.status as Transaction["status"]) ?? "Berhasil",
     notes: (r.notes as string | null) ?? null,
+    tax_amount: Number(r.tax_amount ?? 0),
+    tax_rate: Number(r.tax_rate ?? 0),
+    tax_mode:
+      r.tax_mode === "inclusive" || r.tax_mode === "exclusive"
+        ? r.tax_mode
+        : "exclusive",
+    transfer_proof_url: (r.transfer_proof_url as string | null) ?? null,
     created_at: (r.created_at as string | null) ?? null,
   }
 }

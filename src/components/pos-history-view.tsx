@@ -12,7 +12,12 @@ import {
 } from "recharts"
 import { toast } from "sonner"
 import { CachedImage } from "@/components/cached-image"
+import { CameraCaptureSheet } from "@/components/camera-capture-sheet"
 import { PageAppBar } from "@/components/page-app-bar"
+import {
+  compressImageToDataUrl,
+  deleteImageAssetByUrl,
+} from "@/lib/supabase-storage"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -37,6 +42,7 @@ import {
   BanknoteIcon,
   BoxIcon,
   CalendarIcon,
+  CameraIcon,
   ChartNoAxesCombinedIcon,
   CheckIcon,
   ChevronLeftIcon,
@@ -46,6 +52,7 @@ import {
   CrownIcon,
   DownloadIcon,
   GlobeIcon,
+  ImageIcon,
   Loader2Icon,
   PrinterIcon,
   QrCodeIcon,
@@ -57,6 +64,7 @@ import {
   Share2Icon,
   ShoppingBagIcon,
   StoreIcon,
+  Trash2Icon,
   TrendingUpIcon,
   WalletIcon,
   XIcon,
@@ -128,6 +136,7 @@ interface TransactionRecord {
   discountTotal: number
   status: "BERHASIL" | "PENDING" | "REFUND" | "VOID"
   cashier: string
+  transferProofUrl?: string | null
   items: TransactionItem[]
 }
 
@@ -185,6 +194,7 @@ import {
 } from "@/lib/analytics-service"
 import { registerBackHandler } from "@/lib/back-handler"
 import { localDb } from "@/lib/local-db-store"
+import { getSupabaseClient } from "@/lib/supabase-client"
 import { type PosUser } from "@/lib/pos-users"
 import { adjustProductStockWithSync } from "@/lib/stock-service"
 import {
@@ -328,6 +338,7 @@ export function PosHistoryView({
         discountTotal: Number(transaction.discount_total ?? 0),
         status,
         cashier: cashierName,
+        transferProofUrl: transaction.transfer_proof_url ?? null,
         items: items.map((i) => ({
           productId: i.product_id,
           name: i.product_name,
@@ -528,10 +539,110 @@ export function PosHistoryView({
   )
   const [printingReceipt, setPrintingReceipt] = React.useState(false)
   const [detectedPrinters, setDetectedPrinters] = React.useState<string[]>([])
+  const [proofCameraOpen, setProofCameraOpen] = React.useState(false)
+  const [savingProof, setSavingProof] = React.useState(false)
+  const proofFileInputRef = React.useRef<HTMLInputElement | null>(null)
+
+  const handleSaveTransferProof = React.useCallback(
+    async (nextUrl: string | null) => {
+      if (!selectedTx || !storeId) return
+      const prevUrl = selectedTx.transferProofUrl ?? null
+      setSavingProof(true)
+      try {
+        await localDb.updateTransactionTransferProof(
+          storeId,
+          selectedTx.uuid,
+          nextUrl,
+          prevUrl
+        )
+        // Coba hapus langsung di bucket & kosongkan kolom di Supabase bila online (juga dijadwalkan di outbox sebagai cadangan)
+        if (prevUrl && prevUrl !== nextUrl && prevUrl.startsWith("http")) {
+          void deleteImageAssetByUrl(prevUrl, "store-assets")
+        }
+        if (nextUrl === null) {
+          const supabase = getSupabaseClient()
+          if (supabase && (typeof navigator === "undefined" || navigator.onLine)) {
+            void supabase
+              .from("transactions")
+              .update({ transfer_proof_url: null })
+              .eq("id", selectedTx.uuid)
+          }
+        }
+        setSelectedTx((prev) =>
+          prev && prev.uuid === selectedTx.uuid
+            ? { ...prev, transferProofUrl: nextUrl }
+            : prev
+        )
+        setDbTransactions((prev) =>
+          prev.map((tx) =>
+            tx.uuid === selectedTx.uuid
+              ? { ...tx, transferProofUrl: nextUrl }
+              : tx
+          )
+        )
+        toast.success(
+          nextUrl
+            ? "Bukti transfer berhasil disimpan"
+            : "Bukti transfer dihapus"
+        )
+      } catch {
+        toast.error("Gagal menyimpan bukti transfer")
+      } finally {
+        setSavingProof(false)
+      }
+    },
+    [selectedTx, storeId]
+  )
+
+  const handleProofFileChange = React.useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0]
+      e.target.value = ""
+      if (!file) return
+      if (!file.type.startsWith("image/")) {
+        toast.error("File bukti transfer harus berupa gambar")
+        return
+      }
+      try {
+        const compressed = await compressImageToDataUrl(file, {
+          maxDim: 1024,
+          quality: 0.62,
+        })
+        await handleSaveTransferProof(compressed)
+      } catch {
+        toast.error("Gagal memproses foto bukti transfer")
+      }
+    },
+    [handleSaveTransferProof]
+  )
+
+  const handledInitialTxIdRef = React.useRef<string | null>(null)
 
   React.useEffect(() => {
+    if (!isActive) return
+    if (!selectedTx && initialTxId && handledInitialTxIdRef.current !== initialTxId) {
+      return
+    }
     onViewStateChange?.(selectedTx?.id ?? null, receiptOpen)
-  }, [selectedTx, receiptOpen, onViewStateChange])
+  }, [isActive, selectedTx, receiptOpen, initialTxId, onViewStateChange])
+
+  // Pilih otomatis transaksi sekali saja ketika diarahkan dari Kasir (mis. tombol "Lihat Transaksi" setelah bayar)
+  React.useEffect(() => {
+    if (!isActive) return
+    if (!initialTxId) {
+      handledInitialTxIdRef.current = null
+      return
+    }
+    if (handledInitialTxIdRef.current === initialTxId) return
+    const matched = dbTransactions.find(
+      (t) => t.id === initialTxId || t.uuid === initialTxId
+    )
+    if (matched) {
+      handledInitialTxIdRef.current = initialTxId
+      setSelectedTx(matched)
+      setReceiptOpen(Boolean(initialReceiptOpen))
+    }
+  }, [isActive, initialTxId, initialReceiptOpen, dbTransactions])
 
   React.useEffect(() => {
     if (!receiptOpen || !isTauri()) return
@@ -773,17 +884,10 @@ export function PosHistoryView({
     const displayStore = receiptSettings.storeName.trim() || storeName
     const prefix = receiptSettings.receiptPrefix.trim()
     const displayTxNo = prefix ? `${prefix}${selectedTx.id}` : selectedTx.id
-    const receiptBase = (
-      import.meta.env.VITE_RECEIPT_BASE_URL as string | undefined
-    )?.trim()
-    const siteBase = receiptSettings.website.trim()
-    const receiptUrl = receiptBase
-      ? `${receiptBase.replace(/\/$/, "")}/receipt/${selectedTx.uuid}`
-      : siteBase
-        ? siteBase.startsWith("http")
-          ? siteBase
-          : `https://${siteBase}`
-        : `ZELLOPOS:${selectedTx.uuid}:${selectedTx.amount}`
+    const receiptBase =
+      (import.meta.env.VITE_RECEIPT_BASE_URL as string | undefined)?.trim() ||
+      "https://parzello-pos.vercel.app"
+    const receiptUrl = `${receiptBase.replace(/\/$/, "")}/receipt/${selectedTx.uuid}`
     const receiptText = [
       displayStore,
       receiptSettings.showAddress ? receiptSettings.storeAddress : "",
@@ -1525,7 +1629,109 @@ export function PosHistoryView({
               </span>
             </div>
           </div>
+
+          {/* Kartu Bukti Transfer (tampil untuk Transfer, QRIS, atau jika ada bukti terlampir) */}
+          {(selectedTx.method === "Transfer" ||
+            selectedTx.method === "QRIS" ||
+            Boolean(selectedTx.transferProofUrl)) && (
+            <div className="rounded-[20px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.03)] dark:border-border dark:bg-card">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[14px] font-extrabold text-neutral-950 dark:text-foreground">
+                    Bukti Transfer
+                  </h3>
+                  <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
+                    {selectedTx.transferProofUrl
+                      ? "Foto bukti pembayaran tersimpan"
+                      : "Belum ada foto bukti transfer"}
+                  </p>
+                </div>
+                {savingProof && (
+                  <Loader2Icon className="size-4 animate-spin text-[#78B700]" />
+                )}
+              </div>
+
+              <input
+                ref={proofFileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handleProofFileChange(e)}
+                className="hidden"
+              />
+
+              {selectedTx.transferProofUrl ? (
+                <div className="space-y-3">
+                  <div className="overflow-hidden rounded-[16px] border border-neutral-200 bg-neutral-50 dark:border-border dark:bg-muted/30">
+                    <CachedImage
+                      src={selectedTx.transferProofUrl}
+                      alt={`Bukti transfer ${selectedTx.id}`}
+                      className="max-h-80 w-full object-contain"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={savingProof}
+                      onClick={() => setProofCameraOpen(true)}
+                      className="flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] disabled:opacity-50 dark:border-border dark:bg-card dark:text-foreground"
+                    >
+                      <CameraIcon className="size-4 stroke-[2]" />
+                      <span>Foto Ulang</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingProof}
+                      onClick={() => proofFileInputRef.current?.click()}
+                      className="flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] disabled:opacity-50 dark:border-border dark:bg-card dark:text-foreground"
+                    >
+                      <ImageIcon className="size-4 stroke-[2]" />
+                      <span>Galeri</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingProof}
+                      onClick={() => void handleSaveTransferProof(null)}
+                      aria-label="Hapus bukti transfer"
+                      className="flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 disabled:opacity-50 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
+                    >
+                      <Trash2Icon className="size-4 stroke-[2]" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={savingProof}
+                    onClick={() => setProofCameraOpen(true)}
+                    className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#A3E60D] bg-[#F6FDEA] text-[13.5px] font-bold text-neutral-900 transition-colors hover:bg-[#EEF9CE] active:scale-[0.98] disabled:opacity-50 dark:border-lime-500/50 dark:bg-lime-500/10 dark:text-foreground"
+                  >
+                    <CameraIcon className="size-4.5 stroke-[2] text-[#6FA800] dark:text-lime-400" />
+                    <span>Ambil Foto</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingProof}
+                    onClick={() => proofFileInputRef.current?.click()}
+                    className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-neutral-300 bg-white text-[13.5px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] disabled:opacity-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
+                  >
+                    <ImageIcon className="size-4.5 stroke-[2] text-neutral-500 dark:text-muted-foreground" />
+                    <span>Pilih Galeri</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
+
+        <CameraCaptureSheet
+          open={proofCameraOpen}
+          onOpenChange={setProofCameraOpen}
+          title="Foto Bukti Transfer"
+          onCapture={(dataUrl) => {
+            void handleSaveTransferProof(dataUrl)
+          }}
+        />
 
         {/* Sticky Bottom Action Bar */}
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-100 bg-white px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:bg-white/95 md:backdrop-blur-md lg:static lg:border-t-0 lg:bg-transparent lg:p-0 dark:border-border dark:bg-card md:dark:bg-card/95">

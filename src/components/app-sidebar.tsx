@@ -530,35 +530,6 @@ export function AppSidebar({
 
       {/* Content */}
       <SidebarContent className="bg-white px-4 py-4 dark:bg-sidebar">
-        {/* Subscription Promo Banner */}
-        <button
-          type="button"
-          onClick={() => handleSelect("langganan")}
-          className="group mb-6 flex w-full items-center gap-3 rounded-[20px] bg-[#131C26] p-3.5 text-left shadow-[0_8px_22px_rgba(19,28,38,0.16)] ring-1 ring-[#9DE100]/45 transition-all hover:bg-[#182330] active:scale-[0.985]"
-        >
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-[#9DE100]/35 bg-[#1B2734]">
-            <CrownIcon className="size-5 text-[#9DE100] stroke-[2]" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[14px] font-bold leading-tight text-white">
-                {subPlanName}
-              </span>
-              {subStatusLabel && (
-                <span className="rounded-full bg-[#9DE100] px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-[#0D141C] uppercase">
-                  {subStatusLabel}
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 truncate text-[11.5px] text-neutral-300/80">
-              Kelola paket &amp; fitur langganan
-            </p>
-          </div>
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 transition-transform group-hover:translate-x-0.5">
-            <ChevronRightIcon className="size-4 stroke-[2.2]" />
-          </span>
-        </button>
-
         {/* Special CTA: Buka Kasir (POS) */}
         <button
           type="button"
@@ -703,6 +674,35 @@ export function AppSidebar({
               </button>
             </div>
           </div>
+
+          {/* Subscription Promo Banner */}
+          <button
+            type="button"
+            onClick={() => handleSelect("langganan")}
+            className="group flex w-full items-center gap-3 rounded-[20px] bg-[#131C26] p-3.5 text-left shadow-[0_8px_22px_rgba(19,28,38,0.16)] ring-1 ring-[#9DE100]/45 transition-all hover:bg-[#182330] active:scale-[0.985]"
+          >
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-[#9DE100]/35 bg-[#1B2734]">
+              <CrownIcon className="size-5 text-[#9DE100] stroke-[2]" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[14px] font-bold leading-tight text-white">
+                  {subPlanName}
+                </span>
+                {subStatusLabel && (
+                  <span className="rounded-full bg-[#9DE100] px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-[#0D141C] uppercase">
+                    {subStatusLabel}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-[11.5px] text-neutral-300/80">
+                Kelola paket &amp; fitur langganan
+              </p>
+            </div>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 transition-transform group-hover:translate-x-0.5">
+              <ChevronRightIcon className="size-4 stroke-[2.2]" />
+            </span>
+          </button>
         </div>
       </SidebarContent>
 

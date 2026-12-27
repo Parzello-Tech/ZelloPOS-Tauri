@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS stores (
   is_public INTEGER DEFAULT 0,
   invite_code TEXT UNIQUE,
   logo_url TEXT,
-  settings_json TEXT DEFAULT '{}', -- StoreSettingsJson
+  settings_json TEXT DEFAULT '{}', -- StoreSettingsJson (financial, operational, payment.qris_image_url, receipt)
   created_at TEXT,
   deleted_at TEXT,
   synced_at TEXT
@@ -225,12 +225,16 @@ CREATE TABLE IF NOT EXISTS transactions (
   customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
   total_amount REAL NOT NULL,
   discount_total REAL DEFAULT 0,
-  voucher_info_json TEXT DEFAULT '{}', -- VoucherInfoJson
+  voucher_info_json TEXT DEFAULT '{}', -- VoucherInfoJson (khusus info voucher)
   payment_method TEXT CHECK (payment_method IN ('Tunai', 'QRIS', 'Transfer', 'Pending')),
   cash_paid REAL DEFAULT 0,
   change_amount REAL DEFAULT 0,
   status TEXT DEFAULT 'Berhasil' CHECK (status IN ('Berhasil', 'Pending', 'Dibatalkan')),
   notes TEXT,
+  tax_amount REAL DEFAULT 0,
+  tax_rate REAL DEFAULT 0,
+  tax_mode TEXT DEFAULT 'exclusive' CHECK (tax_mode IN ('exclusive', 'inclusive')),
+  transfer_proof_url TEXT,
   created_at TEXT NOT NULL,
   synced_at TEXT
 );

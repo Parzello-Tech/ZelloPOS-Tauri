@@ -57,6 +57,7 @@ import {
   sqliteSetLocalSetting,
   sqliteUpdateSyncResult,
   sqliteUpdateTransactionStatus,
+  sqliteUpdateTransactionTransferProof,
   sqliteUpsertProduct,
   sqliteUpsertStore,
   sqliteUpsertUser,
@@ -559,6 +560,43 @@ class LocalDbStore implements LocalPosRepository {
     }
   }
 
+  async updateTransactionTransferProof(
+    storeId: UUID,
+    transactionId: UUID,
+    transferProofUrl: string | null,
+    previousTransferProofUrl?: string | null,
+    enqueueCloudUpdate = true
+  ): Promise<void> {
+    const updated = await sqliteUpdateTransactionTransferProof(
+      transactionId,
+      transferProofUrl
+    ).catch(() => false)
+    if (!updated && !isTauriRuntime()) {
+      const rows = readTable<Transaction>("transactions")
+      const idx = rows.findIndex((t) => t.id === transactionId)
+      if (idx >= 0) {
+        rows[idx] = { ...rows[idx], transfer_proof_url: transferProofUrl }
+        writeTable("transactions", rows)
+      }
+    }
+    if (enqueueCloudUpdate) {
+      await this.enqueueSync({
+        storeId,
+        entityType: "transaction",
+        entityId: transactionId,
+        operation: "UPDATE",
+        payload: {
+          id: transactionId,
+          transfer_proof_url: transferProofUrl,
+          ...(previousTransferProofUrl &&
+          previousTransferProofUrl !== transferProofUrl
+            ? { previous_transfer_proof_url: previousTransferProofUrl }
+            : {}),
+        },
+      })
+    }
+  }
+
   async listTransactions(
     storeId: UUID,
     options?: { limit?: number; offset?: number }
@@ -672,6 +710,7 @@ class LocalDbStore implements LocalPosRepository {
     }
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("tauri-pos-sync-queue-changed"))
+      window.dispatchEvent(new CustomEvent("tauri-pos-sync-enqueued"))
     }
     return entry
   }

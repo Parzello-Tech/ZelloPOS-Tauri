@@ -38,6 +38,7 @@ import {
   ClockIcon,
   InfoIcon,
   MapIcon,
+  QrCodeIcon,
   MapPinIcon,
   PhoneIcon,
   SaveIcon,
@@ -110,6 +111,7 @@ function normalizeSettings(s: PosStoreSettings): PosStoreSettings {
     closeTime: s.closeTime || "21:00",
     businessType: s.businessType || "RETAIL",
     logo: s.logo || "",
+    qrisImage: s.qrisImage || "",
   }
 }
 
@@ -132,6 +134,7 @@ export function PosSettingsView({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false)
   const [deletingStore, setDeletingStore] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const qrisInputRef = React.useRef<HTMLInputElement | null>(null)
 
   React.useEffect(() => {
     setDraft(normalizeSettings(settings))
@@ -189,6 +192,39 @@ export function PosSettingsView({
       )
     } catch {
       toast.error("Gagal memuat logo toko", { id: toastId })
+    }
+  }
+
+  const handleQrisImageChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    if (!file.type.startsWith("image/")) {
+      toast.error("File harus berupa gambar")
+      return
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      toast.error("Ukuran gambar QRIS maksimal 3 MB")
+      return
+    }
+    const toastId = toast.loading("Mengunggah gambar QRIS...")
+    try {
+      const uploaded = await uploadImageAsset({
+        bucket: "store-assets",
+        file,
+        folder: storeId ? `qris/${storeId}` : "qris",
+      })
+      setDraft((prev) => ({ ...prev, qrisImage: uploaded.url }))
+      toast.success(
+        uploaded.uploadedToCloud
+          ? "Gambar QRIS diunggah — tekan Simpan Perubahan"
+          : "Gambar QRIS dimuat lokal — tekan Simpan Perubahan",
+        { id: toastId }
+      )
+    } catch {
+      toast.error("Gagal memuat gambar QRIS", { id: toastId })
     }
   }
 
@@ -646,6 +682,97 @@ export function PosSettingsView({
               }
             />
           </label>
+        </div>
+      </div>
+
+      {/* Card 3c: Pembayaran QRIS */}
+      <div className="rounded-[20px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.03)] dark:border-border dark:bg-card">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF9CE] text-[#5B8E00] dark:bg-lime-500/20 dark:text-lime-300">
+              <QrCodeIcon className="size-4.5 stroke-[2.2]" />
+            </div>
+            <div>
+              <h2 className="text-[14.5px] font-extrabold text-neutral-950 dark:text-foreground">
+                Kode QRIS Pembayaran
+              </h2>
+              <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                Ditampilkan otomatis saat kasir memilih metode QRIS
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <input
+          ref={qrisInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleQrisImageChange}
+          className="hidden"
+        />
+
+        <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-neutral-200 bg-neutral-50/70 p-4 dark:border-border dark:bg-muted/30">
+          {draft.qrisImage ? (
+            <>
+              <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white p-2 shadow-2xs">
+                <CachedImage
+                  src={draft.qrisImage}
+                  alt="Gambar QRIS Toko"
+                  className="max-h-56 w-auto object-contain"
+                />
+              </div>
+              <div className="flex w-full gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await ensureAndroidPermission("storage")
+                    if (!ok) {
+                      toast.error("Izin akses galeri/media diperlukan.")
+                      return
+                    }
+                    qrisInputRef.current?.click()
+                  }}
+                  className="flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground"
+                >
+                  <CameraIcon className="size-4 stroke-[2]" />
+                  <span>Ganti QRIS</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraft((prev) => ({ ...prev, qrisImage: "" }))}
+                  aria-label="Hapus gambar QRIS"
+                  className="flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
+                >
+                  <Trash2Icon className="size-4 stroke-[2]" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await ensureAndroidPermission("storage")
+                if (!ok) {
+                  toast.error("Izin akses galeri/media diperlukan.")
+                  return
+                }
+                qrisInputRef.current?.click()
+              }}
+              className="flex w-full flex-col items-center justify-center gap-2 py-4 text-center transition-opacity hover:opacity-80 active:scale-[0.99]"
+            >
+              <div className="flex size-12 items-center justify-center rounded-2xl bg-white text-neutral-400 shadow-2xs ring-1 ring-neutral-100 dark:bg-muted dark:text-muted-foreground dark:ring-border">
+                <QrCodeIcon className="size-6 stroke-[1.8]" />
+              </div>
+              <div>
+                <p className="text-[13.5px] font-bold text-neutral-900 dark:text-foreground">
+                  Upload Gambar QRIS
+                </p>
+                <p className="mt-0.5 text-[11.5px] text-neutral-500 dark:text-muted-foreground">
+                  Format PNG/JPG, maksimal 3 MB
+                </p>
+              </div>
+            </button>
+          )}
         </div>
       </div>
 

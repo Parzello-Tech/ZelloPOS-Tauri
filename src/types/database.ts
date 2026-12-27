@@ -84,6 +84,9 @@ export interface StoreSettingsJson {
     open_time?: string
     close_time?: string
   }
+  payment?: {
+    qris_image_url?: string
+  }
   receipt?: ReceiptSettingsJson
 }
 
@@ -353,6 +356,10 @@ export interface Transaction {
   change_amount: number | null
   status: TransactionStatus | null
   notes: string | null
+  tax_amount?: number | null
+  tax_rate?: number | null
+  tax_mode?: "exclusive" | "inclusive" | null
+  transfer_proof_url?: string | null
   created_at: ISODateString | null
 }
 

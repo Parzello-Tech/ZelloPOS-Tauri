@@ -60,7 +60,18 @@ export async function saveStoreSettingsToSupabase(
   const localStore = stores.find((s) => s.id === storeId)
   const mergedLocalSettings: StoreSettingsJson = {
     ...(localStore?.settings ?? {}),
-    ...(patch.settings ?? {}),
+    financial: {
+      ...(localStore?.settings?.financial ?? {}),
+      ...(patch.settings?.financial ?? {}),
+    },
+    operational: {
+      ...(localStore?.settings?.operational ?? {}),
+      ...(patch.settings?.operational ?? {}),
+    },
+    payment: {
+      ...(localStore?.settings?.payment ?? {}),
+      ...(patch.settings?.payment ?? {}),
+    },
   }
 
   if (localStore) {
@@ -96,6 +107,10 @@ export async function saveStoreSettingsToSupabase(
     operational: {
       ...(((remoteStore?.settings as StoreSettingsJson | null)?.operational) ?? {}),
       ...(patch.settings?.operational ?? {}),
+    },
+    payment: {
+      ...(((remoteStore?.settings as StoreSettingsJson | null)?.payment) ?? {}),
+      ...(patch.settings?.payment ?? {}),
     },
   }
 
