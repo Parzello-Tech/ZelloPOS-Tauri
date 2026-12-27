@@ -2,6 +2,7 @@ import * as React from "react"
 import { toast } from "sonner"
 import { CachedImage } from "@/components/cached-image"
 import { PageAppBar } from "@/components/page-app-bar"
+import { ensureAndroidPermission } from "@/lib/android-permissions"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import { uploadImageAsset } from "@/lib/supabase-storage"
 import {
@@ -202,7 +203,15 @@ export function PosProfileView({
         <div className="relative">
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              void ensureAndroidPermission("storage").then((ok) => {
+                if (!ok) {
+                  toast.error("Izin akses media/penyimpanan belum diberikan.")
+                  return
+                }
+                fileInputRef.current?.click()
+              })
+            }}
             aria-label="Ubah foto profil"
             className="flex size-24 items-center justify-center overflow-hidden rounded-full bg-neutral-900 text-2xl font-extrabold text-white ring-4 ring-[#ECF8CF] transition-transform active:scale-95 dark:bg-neutral-200 dark:text-neutral-950 dark:ring-lime-500/25"
           >
@@ -218,7 +227,15 @@ export function PosProfileView({
           </button>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              void ensureAndroidPermission("storage").then((ok) => {
+                if (!ok) {
+                  toast.error("Izin akses media/penyimpanan belum diberikan.")
+                  return
+                }
+                fileInputRef.current?.click()
+              })
+            }}
             aria-label="Edit foto profil"
             className="absolute right-0 bottom-0 flex size-8 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-sm ring-2 ring-white transition-transform hover:bg-[#95D60A] active:scale-95 dark:ring-card"
           >

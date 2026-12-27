@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { ensureAndroidPermission } from "@/lib/android-permissions"
 import wilayahData from "@/lib/indonesia-wilayah.json"
 import { Checkbox } from "@/components/ui/checkbox"
 import { softDeleteStoreInSupabase } from "@/lib/store-service"
@@ -224,7 +225,15 @@ export function PosSettingsView({
       <div className="flex items-center gap-4 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
         <button
           type="button"
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => {
+            void ensureAndroidPermission("storage").then((ok) => {
+              if (!ok) {
+                toast.error("Izin akses media/penyimpanan belum diberikan.")
+                return
+              }
+              fileInputRef.current?.click()
+            })
+          }}
           aria-label="Ubah logo toko"
           className="relative flex size-[68px] shrink-0 items-center justify-center overflow-hidden rounded-[18px] bg-[#0B0D12] shadow-sm transition-transform active:scale-95"
         >
@@ -253,7 +262,15 @@ export function PosSettingsView({
             </span>
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => {
+            void ensureAndroidPermission("storage").then((ok) => {
+              if (!ok) {
+                toast.error("Izin akses media/penyimpanan belum diberikan.")
+                return
+              }
+              fileInputRef.current?.click()
+            })
+          }}
               className="text-[12.5px] font-bold text-[#2563EB] transition-colors hover:underline dark:text-blue-400"
             >
               Ubah Logo

@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { ensureAndroidPermission } from "@/lib/android-permissions"
 import {
   loadReminders,
   playReminderSound,
@@ -86,9 +87,16 @@ export function PosRemindersView({
     toast.success("Pengaturan notifikasi & pengingat disimpan")
   }
 
-  const handleTestNotification = () => {
+  const handleTestNotification = async () => {
     if (draft.soundEnabled) {
       playReminderSound()
+    }
+    if (draft.systemPush) {
+      const granted = await ensureAndroidPermission("notifications")
+      if (!granted) {
+        toast.error("Izin notifikasi belum diberikan.")
+        return
+      }
     }
     if (
       draft.systemPush &&

@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { ensureAndroidPermission } from "@/lib/android-permissions"
 import { localDb } from "@/lib/local-db-store"
 import {
   type PaperWidth,
@@ -313,9 +314,18 @@ export function PosHardwareView({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  if (opt.id === "Bluetooth") {
+                    void ensureAndroidPermission("bluetooth").then((ok) => {
+                      if (!ok) {
+                        toast.error(
+                          "Izin Bluetooth belum diberikan. Aktifkan untuk memakai printer Bluetooth."
+                        )
+                      }
+                    })
+                  }
                   setDraft((prev) => ({ ...prev, printerConnection: opt.id }))
-                }
+                }}
                 className={cn(
                   "relative flex h-11 items-center justify-center gap-1.5 rounded-[14px] border text-[13px] transition-all active:scale-95",
                   isActive

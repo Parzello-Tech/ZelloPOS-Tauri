@@ -14,6 +14,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
+import { ensureAndroidPermission } from "@/lib/android-permissions"
 import {
   AlertTriangleIcon,
   ScanBarcodeIcon,
@@ -62,6 +63,7 @@ export function BarcodeCameraSheet({
   const [isDetectorSupported, setIsDetectorSupported] = React.useState(true)
   const [lastCode, setLastCode] = React.useState<string | null>(null)
   const [manualCode, setManualCode] = React.useState("")
+  const [cameraRetryTick, setCameraRetryTick] = React.useState(0)
 
   React.useEffect(() => {
     onDetectedRef.current = onDetected
@@ -107,6 +109,14 @@ export function BarcodeCameraSheet({
 
     async function startCamera() {
       setCameraError(null)
+      const hasCam = await ensureAndroidPermission("camera")
+      if (cancelled) return
+      if (!hasCam) {
+        setCameraError(
+          "Izin kamera belum diberikan. Ketuk tombol di bawah untuk mengizinkan akses kamera."
+        )
+        return
+      }
       if (!navigator.mediaDevices?.getUserMedia) {
         setCameraError("Kamera tidak didukung.")
         return
@@ -187,7 +197,7 @@ export function BarcodeCameraSheet({
       }
       stopCamera()
     }
-  }, [open, selectedDeviceId, stopCamera, triggerCode])
+  }, [open, selectedDeviceId, stopCamera, triggerCode, cameraRetryTick])
 
   return (
     <Drawer showSwipeHandle open={open} onOpenChange={onOpenChange}>
@@ -209,9 +219,16 @@ export function BarcodeCameraSheet({
           {/* Viewport Kamera */}
           <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[22px] bg-neutral-950">
             {cameraError ? (
-              <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-xs text-white/75">
+              <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-xs text-white/80">
                 <AlertTriangleIcon className="size-7 text-amber-400" />
                 <p>{cameraError}</p>
+                <button
+                  type="button"
+                  onClick={() => setCameraRetryTick((n) => n + 1)}
+                  className="rounded-full bg-[#A3E60D] px-4 py-2 text-[12px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
+                >
+                  Izinkan Kamera
+                </button>
               </div>
             ) : (
               <>

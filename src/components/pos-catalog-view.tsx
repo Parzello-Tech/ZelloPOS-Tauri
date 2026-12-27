@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
+import { ensureAndroidPermission } from "@/lib/android-permissions"
 import { registerBackHandler } from "@/lib/back-handler"
 import { generateUuid } from "@/lib/local-db"
 import {
@@ -1404,7 +1405,15 @@ export function PosCatalogView({
                       size="sm"
                       variant="outline"
                       className="rounded-xl bg-white dark:bg-card"
-                      onClick={() => fileInputRef.current?.click()}
+                      onClick={() => {
+                        void ensureAndroidPermission("storage").then((ok) => {
+                          if (!ok) {
+                            toast.error("Izin akses media/penyimpanan belum diberikan.")
+                            return
+                          }
+                          fileInputRef.current?.click()
+                        })
+                      }}
                     >
                       <UploadIcon className="size-3.5" />
                       Upload Foto
