@@ -1,6 +1,7 @@
 import * as React from "react"
 import { QRCodeSVG } from "qrcode.react"
-import { Toaster, toast } from "sonner"
+import { toast } from "sonner"
+import { Toaster } from "@/components/ui/sonner"
 import { formatRupiah } from "@/lib/pos-catalog"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import {
@@ -155,7 +156,7 @@ export function PosPublicReceiptView({
 
   return (
     <div className="min-h-dvh bg-[#F4F6F4] px-4 py-8 text-neutral-950 print:bg-white print:p-0">
-      <Toaster position="top-center" richColors />
+      <Toaster />
       <div className="mx-auto max-w-[420px]">
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-[28px] bg-white p-10 shadow-[0_8px_32px_rgba(0,0,0,0.06)]">

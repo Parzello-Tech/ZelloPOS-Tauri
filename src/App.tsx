@@ -1097,7 +1097,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
               onBackToLogin={() => setAuthScreen("login")}
             />
           )}
-          <Toaster position="top-right" />
+          <Toaster />
         </BouncingScrollContainer>
       ) : needsPasswordSetup ? (
         <BouncingScrollContainer className="min-h-dvh">
@@ -1106,7 +1106,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
             onComplete={() => handleFinishPasswordSetup(true)}
             onBack={handleLogout}
           />
-          <Toaster position="top-right" />
+          <Toaster />
         </BouncingScrollContainer>
       ) : !selectedStoreId ? (
         <BouncingScrollContainer className="min-h-dvh">
@@ -1114,7 +1114,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
             onSelectStore={handleSelectStore}
             onLogout={handleLogout}
           />
-          <Toaster position="top-right" />
+          <Toaster />
         </BouncingScrollContainer>
       ) : (
       <TooltipProvider>
@@ -1432,7 +1432,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
           <MobileBottomNav activeId={activeMenu} onSelect={navigateTo} />
         )}
       </SidebarProvider>
-      <Toaster position="top-right" />
+      <Toaster />
     </TooltipProvider>
       )}
       <Drawer open={exitConfirmOpen} onOpenChange={setExitConfirmOpen}>
