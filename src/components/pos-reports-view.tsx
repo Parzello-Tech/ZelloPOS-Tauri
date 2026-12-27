@@ -27,9 +27,17 @@ import { cn } from "@/lib/utils"
 import {
   DownloadIcon,
   FileSpreadsheetIcon,
+  Loader2Icon,
   PrinterIcon,
+  RefreshCwIcon,
   TrendingUpIcon,
 } from "lucide-react"
+import {
+  fetchPosReportSummary,
+  formatReportBucketDate,
+  formatReportBucketLabel,
+  type PosReportSummary,
+} from "@/lib/analytics-service"
 
 type ReportPeriod = "all" | "today" | "7d" | "30d"
 
@@ -105,6 +113,10 @@ export function PosReportsView({
   const [dbRecords, setDbRecords] = React.useState<
     { transaction: Transaction; items: DbTransactionItem[] }[]
   >([])
+  const [rpcSummary, setRpcSummary] = React.useState<PosReportSummary | null>(
+    null
+  )
+  const [rpcLoading, setRpcLoading] = React.useState(false)
 
   React.useEffect(() => {
     let cancelled = false
@@ -115,6 +127,41 @@ export function PosReportsView({
       cancelled = true
     }
   }, [storeId])
+
+  const rpcReqIdRef = React.useRef(0)
+
+  const loadRpcSummary = React.useCallback(
+    async (forceRefresh = false) => {
+      const reqId = ++rpcReqIdRef.current
+      setRpcLoading(true)
+      try {
+        const res = await fetchPosReportSummary({
+          storeId,
+          range: period,
+          topLimit: 50,
+          topSort: "revenue",
+          forceRefresh,
+        })
+        if (reqId === rpcReqIdRef.current) {
+          setRpcSummary(res)
+        }
+      } finally {
+        if (reqId === rpcReqIdRef.current) {
+          setRpcLoading(false)
+        }
+      }
+    },
+    [storeId, period]
+  )
+
+  React.useEffect(() => {
+    setRpcSummary(null)
+    void loadRpcSummary(false)
+  }, [loadRpcSummary])
+
+  const usingMonthlyBuckets =
+    rpcSummary?.bucket === "month" || (!rpcSummary && false)
+  const usingHourlyBuckets = rpcSummary?.bucket === "hour"
 
   const periodLabel =
     period === "all"
@@ -145,7 +192,38 @@ export function PosReportsView({
     })
   }, [dbRecords, period])
 
+  const filteredStockMovements = React.useMemo(() => {
+    if (period === "all") return stockMovements
+    const now = new Date()
+    const startOfDay = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate()
+    ).getTime()
+    return stockMovements.filter((m) => {
+      const ts = new Date(m.timestamp).getTime()
+      if (Number.isNaN(ts)) return false
+      if (period === "today") return ts >= startOfDay
+      if (period === "7d") return ts >= startOfDay - 6 * 86400000
+      return ts >= startOfDay - 29 * 86400000
+    })
+  }, [stockMovements, period])
+
   const recapRows = React.useMemo<DailyRecapRow[]>(() => {
+    if (rpcSummary) {
+      return [...rpcSummary.series]
+        .reverse()
+        .map((row) => ({
+          date: row.bucket,
+          transactions: row.tx_count,
+          cash: row.cash,
+          nonCash: row.non_cash,
+          discount: row.discount,
+          tax: row.tax,
+          netTotal: row.net_total,
+        }))
+    }
+
     const byDate = new Map<string, DailyRecapRow>()
     for (const { transaction } of filteredRecords) {
       const dateKey = (transaction.created_at ?? new Date().toISOString()).slice(
@@ -162,6 +240,7 @@ export function PosReportsView({
         netTotal: 0,
       }
       const amt = Number(transaction.total_amount || 0)
+      const voucher = (transaction.voucher_info ?? {}) as Record<string, unknown>
       existing.transactions += 1
       if (transaction.payment_method === "Tunai") {
         existing.cash += amt
@@ -169,20 +248,61 @@ export function PosReportsView({
         existing.nonCash += amt
       }
       existing.discount += Number(transaction.discount_total || 0)
+      existing.tax += Number(voucher.tax_amount || 0)
       existing.netTotal += amt
       byDate.set(dateKey, existing)
     }
     return Array.from(byDate.values()).sort((a, b) =>
       b.date.localeCompare(a.date)
     )
-  }, [filteredRecords])
+  }, [filteredRecords, rpcSummary])
+
+  const productById = React.useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
+    [products]
+  )
 
   const kpi = React.useMemo(() => {
+    if (rpcSummary) {
+      const netSales = rpcSummary.total_revenue
+      const transactions = rpcSummary.total_transactions
+      const totalDiscount = rpcSummary.total_discount
+      const totalTax = rpcSummary.total_tax
+      const grossProfit = Math.max(0, netSales - rpcSummary.total_cost)
+      const marginPct =
+        netSales > 0 ? Math.round((grossProfit / netSales) * 100) : 0
+      const avgBasket = transactions > 0 ? Math.round(netSales / transactions) : 0
+      return {
+        netSales,
+        transactions,
+        totalDiscount,
+        totalTax,
+        estimatedProfit: grossProfit,
+        marginPct,
+        hasCostData: rpcSummary.has_cost_data,
+        avgBasket,
+      }
+    }
+
     const netSales = recapRows.reduce((s, r) => s + r.netTotal, 0)
     const transactions = recapRows.reduce((s, r) => s + r.transactions, 0)
     const totalDiscount = recapRows.reduce((s, r) => s + r.discount, 0)
     const totalTax = recapRows.reduce((s, r) => s + r.tax, 0)
-    const estimatedProfit = Math.round(netSales * 0.42)
+
+    let totalCost = 0
+    let hasCostData = false
+    for (const { items } of filteredRecords) {
+      for (const item of items) {
+        const unitCost =
+          Number(item.cost_price || 0) ||
+          (item.product_id ? Number(productById.get(item.product_id)?.costPrice || 0) : 0)
+        if (unitCost > 0) hasCostData = true
+        totalCost += unitCost * Number(item.quantity || 0)
+      }
+    }
+    const grossProfit = Math.max(0, netSales - totalCost)
+    const marginPct =
+      netSales > 0 ? Math.round((grossProfit / netSales) * 100) : 0
     const avgBasket = transactions > 0 ? Math.round(netSales / transactions) : 0
 
     return {
@@ -190,36 +310,65 @@ export function PosReportsView({
       transactions,
       totalDiscount,
       totalTax,
-      estimatedProfit,
+      estimatedProfit: grossProfit,
+      marginPct,
+      hasCostData,
       avgBasket,
     }
-  }, [recapRows])
+  }, [recapRows, filteredRecords, productById, rpcSummary])
 
   const topProducts = React.useMemo<TopProductRow[]>(() => {
+    if (rpcSummary) {
+      return rpcSummary.top_products.map((item) => {
+        const prod = item.product_id ? productById.get(item.product_id) : undefined
+        return {
+          sku: item.sku || prod?.sku || "-",
+          name: item.name,
+          category: prod?.category || "Umum",
+          qtySold: item.quantity,
+          revenue: item.revenue,
+          estimatedProfit: item.profit,
+        }
+      })
+    }
+
     const map = new Map<string, TopProductRow>()
     for (const { items } of filteredRecords) {
       for (const item of items) {
+        const prod = item.product_id ? productById.get(item.product_id) : undefined
         const key = item.product_id ?? item.product_name
         const existing = map.get(key) ?? {
-          sku: item.product_sku ?? "-",
+          sku: item.product_sku || prod?.sku || "-",
           name: item.product_name,
-          category: "-",
+          category: prod?.category || "Umum",
           qtySold: 0,
           revenue: 0,
           estimatedProfit: 0,
         }
         const sub = Number(item.subtotal || 0)
-        const cost = Number(item.cost_price || 0) * Number(item.quantity || 0)
+        const unitCost =
+          Number(item.cost_price || 0) || Number(prod?.costPrice || 0)
+        const cost = unitCost * Number(item.quantity || 0)
         existing.qtySold += Number(item.quantity || 0)
         existing.revenue += sub
-        existing.estimatedProfit += cost > 0 ? sub - cost : Math.round(sub * 0.42)
+        existing.estimatedProfit += sub - cost
         map.set(key, existing)
       }
     }
     return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue)
-  }, [filteredRecords])
+  }, [filteredRecords, productById, rpcSummary])
 
   const paymentSummary = React.useMemo(() => {
+    if (rpcSummary) {
+      const total = rpcSummary.total_revenue
+      return rpcSummary.by_payment.map((item) => ({
+        method: item.method,
+        amount: item.amount,
+        count: item.tx_count,
+        share: total > 0 ? `${Math.round((item.amount / total) * 100)}%` : "0%",
+      }))
+    }
+
     const map = new Map<string, { amount: number; count: number }>()
     let total = 0
     for (const { transaction } of filteredRecords) {
@@ -237,7 +386,7 @@ export function PosReportsView({
       count: v.count,
       share: total > 0 ? `${Math.round((v.amount / total) * 100)}%` : "0%",
     }))
-  }, [filteredRecords])
+  }, [filteredRecords, rpcSummary])
 
   const handleExportActiveCsv = () => {
     const dateStamp = new Date().toISOString().slice(0, 10)
@@ -297,17 +446,17 @@ export function PosReportsView({
         "Stok Akhir",
         "Catatan",
       ],
-      stockMovements.map((m) => [
-        m.timestamp,
-        m.productName,
-        m.variantName ?? "",
-        m.sku,
-        m.type,
-        m.delta,
-        m.beforeStock,
-        m.afterStock,
-        m.note,
-      ])
+          filteredStockMovements.map((m) => [
+            m.timestamp,
+            m.productName,
+            m.variantName ?? "",
+            m.sku,
+            m.type,
+            m.delta,
+            m.beforeStock,
+            m.afterStock,
+            m.note,
+          ])
     )
     toast.success("Laporan mutasi stok berhasil diekspor (CSV / Excel)")
   }
@@ -355,7 +504,31 @@ export function PosReportsView({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={cn(
+              "inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold",
+              rpcSummary
+                ? "bg-[#F2FBE0] text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300"
+                : "bg-neutral-100 text-neutral-600 dark:bg-muted dark:text-muted-foreground"
+            )}
+          >
+            {rpcLoading ? (
+              <Loader2Icon className="size-3 animate-spin" />
+            ) : null}
+            {rpcSummary ? "Cloud RPC" : "Data Lokal"}
+          </span>
+          <button
+            type="button"
+            disabled={rpcLoading}
+            onClick={() => void loadRpcSummary(true)}
+            aria-label="Segarkan ringkasan server"
+            className="inline-flex size-9 items-center justify-center rounded-[12px] border border-neutral-200/80 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 disabled:opacity-50 dark:border-border dark:bg-card dark:text-foreground"
+          >
+            <RefreshCwIcon
+              className={cn("size-3.5", rpcLoading && "animate-spin")}
+            />
+          </button>
           <button
             type="button"
             onClick={handleExportActiveCsv}
@@ -400,7 +573,7 @@ export function PosReportsView({
             <span className="h-1 w-5 rounded-full bg-[#3B82F6]" />
           </div>
           <p className="mt-1.5 text-[19px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
-            {kpi.transactions} Struk
+            {kpi.transactions.toLocaleString("id-ID")} Struk
           </p>
           <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
             <TrendingUpIcon className="size-3" />
@@ -411,7 +584,7 @@ export function PosReportsView({
         <div className="rounded-[18px] border border-neutral-100 bg-white p-4 transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
-              Est. Laba Kotor
+              Laba Kotor
             </span>
             <span className="h-1 w-5 rounded-full bg-[#10B981]" />
           </div>
@@ -419,7 +592,9 @@ export function PosReportsView({
             {formatRupiah(kpi.estimatedProfit)}
           </p>
           <p className="mt-1 text-[11px] text-neutral-500 dark:text-muted-foreground">
-            Margin kotor estimasi ~42%
+            {kpi.hasCostData
+              ? `Margin kotor aktual ${kpi.marginPct}%`
+              : "Lengkapi HPP produk untuk laba akurat"}
           </p>
         </div>
 
@@ -447,7 +622,11 @@ export function PosReportsView({
               Tunai vs Non-Tunai
             </h2>
             <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
-              Perbandingan omzet harian berdasarkan metode pembayaran
+              {usingMonthlyBuckets
+                ? "Perbandingan omzet bulanan berdasarkan metode pembayaran"
+                : usingHourlyBuckets
+                  ? "Perbandingan omzet per jam berdasarkan metode pembayaran"
+                  : "Perbandingan omzet harian berdasarkan metode pembayaran"}
             </p>
           </div>
           <ChartContainer config={chartConfig} className="h-[230px] w-full">
@@ -459,10 +638,12 @@ export function PosReportsView({
                 axisLine={false}
                 tick={{ fontSize: 11 }}
                 tickFormatter={(val) =>
-                  new Date(val).toLocaleDateString("id-ID", {
-                    day: "numeric",
-                    month: "short",
-                  })
+                  rpcSummary
+                    ? formatReportBucketLabel(String(val), rpcSummary.bucket)
+                    : new Date(val).toLocaleDateString("id-ID", {
+                        day: "numeric",
+                        month: "short",
+                      })
                 }
               />
               <YAxis
@@ -522,7 +703,7 @@ export function PosReportsView({
                     {item.method}
                   </p>
                   <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-                    {item.count} transaksi
+                    {item.count.toLocaleString("id-ID")} transaksi
                   </p>
                 </div>
                 <div className="text-right">
@@ -572,9 +753,16 @@ export function PosReportsView({
           >
             {(
               [
-                { id: "harian", label: "Rekap Harian" },
+                {
+                  id: "harian",
+                  label: usingMonthlyBuckets
+                    ? "Rekap Bulanan"
+                    : usingHourlyBuckets
+                      ? "Rekap Per Jam"
+                      : "Rekap Harian",
+                },
                 { id: "produk", label: "Produk Terlaris" },
-                { id: "stok", label: `Mutasi Stok (${stockMovements.length})` },
+                { id: "stok", label: `Mutasi Stok (${filteredStockMovements.length})` },
               ] as const
             ).map((tab) => {
               const isActive = activeTab === tab.id
@@ -603,7 +791,13 @@ export function PosReportsView({
               <Table>
                 <TableHeader className="bg-neutral-50/80 dark:bg-muted/40">
                   <TableRow>
-                    <TableHead>Tanggal</TableHead>
+                    <TableHead>
+                      {usingMonthlyBuckets
+                        ? "Bulan"
+                        : usingHourlyBuckets
+                          ? "Waktu"
+                          : "Tanggal"}
+                    </TableHead>
                     <TableHead className="text-right">Struk</TableHead>
                     <TableHead className="text-right">Tunai</TableHead>
                     <TableHead className="text-right">Non-Tunai</TableHead>
@@ -616,14 +810,16 @@ export function PosReportsView({
                   {recapRows.map((row) => (
                     <TableRow key={row.date}>
                       <TableCell className="font-medium tabular-nums whitespace-nowrap">
-                        {new Date(row.date).toLocaleDateString("id-ID", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                        })}
+                        {rpcSummary
+                          ? formatReportBucketDate(row.date, rpcSummary.bucket)
+                          : new Date(row.date).toLocaleDateString("id-ID", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            })}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {row.transactions}
+                        {row.transactions.toLocaleString("id-ID")}
                       </TableCell>
                       <TableCell className="text-right tabular-nums whitespace-nowrap">
                         {formatRupiah(row.cash)}
@@ -661,8 +857,8 @@ export function PosReportsView({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {topProducts.map((p) => (
-                    <TableRow key={p.sku}>
+                  {topProducts.map((p, idx) => (
+                    <TableRow key={`${p.sku}-${p.name}-${idx}`}>
                       <TableCell className="font-mono text-xs whitespace-nowrap">
                         {p.sku}
                       </TableCell>
@@ -705,7 +901,7 @@ export function PosReportsView({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {stockMovements.map((m) => (
+                  {filteredStockMovements.map((m) => (
                     <TableRow key={m.id}>
                       <TableCell className="text-muted-foreground tabular-nums whitespace-nowrap">
                         {m.timestamp}

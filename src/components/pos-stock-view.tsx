@@ -1,6 +1,8 @@
 import * as React from "react"
 import { toast } from "sonner"
+import { CachedImage } from "@/components/cached-image"
 import { PageAppBar } from "@/components/page-app-bar"
+import { adjustProductStockWithSync } from "@/lib/stock-service"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -39,6 +41,8 @@ export function PosStockView({
   products,
   setProducts,
   setStockMovements,
+  storeId = "default",
+  currentUserId = null,
   onBack,
   onOpenHistory,
 }: {
@@ -46,6 +50,8 @@ export function PosStockView({
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
   stockMovements: PosStockMovement[]
   setStockMovements: React.Dispatch<React.SetStateAction<PosStockMovement[]>>
+  storeId?: string
+  currentUserId?: string | null
   onBack?: () => void
   onOpenHistory?: () => void
 }) {
@@ -75,7 +81,8 @@ export function PosStockView({
     let low = 0
     let empty = 0
     for (const p of activeProducts) {
-      if (p.stock <= 0) empty += 1
+      if (p.isInfiniteStock) safe += 1
+      else if (p.stock <= 0) empty += 1
       else if (p.stock <= p.minStock) low += 1
       else safe += 1
     }
@@ -85,11 +92,11 @@ export function PosStockView({
   const filteredProducts = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     const list = activeProducts.filter((p) => {
-      if (statusFilter === "safe" && p.stock <= p.minStock) return false
-      if (statusFilter === "low" && (p.stock <= 0 || p.stock > p.minStock)) {
+      if (statusFilter === "safe" && !p.isInfiniteStock && p.stock <= p.minStock) return false
+      if (statusFilter === "low" && (p.isInfiniteStock || p.stock <= 0 || p.stock > p.minStock)) {
         return false
       }
-      if (statusFilter === "empty" && p.stock > 0) return false
+      if (statusFilter === "empty" && (p.isInfiniteStock || p.stock > 0)) return false
       if (categoryFilter !== "Semua" && p.category !== categoryFilter) {
         return false
       }
@@ -141,24 +148,18 @@ export function PosStockView({
       prev.map((p) => (p.id === product.id ? { ...p, stock: safeNext } : p))
     )
 
-    const now = new Date()
-    const timestamp = now.toLocaleTimeString("id-ID", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-    const movement: PosStockMovement = {
-      id: `MOV-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      timestamp,
-      productId: product.id,
-      productName: product.name,
-      sku: product.sku,
-      type: delta > 0 ? "Restock" : "Opname",
-      delta,
-      beforeStock: product.stock,
-      afterStock: safeNext,
+    void adjustProductStockWithSync({
+      storeId,
+      product,
+      nextStock: safeNext,
       note,
-    }
-    setStockMovements((prev) => [movement, ...prev])
+      cashierId: currentUserId,
+    }).then((res) => {
+      setStockMovements((prev) => [res.movement, ...prev])
+      if (res.error) {
+        toast.info(`Stok tersimpan lokal (antre sync): ${res.error}`)
+      }
+    })
   }
 
   const openQuickAdjust = (product: PosProduct) => {
@@ -338,7 +339,7 @@ export function PosStockView({
                 {/* Thumbnail */}
                 <div className="flex size-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[13px] bg-[#F5F7F9] dark:bg-muted">
                   {product.image ? (
-                    <img
+                    <CachedImage
                       src={product.image}
                       alt={product.name}
                       loading="lazy"

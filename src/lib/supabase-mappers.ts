@@ -133,7 +133,9 @@ export function mapDbStockTypeToUi(
   }
 }
 
-export function mapDbStockHistoryToUi(row: StockHistory): PosStockMovement {
+export function mapDbStockHistoryToUi(
+  row: StockHistory & { local_note?: string | null }
+): PosStockMovement {
   return {
     id: row.id,
     timestamp: row.created_at ?? new Date().toISOString(),
@@ -144,7 +146,7 @@ export function mapDbStockHistoryToUi(row: StockHistory): PosStockMovement {
     delta: row.quantity_change,
     beforeStock: row.old_stock,
     afterStock: row.new_stock,
-    note: row.reference_id ? `Ref: ${row.reference_id}` : "",
+    note: row.local_note || (row.reference_id ? `Ref: ${row.reference_id}` : ""),
   }
 }
 
@@ -198,8 +200,21 @@ export function mapDbStoreToSettings(
     city: store.city ?? "",
     taxEnabled: settings.financial?.tax_enabled ?? defaults.taxEnabled,
     taxRate: settings.financial?.tax_rate ?? defaults.taxRate,
+    taxMode: settings.financial?.tax_mode ?? defaults.taxMode,
+    roundingMode: settings.financial?.rounding_mode ?? defaults.roundingMode,
+    allowOverstock:
+      settings.operational?.allow_overstock ?? defaults.allowOverstock,
     autoPrintReceipt:
       settings.operational?.auto_print ?? defaults.autoPrintReceipt,
+    autoOpenDrawer:
+      settings.operational?.auto_open_drawer ?? defaults.autoOpenDrawer,
+    operatingDays:
+      Array.isArray(settings.operational?.operating_days) &&
+      settings.operational.operating_days.length > 0
+        ? settings.operational.operating_days
+        : defaults.operatingDays,
+    openTime: settings.operational?.open_time ?? defaults.openTime,
+    closeTime: settings.operational?.close_time ?? defaults.closeTime,
   }
 }
 
@@ -218,9 +233,16 @@ export function mapSettingsToStorePatch(
       financial: {
         tax_enabled: ui.taxEnabled,
         tax_rate: ui.taxRate,
+        tax_mode: ui.taxMode,
+        rounding_mode: ui.roundingMode,
       },
       operational: {
         auto_print: ui.autoPrintReceipt,
+        auto_open_drawer: ui.autoOpenDrawer,
+        allow_overstock: ui.allowOverstock,
+        operating_days: ui.operatingDays,
+        open_time: ui.openTime,
+        close_time: ui.closeTime,
       },
     },
   }

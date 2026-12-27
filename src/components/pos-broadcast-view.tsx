@@ -76,16 +76,29 @@ const BROADCAST_TYPES: {
   },
 ]
 
-export function PosBroadcastView({ onBack }: { onBack?: () => void }) {
+import { generateUuid, isValidUuid } from "@/lib/local-db"
+import { localDb } from "@/lib/local-db-store"
+import { getSupabaseClient } from "@/lib/supabase-client"
+import { type Notification as DbNotification } from "@/types/database"
+
+export function PosBroadcastView({
+  storeId = "default",
+  onBack,
+}: {
+  storeId?: string
+  onBack?: () => void
+}) {
   const [type, setType] = React.useState<BroadcastType>("pengumuman")
   const [title, setTitle] = React.useState("")
   const [message, setMessage] = React.useState("")
+  const [sending, setSending] = React.useState(false)
 
   const activeMeta =
     BROADCAST_TYPES.find((t) => t.id === type) ?? BROADCAST_TYPES[0]
   const ActiveIcon = activeMeta.icon
 
-  const handleSend = () => {
+  const handleSend = async () => {
+    if (sending) return
     const cleanTitle = title.trim()
     const cleanMessage = message.trim()
     if (!cleanTitle) {
@@ -96,9 +109,57 @@ export function PosBroadcastView({ onBack }: { onBack?: () => void }) {
       toast.error("Pesan notifikasi wajib diisi")
       return
     }
-    toast.success(`Broadcast "${cleanTitle}" terkirim ke seluruh staf toko`)
-    setTitle("")
-    setMessage("")
+
+    const dbType =
+      type === "pengumuman"
+        ? "announcement"
+        : type === "penting"
+          ? "info"
+          : type === "promo"
+            ? "promo"
+            : "maintenance"
+
+    const supabase = getSupabaseClient()
+    if (!supabase || !isValidUuid(storeId)) {
+      toast.error("Toko belum terhubung ke Supabase untuk mengirim broadcast.")
+      return
+    }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      toast.error("Koneksi internet diperlukan untuk mengirim broadcast ke staf.")
+      return
+    }
+
+    setSending(true)
+    try {
+      const row: DbNotification = {
+        id: generateUuid(),
+        store_id: storeId,
+        user_id: null,
+        type: dbType,
+        title: cleanTitle,
+        message: cleanMessage,
+        image_url: null,
+        metadata: { broadcast_kind: type },
+        is_read: false,
+        created_at: new Date().toISOString(),
+      }
+      const { error } = await supabase.from("notifications").insert(row)
+      if (error) {
+        toast.error(`Gagal mengirim broadcast: ${error.message}`)
+        return
+      }
+      const prev =
+        localDb.readStoreScopedJson<DbNotification[]>(
+          "db_notifications",
+          storeId
+        ) ?? []
+      localDb.writeStoreScopedJson("db_notifications", storeId, [row, ...prev])
+      toast.success(`Broadcast "${cleanTitle}" terkirim ke seluruh staf toko`)
+      setTitle("")
+      setMessage("")
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -274,11 +335,12 @@ export function PosBroadcastView({ onBack }: { onBack?: () => void }) {
       {/* Tombol Kirim */}
       <button
         type="button"
-        onClick={handleSend}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-[#A3E60D] text-[14.5px] font-extrabold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.99]"
+        disabled={sending}
+        onClick={() => void handleSend()}
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-[#A3E60D] text-[14.5px] font-extrabold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.99] disabled:opacity-60"
       >
         <MegaphoneIcon className="size-4.5 stroke-[2.2]" />
-        <span>Kirim Broadcast Sekarang</span>
+        <span>{sending ? "Mengirim..." : "Kirim Broadcast Sekarang"}</span>
       </button>
     </div>
   )

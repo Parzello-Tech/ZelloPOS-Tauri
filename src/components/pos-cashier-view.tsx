@@ -68,17 +68,34 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
+import { invoke, isTauri } from "@tauri-apps/api/core"
+import { generateUuid, isValidUuid } from "@/lib/local-db"
 import { localDb } from "@/lib/local-db-store"
+import { type PosHardwareSettings } from "@/lib/pos-hardware"
+import {
+  DEFAULT_STORE_SETTINGS,
+  type PosStoreSettings,
+} from "@/lib/pos-settings"
 import {
   type Transaction,
   type TransactionItem,
 } from "@/types/database"
+
+function applyRounding(value: number, mode: PosStoreSettings["roundingMode"]): number {
+  if (mode === "none") return Math.round(value)
+  const step = Number(mode)
+  if (!Number.isFinite(step) || step <= 0) return Math.round(value)
+  return Math.round(value / step) * step
+}
 
 export function PosCashierView({
   products,
   setProducts,
   categories,
   storeId = "default",
+  storeSettings = DEFAULT_STORE_SETTINGS,
+  hardware,
+  currentUserId = null,
   onStockSale,
   onTransactionSaved,
 }: {
@@ -86,6 +103,9 @@ export function PosCashierView({
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
   categories: string[]
   storeId?: string
+  storeSettings?: PosStoreSettings
+  hardware?: PosHardwareSettings
+  currentUserId?: string | null
   onStockSale?: (movements: PosStockMovement[]) => void
   onTransactionSaved?: (tx: Transaction, items: TransactionItem[]) => void
 }) {
@@ -101,12 +121,18 @@ export function PosCashierView({
   const [customPrice, setCustomPrice] = React.useState("")
   const [customQty, setCustomQty] = React.useState(1)
 
-  // Diskon global & pajak
+  // Diskon global & pajak (mengikuti storeSettings)
   const [globalDiscountType, setGlobalDiscountType] = React.useState<
     "nominal" | "percent"
   >("nominal")
   const [globalDiscountValue, setGlobalDiscountValue] = React.useState(0)
-  const [taxEnabled, setTaxEnabled] = React.useState(true)
+  const [taxEnabled, setTaxEnabled] = React.useState(
+    () => storeSettings.taxEnabled
+  )
+
+  React.useEffect(() => {
+    setTaxEnabled(storeSettings.taxEnabled)
+  }, [storeSettings.taxEnabled])
 
   // Hold bills (dipersist per toko di localDb)
   const [holdBills, setHoldBills] = React.useState<PosHoldBill[]>(
@@ -142,8 +168,20 @@ export function PosCashierView({
   const [cashReceived, setCashReceived] = React.useState<number>(0)
   const [paymentRef, setPaymentRef] = React.useState("")
   const [splitLines, setSplitLines] = React.useState<SplitPaymentLine[]>([])
-  const [autoPrint, setAutoPrint] = React.useState(true)
-  const [autoDrawer, setAutoDrawer] = React.useState(true)
+  const [autoPrint, setAutoPrint] = React.useState(
+    () => storeSettings.autoPrintReceipt
+  )
+  const [autoDrawer, setAutoDrawer] = React.useState(
+    () => storeSettings.autoOpenDrawer
+  )
+
+  React.useEffect(() => {
+    setAutoPrint(storeSettings.autoPrintReceipt)
+  }, [storeSettings.autoPrintReceipt])
+
+  React.useEffect(() => {
+    setAutoDrawer(storeSettings.autoOpenDrawer)
+  }, [storeSettings.autoOpenDrawer])
 
   const filteredProducts = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -252,7 +290,9 @@ export function PosCashierView({
     filteredProducts.length === 0 ? 0 : (safePage - 1) * pageSize + 1
   const endItem = Math.min(safePage * pageSize, filteredProducts.length)
 
-  // Kalkulasi keranjang
+  // Kalkulasi keranjang mengikuti pengaturan pajak & pembulatan toko
+  const taxRate = Math.max(0, Number(storeSettings.taxRate ?? 0))
+  const taxMode = storeSettings.taxMode ?? "exclusive"
   const subtotal = React.useMemo(
     () => cart.reduce((sum, item) => sum + calcItemNetTotal(item), 0),
     [cart]
@@ -264,8 +304,17 @@ export function PosCashierView({
       : Math.min(subtotal, globalDiscountValue)
   }, [subtotal, globalDiscountType, globalDiscountValue])
   const afterDiscount = Math.max(0, subtotal - globalDiscountAmount)
-  const taxAmount = taxEnabled ? Math.round(afterDiscount * 0.11) : 0
-  const grandTotal = afterDiscount + taxAmount
+  const taxAmount = React.useMemo(() => {
+    if (!taxEnabled || taxRate <= 0) return 0
+    if (taxMode === "inclusive") {
+      return Math.round(afterDiscount - afterDiscount / (1 + taxRate / 100))
+    }
+    return Math.round((afterDiscount * taxRate) / 100)
+  }, [taxEnabled, taxRate, taxMode, afterDiscount])
+  const grandTotal = React.useMemo(() => {
+    const raw = taxMode === "inclusive" ? afterDiscount : afterDiscount + taxAmount
+    return applyRounding(raw, storeSettings.roundingMode ?? "none")
+  }, [taxMode, afterDiscount, taxAmount, storeSettings.roundingMode])
 
   const addToCart = React.useCallback(
     (product: PosProduct, variant?: PosProductVariant) => {
@@ -475,49 +524,53 @@ export function PosCashierView({
       return
     }
 
-    // Catat mutasi stok penjualan
+    const nowIso = new Date().toISOString()
+    const txId = generateUuid()
+
+    // Catat mutasi stok penjualan dengan UUID & ISO-8601
     if (onStockSale) {
-      const now = new Date()
-      const timestamp = now.toLocaleTimeString("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-      const saleMovements: PosStockMovement[] = cart.map((item, idx) => {
-        const prod = products.find((p) => p.id === item.productId)
-        const variant = item.variantId
-          ? prod?.variants?.find((v) => v.id === item.variantId)
-          : undefined
-        const beforeStock = variant ? variant.stock : (prod?.stock ?? 0)
-        return {
-          id: `MOV-${Date.now()}-${idx}`,
-          timestamp,
-          productId: item.productId,
-          variantId: item.variantId,
-          productName: item.name,
-          variantName: item.variantName,
-          sku: item.sku,
-          type: "Penjualan",
-          delta: -item.qty,
-          beforeStock,
-          afterStock: beforeStock - item.qty,
-          note: "Penjualan kasir (POS)",
-        }
-      })
-      onStockSale(saleMovements)
+      const saleMovements: PosStockMovement[] = cart
+        .filter((item) => {
+          const prod = products.find((p) => p.id === item.productId)
+          return Boolean(prod && !prod.isInfiniteStock)
+        })
+        .map((item) => {
+          const prod = products.find((p) => p.id === item.productId)
+          const variant = item.variantId
+            ? prod?.variants?.find((v) => v.id === item.variantId)
+            : undefined
+          const beforeStock = variant ? variant.stock : (prod?.stock ?? 0)
+          return {
+            id: generateUuid(),
+            timestamp: nowIso,
+            productId: item.productId,
+            variantId: item.variantId,
+            productName: item.name,
+            variantName: item.variantName,
+            sku: item.sku,
+            type: "Penjualan",
+            delta: -item.qty,
+            beforeStock,
+            afterStock: beforeStock - item.qty,
+            note: "Penjualan kasir (POS)",
+          }
+        })
+      if (saleMovements.length > 0) {
+        onStockSale(saleMovements)
+      }
     }
 
-    // Potong stok lokal
+    // Potong stok lokal (abaikan produk isInfiniteStock)
     setProducts((prev) =>
       prev.map((product) => {
+        if (product.isInfiniteStock) return product
         const matchingItems = cart.filter((c) => c.productId === product.id)
         if (matchingItems.length === 0) return product
 
         if (product.variants && product.variants.length > 0) {
           const updatedVariants = product.variants.map((v) => {
             const matched = matchingItems.find((c) => c.variantId === v.id)
-            return matched
-              ? { ...v, stock: v.stock - matched.qty }
-              : v
+            return matched ? { ...v, stock: v.stock - matched.qty } : v
           })
           const totalStock = updatedVariants.reduce(
             (sum, v) => sum + v.stock,
@@ -538,22 +591,6 @@ export function PosCashierView({
           ? Math.max(0, totalSplitPaid - grandTotal)
           : 0
 
-    const hwNotes: string[] = []
-    if (autoPrint) hwNotes.push("Struk dicetak")
-    if (
-      autoDrawer &&
-      (paymentMode === "tunai" ||
-        (paymentMode === "split" &&
-          splitLines.some((s) => s.method === "Tunai" && s.amount > 0)))
-    ) {
-      hwNotes.push("Laci kas dibuka")
-    }
-
-    const txId =
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `tx-${Date.now()}`
-    const nowIso = new Date().toISOString()
     const mappedMethod: Transaction["payment_method"] =
       paymentMode === "tunai"
         ? "Tunai"
@@ -565,17 +602,23 @@ export function PosCashierView({
               ? "Tunai"
               : "QRIS"
 
+    const localReceiptNo = `INV-${nowIso.slice(0, 10).replace(/-/g, "")}-${String(Date.now()).slice(-4)}`
+
+    const voucherInfo: Record<string, unknown> = {
+      ...(paymentMode === "split" ? { split_lines: splitLines } : {}),
+      ...(taxAmount > 0 ? { tax_amount: taxAmount, tax_rate: taxRate, tax_mode: taxMode } : {}),
+    }
+
     const txRecord: Transaction = {
       id: txId,
-      local_id: `INV-${nowIso.slice(0, 10).replace(/-/g, "")}-${String(Date.now()).slice(-4)}`,
+      local_id: localReceiptNo,
       store_id: storeId,
-      cashier_id: null,
+      cashier_id: isValidUuid(currentUserId) ? currentUserId : null,
       table_id: null,
       customer_id: null,
       total_amount: grandTotal,
       discount_total: globalDiscountAmount,
-      voucher_info:
-        paymentMode === "split" ? { split_lines: splitLines } : {},
+      voucher_info: voucherInfo,
       payment_method: mappedMethod,
       cash_paid:
         paymentMode === "tunai"
@@ -589,39 +632,99 @@ export function PosCashierView({
       created_at: nowIso,
     }
 
-    const txItems: TransactionItem[] = cart.map((item) => ({
-      id:
-        typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `txi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      transaction_id: txId,
-      product_id: item.productId || null,
-      product_name: item.name,
-      product_sku: item.sku || null,
-      unit_price: item.unitPrice,
-      cost_price: 0,
-      quantity: item.qty,
-      subtotal: calcItemNetTotal(item),
-      selected_variants: item.variantName
-        ? {
-            id: item.variantId ?? item.variantName,
-            name: item.variantName,
-            sku: item.sku,
-            price: item.unitPrice,
-          }
-        : null,
-      discount_applied:
-        item.discountValue > 0
+    const txItems: TransactionItem[] = cart.map((item) => {
+      const matchedProduct = products.find((p) => p.id === item.productId)
+      return {
+        id: generateUuid(),
+        transaction_id: txId,
+        product_id: isValidUuid(item.productId) ? item.productId : null,
+        product_name: item.name,
+        product_sku: item.sku || null,
+        unit_price: item.unitPrice,
+        cost_price: matchedProduct?.costPrice ?? 0,
+        quantity: item.qty,
+        subtotal: calcItemNetTotal(item),
+        selected_variants: item.variantName
           ? {
-              type: item.discountType === "percent" ? "percentage" : "fixed",
-              value: item.discountValue,
+              id: item.variantId ?? item.variantName,
+              name: item.variantName,
+              sku: item.sku,
+              price: item.unitPrice,
             }
           : null,
-      notes: null,
-      status: "Pending",
-    }))
+        discount_applied:
+          item.discountValue > 0
+            ? {
+                type: item.discountType === "percent" ? "percentage" : "fixed",
+                value: item.discountValue,
+              }
+            : null,
+        notes: null,
+        status: "Pending",
+      }
+    })
 
+    const cartSnapshot = [...cart]
     onTransactionSaved?.(txRecord, txItems)
+
+    // Cetak struk nyata di Tauri jika autoPrint aktif dan printer terkonfigurasi
+    const hwNotes: string[] = []
+    if (autoPrint && hardware?.printerEnabled && isTauri()) {
+      const receiptText = [
+        storeSettings.storeName || "Tauri POS",
+        storeSettings.address || "",
+        storeSettings.phone ? `Telp: ${storeSettings.phone}` : "",
+        "------------------------",
+        `No: ${localReceiptNo}`,
+        `Metode: ${mappedMethod}`,
+        "------------------------",
+        ...cartSnapshot.map(
+          (i) =>
+            `${i.name}${i.variantName ? ` (${i.variantName})` : ""}\n${i.qty} x ${formatRupiah(i.unitPrice)}  ${formatRupiah(calcItemNetTotal(i))}`
+        ),
+        "------------------------",
+        taxAmount > 0 ? `Pajak (${taxRate}%): ${formatRupiah(taxAmount)}` : "",
+        `Total: ${formatRupiah(grandTotal)}`,
+        `Bayar: ${formatRupiah(txRecord.cash_paid ?? grandTotal)}`,
+        `Kembali: ${formatRupiah(change)}`,
+        storeSettings.receiptFooter || "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+
+      const printPromise =
+        hardware.printerConnection === "LAN"
+          ? invoke("print_escpos_lan", {
+              ip: hardware.printerIp,
+              port: hardware.printerPort,
+              autoCut: hardware.autoCut,
+              text: receiptText,
+            })
+          : hardware.printerConnection === "USB"
+            ? invoke("print_raw_system", {
+                printerName: hardware.printerNameOrPort,
+                text: receiptText,
+              })
+            : null
+
+      if (printPromise) {
+        hwNotes.push("Mengirim ke printer")
+        void printPromise.catch((err) => {
+          toast.error(
+            `Cetak otomatis gagal: ${typeof err === "string" ? err : err instanceof Error ? err.message : "Error printer"}`
+          )
+        })
+      }
+    }
+
+    if (
+      autoDrawer &&
+      (paymentMode === "tunai" ||
+        (paymentMode === "split" &&
+          splitLines.some((s) => s.method === "Tunai" && s.amount > 0)))
+    ) {
+      hwNotes.push("Laci kas (butuh plugin ESC p)")
+    }
 
     clearCart()
     setCheckoutOpen(false)
@@ -1122,7 +1225,10 @@ export function PosCashierView({
                       setTaxEnabled(Boolean(checked))
                     }
                   />
-                  <span>Pajak PPN (11%)</span>
+                  <span>
+                    Pajak {taxMode === "inclusive" ? "(Inklusif " : "("}
+                    {taxRate}%)
+                  </span>
                 </label>
                 <span className="tabular-nums">{formatRupiah(taxAmount)}</span>
               </div>
@@ -1781,7 +1887,10 @@ export function PosCashierView({
                       setTaxEnabled(Boolean(checked))
                     }
                   />
-                  <span>Pajak PPN (11%)</span>
+                  <span>
+                    Pajak {taxMode === "inclusive" ? "(Inklusif " : "("}
+                    {taxRate}%)
+                  </span>
                 </label>
                 <span className="tabular-nums">{formatRupiah(taxAmount)}</span>
               </div>

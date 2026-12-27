@@ -10,7 +10,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
   Sheet,
@@ -59,39 +58,70 @@ function syncStatusBadgeVariant(
   }
 }
 
-import { runFullSync } from "@/lib/sync-engine"
+import { localDb } from "@/lib/local-db-store"
+import {
+  pushSingleOutboxItemById,
+  readSyncCursors,
+  runFullSync,
+} from "@/lib/sync-engine"
 
 export function PosSyncView({
   syncQueue,
-  setSyncQueue,
+  onReloadQueue,
   storeId = "default",
   onBack,
 }: {
   syncQueue: PosSyncItem[]
-  setSyncQueue: React.Dispatch<React.SetStateAction<PosSyncItem[]>>
+  onReloadQueue?: () => Promise<void> | void
   storeId?: string
   onBack?: () => void
 }) {
   const [isOnline, setIsOnline] = React.useState<boolean>(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
   )
-  const [autoSync, setAutoSync] = React.useState(true)
   const [isSyncingAll, setIsSyncingAll] = React.useState(false)
-  const [lastSyncedAt, setLastSyncedAt] = React.useState<string>("21:14")
+  const [retryingId, setRetryingId] = React.useState<string | null>(null)
+  const [lastSyncedAt, setLastSyncedAt] = React.useState<string>(() => {
+    const cursor = readSyncCursors(storeId).lastSyncedAt
+    if (!cursor) return "-"
+    const dt = new Date(cursor)
+    return Number.isNaN(dt.getTime())
+      ? "-"
+      : dt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+  })
   const [statusFilter, setStatusFilter] = React.useState<string>("all")
   const [searchQuery, setSearchQuery] = React.useState("")
   const [detailItem, setDetailItem] = React.useState<PosSyncItem | null>(null)
 
   React.useEffect(() => {
+    const refreshLastSync = () => {
+      const cursor = readSyncCursors(storeId).lastSyncedAt
+      if (!cursor) {
+        setLastSyncedAt("-")
+        return
+      }
+      const dt = new Date(cursor)
+      setLastSyncedAt(
+        Number.isNaN(dt.getTime())
+          ? "-"
+          : dt.toLocaleTimeString("id-ID", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+      )
+    }
+    refreshLastSync()
     const handleOnline = () => setIsOnline(true)
     const handleOffline = () => setIsOnline(false)
     window.addEventListener("online", handleOnline)
     window.addEventListener("offline", handleOffline)
+    window.addEventListener("tauri-pos-sync-queue-changed", refreshLastSync)
     return () => {
       window.removeEventListener("online", handleOnline)
       window.removeEventListener("offline", handleOffline)
+      window.removeEventListener("tauri-pos-sync-queue-changed", refreshLastSync)
     }
-  }, [])
+  }, [storeId])
 
   const stats = React.useMemo(() => {
     const pending = syncQueue.filter((i) => i.status === "Tertunda").length
@@ -116,35 +146,29 @@ export function PosSyncView({
     })
   }, [syncQueue, statusFilter, searchQuery])
 
-  const syncSingleItem = (itemId: string) => {
+  const syncSingleItem = async (itemId: string) => {
     if (!isOnline) {
       toast.error("Tidak dapat mengunggah saat Mode Offline")
       return
     }
-    setSyncQueue((prev) =>
-      prev.map((item) =>
-        item.id === itemId ? { ...item, status: "Mengunggah" } : item
-      )
-    )
-    window.setTimeout(() => {
-      const nowStr = new Date().toLocaleTimeString("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-      setSyncQueue((prev) =>
-        prev.map((item) =>
-          item.id === itemId
-            ? {
-                ...item,
-                status: "Tersinkron",
-                errorMessage: undefined,
-              }
-            : item
+    setRetryingId(itemId)
+    try {
+      const res = await pushSingleOutboxItemById(itemId)
+      await onReloadQueue?.()
+      if (res.success) {
+        setLastSyncedAt(
+          new Date().toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
         )
-      )
-      setLastSyncedAt(nowStr)
-      toast.success(`Antrean ${itemId} berhasil tersinkron ke cloud`)
-    }, 350)
+        toast.success("Antrean berhasil tersinkron ke Supabase")
+      } else {
+        toast.error(`Gagal sync item: ${res.error ?? "Terjadi kesalahan"}`)
+      }
+    } finally {
+      setRetryingId(null)
+    }
   }
 
   const syncAllPending = async () => {
@@ -154,89 +178,56 @@ export function PosSyncView({
     }
 
     setIsSyncingAll(true)
-    setSyncQueue((prev) =>
-      prev.map((item) =>
-        item.status === "Tertunda" || item.status === "Gagal"
-          ? { ...item, status: "Mengunggah" }
-          : item
-      )
-    )
+    try {
+      const result = await runFullSync(storeId, { mode: "manual" })
+      await onReloadQueue?.()
 
-    const result = await runFullSync(storeId)
-    const nowStr = new Date().toLocaleTimeString("id-ID", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-    setIsSyncingAll(false)
-
-    if (result.skippedReason === "unauthenticated") {
-      setSyncQueue((prev) =>
-        prev.map((item) =>
-          item.status === "Mengunggah"
-            ? {
-                ...item,
-                status: "Tertunda",
-                errorMessage: "Sesi Supabase belum aktif (login cloud diperlukan).",
-              }
-            : item
+      if (result.skippedReason === "unauthenticated") {
+        toast.info(
+          "Sesi Supabase belum aktif. Data tetap aman tersimpan di antrean lokal."
         )
-      )
-      toast.info(
-        "Sesi Supabase belum aktif. Data tetap aman tersimpan di antrean lokal."
-      )
-      return
-    }
+        return
+      }
 
-    if (result.skippedReason === "offline") {
-      setSyncQueue((prev) =>
-        prev.map((item) =>
-          item.status === "Mengunggah" ? { ...item, status: "Tertunda" } : item
+      if (result.skippedReason === "offline") {
+        toast.error("Koneksi terputus. Sinkronisasi dijadwalkan ulang saat online.")
+        return
+      }
+
+      if (result.skippedReason === "not_configured") {
+        toast.error("Supabase belum dikonfigurasi.")
+        return
+      }
+
+      const nowStr = new Date().toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+      setLastSyncedAt(nowStr)
+
+      if (result.failed > 0 || result.errors.length > 0) {
+        toast.error(
+          `Sync sebagian gagal (${result.pushed} sukses, ${result.failed} gagal): ${result.errors[0] ?? ""}`
         )
-      )
-      toast.error("Koneksi terputus. Sinkronisasi dijadwalkan ulang saat online.")
-      return
-    }
+        return
+      }
 
-    if (result.failed > 0 || result.errors.length > 0) {
-      setSyncQueue((prev) =>
-        prev.map((item) =>
-          item.status === "Mengunggah"
-            ? {
-                ...item,
-                status: "Gagal",
-                retryCount: item.retryCount + 1,
-                errorMessage: result.errors[0] ?? "Gagal terhubung ke Supabase",
-              }
-            : item
-        )
+      toast.success(
+        `Sinkronisasi selesai (${result.pushed} diunggah, ${result.pulledProducts} produk diperbarui).`
       )
-      toast.error(
-        `Sync sebagian gagal (${result.pushed} sukses, ${result.failed} gagal).`
-      )
-      return
+    } finally {
+      setIsSyncingAll(false)
     }
-
-    setSyncQueue((prev) =>
-      prev.map((item) =>
-        item.status === "Mengunggah"
-          ? { ...item, status: "Tersinkron", errorMessage: undefined }
-          : item
-      )
-    )
-    setLastSyncedAt(nowStr)
-    toast.success(
-      `Sinkronisasi selesai (${result.pushed} diunggah, ${result.pulledProducts} produk diperbarui).`
-    )
   }
 
-  const clearSyncedItems = () => {
-    const syncedCount = syncQueue.filter((i) => i.status === "Tersinkron").length
-    if (syncedCount === 0) {
+  const clearSyncedItems = async () => {
+    const removed = await localDb.deleteSyncedQueue(storeId)
+    await onReloadQueue?.()
+    if (removed === 0) {
       toast.info("Tidak ada riwayat tersinkron yang perlu dibersihkan")
       return
     }
-    setSyncQueue((prev) => prev.filter((i) => i.status !== "Tersinkron"))
-    toast.success(`${syncedCount} riwayat tersinkron dibersihkan`)
+    toast.success(`${removed} riwayat tersinkron dibersihkan`)
   }
 
   return (
@@ -276,49 +267,18 @@ export function PosSyncView({
                   {isOnline ? "Online" : "Offline"}
                 </Badge>
               </div>
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                <Checkbox
-                  checked={autoSync}
-                  onCheckedChange={(c) => setAutoSync(Boolean(c))}
-                />
-                <span>
-                  Unggah antrean otomatis saat internet aktif (anti-duplikasi
-                  via UUID Idempotency Key)
-                </span>
-              </label>
+              <p className="text-xs text-muted-foreground">
+                Antrean outbox SQLite diunggah otomatis setiap 3 menit dan saat
+                internet kembali aktif (anti-duplikasi via UUID Idempotency Key)
+              </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const next = !isOnline
-                setIsOnline(next)
-                toast.info(
-                  next
-                    ? "Simulasi koneksi: Online"
-                    : "Simulasi koneksi: Offline"
-                )
-              }}
-            >
-              {isOnline ? (
-                <>
-                  <WifiOffIcon className="size-4" />
-                  Uji Offline
-                </>
-              ) : (
-                <>
-                  <WifiIcon className="size-4" />
-                  Aktifkan Online
-                </>
-              )}
-            </Button>
-            <Button
               size="sm"
               disabled={!isOnline || isSyncingAll}
-              onClick={syncAllPending}
+              onClick={() => void syncAllPending()}
             >
               <RefreshCwIcon
                 className={`size-4 ${isSyncingAll ? "animate-spin" : ""}`}
@@ -377,7 +337,7 @@ export function PosSyncView({
               Idempotency Key unik sebelum dikirim ke cloud
             </CardDescription>
           </div>
-          <Button variant="outline" size="sm" onClick={clearSyncedItems}>
+          <Button variant="outline" size="sm" onClick={() => void clearSyncedItems()}>
             <Trash2Icon className="size-4" />
             Bersihkan Tersinkron
           </Button>
@@ -495,10 +455,12 @@ export function PosSyncView({
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={!isOnline}
-                              onClick={() => syncSingleItem(item.id)}
+                              disabled={!isOnline || retryingId === item.id}
+                              onClick={() => void syncSingleItem(item.id)}
                             >
-                              <RefreshCwIcon className="size-3.5" />
+                              <RefreshCwIcon
+                                className={`size-3.5 ${retryingId === item.id ? "animate-spin" : ""}`}
+                              />
                               Retry
                             </Button>
                           )}

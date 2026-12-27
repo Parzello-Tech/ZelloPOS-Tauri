@@ -24,6 +24,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
+import { generateUuid } from "@/lib/local-db"
+import {
+  archiveProductWithSync,
+  deleteProductWithSync,
+  saveProductWithSync,
+} from "@/lib/product-service"
+import { uploadImageAsset } from "@/lib/supabase-storage"
 import {
   createCategoryInSupabase,
   deleteCategoryInSupabase,
@@ -93,14 +100,14 @@ interface ProductFormState {
 
 const EMPTY_FORM: ProductFormState = {
   name: "",
-  category: "Minuman",
+  category: UNCATEGORIZED_CATEGORY,
   sku: "",
   barcode: "",
   price: 0,
   costPrice: 0,
   stock: 0,
   minStock: 5,
-  image: "/products/nasi-goreng.svg",
+  image: "",
   variants: [],
 }
 
@@ -269,7 +276,7 @@ export function PosCatalogView({
   >(null)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ""
     if (!file) return
@@ -283,20 +290,31 @@ export function PosCatalogView({
       return
     }
 
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setForm((prev) => ({ ...prev, image: reader.result as string }))
-        toast.success(`Gambar "${file.name}" berhasil dimuat`)
-      }
+    const toastId = toast.loading(`Mengunggah "${file.name}"...`)
+    try {
+      const uploaded = await uploadImageAsset({
+        bucket: "product-images",
+        file,
+        folder: storeId ?? undefined,
+      })
+      setForm((prev) => ({ ...prev, image: uploaded.url }))
+      toast.success(
+        uploaded.uploadedToCloud
+          ? `Gambar "${file.name}" diunggah ke cloud`
+          : `Gambar "${file.name}" dimuat secara lokal`,
+        { id: toastId }
+      )
+    } catch {
+      toast.error("Gagal memuat gambar", { id: toastId })
     }
-    reader.readAsDataURL(file)
   }
 
   const stats = React.useMemo(() => {
     const active = products.filter((p) => !p.archived)
     const archived = products.filter((p) => p.archived)
-    const lowStock = active.filter((p) => p.stock <= p.minStock)
+    const lowStock = active.filter(
+      (p) => !p.isInfiniteStock && p.stock <= p.minStock
+    )
     const totalSku = active.reduce(
       (sum, p) => sum + (p.variants?.length ? p.variants.length : 1),
       0
@@ -314,7 +332,10 @@ export function PosCatalogView({
     const list = products.filter((p) => {
       if (statusFilter === "active" && p.archived) return false
       if (statusFilter === "archived" && !p.archived) return false
-      if (statusFilter === "low" && (p.archived || p.stock > p.minStock)) {
+      if (
+        statusFilter === "low" &&
+        (p.archived || p.isInfiniteStock || p.stock > p.minStock)
+      ) {
         return false
       }
       if (categoryFilter !== "Semua" && p.category !== categoryFilter) {
@@ -352,7 +373,10 @@ export function PosCatalogView({
     for (const p of products) {
       if (statusFilter === "active" && p.archived) continue
       if (statusFilter === "archived" && !p.archived) continue
-      if (statusFilter === "low" && (p.archived || p.stock > p.minStock)) {
+      if (
+        statusFilter === "low" &&
+        (p.archived || p.isInfiniteStock || p.stock > p.minStock)
+      ) {
         continue
       }
       total += 1
@@ -427,7 +451,7 @@ export function PosCatalogView({
       costPrice: product.costPrice ?? 0,
       stock: product.stock,
       minStock: product.minStock,
-      image: product.image ?? "/products/nasi-goreng.svg",
+      image: product.image ?? "",
       variants: product.variants ? product.variants.map((v) => ({ ...v })) : [],
     }
     setForm(nextForm)
@@ -442,7 +466,7 @@ export function PosCatalogView({
       variants: [
         ...prev.variants,
         {
-          id: `var-${Date.now()}-${idx}`,
+          id: generateUuid(),
           name: `Varian ${idx}`,
           sku: prev.sku ? `${prev.sku}-V${idx}` : `VAR-${idx}`,
           barcode: prev.barcode ? `${prev.barcode}${idx}` : "",
@@ -489,29 +513,39 @@ export function PosCatalogView({
       : form.stock
 
     if (form.id) {
+      const existing = products.find((p) => p.id === form.id)
+      const updatedProduct: PosProduct = {
+        ...existing,
+        id: form.id,
+        name: form.name.trim(),
+        category: form.category,
+        sku: form.sku.trim(),
+        barcode: form.barcode.trim(),
+        price: computedPrice,
+        costPrice: form.costPrice > 0 ? form.costPrice : undefined,
+        stock: computedStock,
+        minStock: form.minStock,
+        image: form.image || undefined,
+        variants: hasVariants ? form.variants : undefined,
+      }
       setProducts((prev) =>
-        prev.map((p) =>
-          p.id === form.id
-            ? {
-                ...p,
-                name: form.name.trim(),
-                category: form.category,
-                sku: form.sku.trim(),
-                barcode: form.barcode.trim(),
-                price: computedPrice,
-                costPrice: form.costPrice > 0 ? form.costPrice : undefined,
-                stock: computedStock,
-                minStock: form.minStock,
-                image: form.image || undefined,
-                variants: hasVariants ? form.variants : undefined,
-              }
-            : p
-        )
+        prev.map((p) => (p.id === form.id ? updatedProduct : p))
       )
-      toast.success(`Produk "${form.name.trim()}" diperbarui`)
+      if (storeId) {
+        void saveProductWithSync({
+          storeId,
+          product: updatedProduct,
+          isNew: false,
+        }).then((res) => {
+          if (res.error) {
+            toast.info(`Disimpan lokal (antre sync): ${res.error}`)
+          }
+        })
+      }
+      toast.success(`Produk "${updatedProduct.name}" diperbarui`)
     } else {
       const newProduct: PosProduct = {
-        id: `prod-${Date.now()}`,
+        id: generateUuid(),
         name: form.name.trim(),
         category: form.category,
         sku: form.sku.trim(),
@@ -525,6 +559,17 @@ export function PosCatalogView({
         variants: hasVariants ? form.variants : undefined,
       }
       setProducts((prev) => [newProduct, ...prev])
+      if (storeId) {
+        void saveProductWithSync({
+          storeId,
+          product: newProduct,
+          isNew: true,
+        }).then((res) => {
+          if (res.error) {
+            toast.info(`Disimpan lokal (antre sync): ${res.error}`)
+          }
+        })
+      }
       toast.success(`Produk "${newProduct.name}" ditambahkan ke katalog`)
     }
 
@@ -538,6 +583,13 @@ export function PosCatalogView({
         p.id === product.id ? { ...p, archived: nextArchived } : p
       )
     )
+    if (storeId) {
+      void archiveProductWithSync({
+        storeId,
+        product,
+        archived: nextArchived,
+      })
+    }
     toast.info(
       nextArchived
         ? `"${product.name}" diarsipkan dari kasir`
@@ -743,7 +795,17 @@ export function PosCatalogView({
 
   const handleDeleteProduct = (product: PosProduct) => {
     setProducts((prev) => prev.filter((p) => p.id !== product.id))
-    toast.success(`Produk "${product.name}" dihapus permanen`)
+    if (storeId) {
+      void deleteProductWithSync({
+        storeId,
+        productId: product.id,
+      }).then((res) => {
+        if (res.error) {
+          toast.info(`Dihapus lokal (antre sync): ${res.error}`)
+        }
+      })
+    }
+    toast.success(`Produk "${product.name}" dihapus`)
   }
 
   return (

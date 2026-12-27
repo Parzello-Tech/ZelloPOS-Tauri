@@ -11,6 +11,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { CachedImage } from "@/components/cached-image"
+import { type PosOutletItem } from "@/components/pos-select-store-view"
+import { listMyStores } from "@/lib/supabase-auth"
+import { getSupabaseClient } from "@/lib/supabase-client"
 import { type PosMenuId } from "@/lib/pos-menu"
 import { cn } from "@/lib/utils"
 import {
@@ -44,75 +48,138 @@ interface MenuGroupSection {
   items: MenuListItem[]
 }
 
-function StoreLogoMark() {
+function StoreLogoMark({ logoUrl, storeName }: { logoUrl?: string | null; storeName?: string }) {
+  const [imgError, setImgError] = React.useState(false)
+  if (logoUrl && !imgError) {
+    return (
+      <CachedImage
+        src={logoUrl}
+        alt={storeName || "Logo Toko"}
+        onError={() => setImgError(true)}
+        className="size-10 shrink-0 rounded-[12px] border border-neutral-100 object-cover shadow-xs dark:border-border"
+      />
+    )
+  }
   return (
-    <div className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-[#090B0E] shadow-xs">
-      <svg
-        viewBox="0 0 36 36"
-        fill="none"
-        className="size-6"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="menuStoreBrandGrad" x1="4" y1="4" x2="32" y2="32">
-            <stop offset="0%" stopColor="#E879F9" />
-            <stop offset="50%" stopColor="#A855F7" />
-            <stop offset="100%" stopColor="#6366F1" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M9 17.5C9 12.25 13.25 8 18.5 8H24.5C26.43 8 28 9.57 28 11.5C28 13.43 26.43 15 24.5 15H17.5C15.57 15 14 16.57 14 18.5"
-          stroke="url(#menuStoreBrandGrad)"
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M27 18.5C27 23.75 22.75 28 17.5 28H11.5C9.57 28 8 26.43 8 24.5C8 22.57 9.57 21 11.5 21H18.5C20.43 21 22 19.43 22 17.5"
-          stroke="url(#menuStoreBrandGrad)"
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-      </svg>
+    <div className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-[#9DE100] text-[#0E141B] shadow-xs">
+      <StoreIcon className="size-5 stroke-[2.2]" />
     </div>
   )
 }
 
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return "US"
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+}
+
 export function PosMenuView({
   storeName,
+  storeLogoUrl,
   onNavigate,
+  onSwitchStore,
   onLogout,
 }: {
   storeName: string
+  storeLogoUrl?: string | null
   onNavigate: (id: PosMenuId) => void
+  onSwitchStore?: (outlet: PosOutletItem) => void
   onLogout?: () => void
 }) {
   const primaryOutlet = storeName?.trim() || "Tauri POS"
-  const [selectedOutlet, setSelectedOutlet] = React.useState(() => {
+  const [storedOutlets, setStoredOutlets] = React.useState<PosOutletItem[]>(() => {
     try {
-      const saved = localStorage.getItem("tauri-pos-active-outlet")
-      if (saved) return saved
+      const saved = localStorage.getItem("tauri-pos-outlets")
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed)) return parsed
+      }
     } catch {
-      // Abaikan error localStorage
+      // Abaikan
     }
-    return primaryOutlet
+    return []
+  })
+  const [currentUser, setCurrentUser] = React.useState<{
+    name: string
+    email: string
+    avatarUrl: string | null
+  }>(() => {
+    let fallbackEmail = ""
+    try {
+      fallbackEmail = localStorage.getItem("tauri-pos-auth-email") ?? ""
+    } catch {
+      // Abaikan
+    }
+    return {
+      name: fallbackEmail ? fallbackEmail.split("@")[0] : "Pengguna",
+      email: fallbackEmail || "-",
+      avatarUrl: null,
+    }
   })
 
+  React.useEffect(() => {
+    let cancelled = false
+    void listMyStores()
+      .then((rows) => {
+        if (!cancelled && rows.length > 0) setStoredOutlets(rows)
+      })
+      .catch(() => undefined)
+    const supabase = getSupabaseClient()
+    if (supabase) {
+      void supabase.auth.getUser().then(({ data }) => {
+        if (cancelled || !data.user) return
+        const u = data.user
+        const email = u.email ?? "-"
+        const meta = u.user_metadata ?? {}
+        const name =
+          (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+          (typeof meta.name === "string" && meta.name.trim()) ||
+          (email !== "-" ? email.split("@")[0] : "Pengguna")
+        const avatarUrl =
+          typeof meta.avatar_url === "string"
+            ? meta.avatar_url
+            : typeof meta.picture === "string"
+              ? meta.picture
+              : null
+        setCurrentUser({ name, email, avatarUrl })
+      })
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const outlets = React.useMemo(
-    () => [
-      { id: "main", name: primaryOutlet, subtitle: "Outlet Utama • Aktif" },
-      { id: "branch-1", name: "Cabang Selatan", subtitle: "Cabang • Offline-First" },
-    ],
-    [primaryOutlet]
+    () =>
+      storedOutlets.length > 0
+        ? storedOutlets
+        : [
+            {
+              id: "main",
+              name: primaryOutlet,
+              role: "OWNER" as const,
+              typeLabel: "Outlet",
+              logoUrl: storeLogoUrl ?? null,
+            },
+          ],
+    [storedOutlets, primaryOutlet, storeLogoUrl]
   )
 
-  const handleSelectOutlet = (name: string) => {
-    setSelectedOutlet(name)
-    try {
-      localStorage.setItem("tauri-pos-active-outlet", name)
-    } catch {
-      // Abaikan error localStorage
+  const activeOutletRole =
+    outlets.find((o) => o.name === primaryOutlet)?.role ?? "OWNER"
+
+  const handleSelectOutlet = (outlet: PosOutletItem) => {
+    if (onSwitchStore && outlet.id !== "main") {
+      onSwitchStore(outlet)
+    } else {
+      try {
+        localStorage.setItem("tauri-pos-active-outlet", outlet.name)
+      } catch {
+        // Abaikan
+      }
     }
-    toast.success(`Beralih ke outlet ${name}`)
+    toast.success(`Beralih ke outlet ${outlet.name}`)
   }
 
   const sections: MenuGroupSection[] = [
@@ -222,23 +289,31 @@ export function PosMenuView({
           className="flex w-full items-center gap-4 px-4 py-4 text-left transition-colors hover:bg-neutral-50/70 active:bg-neutral-100/70 dark:hover:bg-accent/50"
         >
           <div className="relative shrink-0">
-            <div className="flex size-16 items-center justify-center rounded-full bg-neutral-900 text-lg font-extrabold text-white ring-4 ring-[#F0FAD6] dark:bg-neutral-200 dark:text-neutral-950 dark:ring-lime-500/20">
-              KU
-            </div>
+            {currentUser.avatarUrl ? (
+              <CachedImage
+                src={currentUser.avatarUrl}
+                alt={currentUser.name}
+                className="size-16 rounded-full object-cover ring-4 ring-[#F0FAD6] dark:ring-lime-500/20"
+              />
+            ) : (
+              <div className="flex size-16 items-center justify-center rounded-full bg-neutral-900 text-lg font-extrabold text-white ring-4 ring-[#F0FAD6] dark:bg-neutral-200 dark:text-neutral-950 dark:ring-lime-500/20">
+                {getInitials(currentUser.name)}
+              </div>
+            )}
             <span className="absolute right-0.5 bottom-0.5 size-4 rounded-full bg-[#10B981] ring-[3px] ring-white dark:ring-card" />
           </div>
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="truncate text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                Kasir Utama
+                {currentUser.name}
               </p>
               <span className="rounded-full border border-[#D4F08F] bg-[#EEF9CE] px-2.5 py-0.5 text-[10.5px] font-extrabold tracking-wide text-[#4D7C0F] uppercase dark:border-lime-500/30 dark:bg-lime-500/20 dark:text-lime-300">
-                Owner
+                {activeOutletRole === "KARYAWAN" ? "Karyawan" : "Owner"}
               </span>
             </div>
             <p className="mt-0.5 truncate text-[13px] font-medium text-neutral-500 dark:text-muted-foreground">
-              owner@tauripos.local
+              {currentUser.email}
             </p>
           </div>
 
@@ -248,14 +323,14 @@ export function PosMenuView({
         {/* Strip Toko Aktif */}
         <div className="flex items-center justify-between gap-3 border-t border-neutral-100 bg-[#F7FBEA] px-4 py-3 dark:border-border dark:bg-lime-500/10">
           <div className="flex min-w-0 items-center gap-3">
-            <StoreLogoMark />
+            <StoreLogoMark logoUrl={storeLogoUrl} storeName={primaryOutlet} />
             <div className="min-w-0">
               <p className="flex items-center gap-1 text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
                 <span>Toko Aktif</span>
                 <ChevronRightIcon className="size-3" />
               </p>
               <p className="truncate text-[14.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                {selectedOutlet}
+                {primaryOutlet}
               </p>
             </div>
           </div>
@@ -276,11 +351,11 @@ export function PosMenuView({
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {outlets.map((outlet) => {
-                  const isSelected = selectedOutlet === outlet.name
+                  const isSelected = primaryOutlet === outlet.name
                   return (
                     <DropdownMenuItem
                       key={outlet.id}
-                      onClick={() => handleSelectOutlet(outlet.name)}
+                      onClick={() => handleSelectOutlet(outlet)}
                       className={cn(
                         "flex items-center gap-2.5 rounded-xl px-2.5 py-2",
                         isSelected &&
@@ -298,7 +373,7 @@ export function PosMenuView({
                           {outlet.name}
                         </p>
                         <p className="truncate text-[11px] text-muted-foreground">
-                          {outlet.subtitle}
+                          {outlet.role === "OWNER" ? "Owner" : "Karyawan"} • {outlet.typeLabel}
                         </p>
                       </div>
                       {isSelected && (

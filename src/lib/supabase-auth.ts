@@ -141,6 +141,53 @@ export async function signOutSupabase() {
   await supabase.auth.signOut().catch(() => undefined)
 }
 
+export async function deleteCurrentAccount(confirmEmail?: string): Promise<{
+  transferredStores: number
+  archivedStores: number
+}> {
+  const supabase = requireSupabase()
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    throw new Error("Koneksi internet diperlukan untuk menghapus akun.")
+  }
+
+  const { data, error } = await supabase.functions.invoke("delete-account", {
+    body: {
+      confirm: true,
+      ...(confirmEmail ? { confirm_email: confirmEmail.trim() } : {}),
+    },
+  })
+
+  if (error) {
+    let message = error.message || "Gagal menghapus akun."
+    try {
+      const ctx = (error as { context?: Response }).context
+      if (ctx && typeof ctx.json === "function") {
+        const parsed = (await ctx.json()) as { error?: string }
+        if (parsed?.error) message = parsed.error
+      }
+    } catch {
+      // Gunakan pesan error default
+    }
+    throw new Error(message)
+  }
+
+  const res = data as {
+    success?: boolean
+    error?: string
+    transferred_stores?: number
+    archived_stores?: number
+  } | null
+
+  if (!res || res.success === false) {
+    throw new Error(res?.error || "Gagal menghapus akun.")
+  }
+
+  return {
+    transferredStores: Number(res.transferred_stores ?? 0),
+    archivedStores: Number(res.archived_stores ?? 0),
+  }
+}
+
 export function isGoogleUser(user: User | null | undefined): boolean {
   if (!user) return false
   if (user.app_metadata?.provider === "google") return true
@@ -227,7 +274,7 @@ export async function listMyStores(): Promise<PosOutletItem[]> {
 
   if (!ownedRes.error && Array.isArray(ownedRes.data)) {
     for (const store of ownedRes.data as Store[]) {
-      await localDb.upsertStore(store)
+      await localDb.upsertPulledStore(store)
       map.set(store.id, {
         id: store.id,
         name: store.name,
@@ -263,7 +310,7 @@ export async function joinStoreByInviteCode(
 
   const storeRow = storeRes.data as Store | null
   if (storeRow) {
-    await localDb.upsertStore(storeRow)
+    await localDb.upsertPulledStore(storeRow)
   }
 
   return {
@@ -331,8 +378,8 @@ export async function createStoreInSupabase(
     .update({ store_id: storeRow.id })
     .eq("id", user.id)
 
-  // Simpan juga ke SQLite / localDb lokal
-  await localDb.upsertStore(storeRow)
+  // Simpan juga ke SQLite / localDb lokal (tanpa enqueue update palsu karena sudah berhasil insert di Supabase)
+  await localDb.upsertPulledStore(storeRow)
 
   return {
     id: storeRow.id,

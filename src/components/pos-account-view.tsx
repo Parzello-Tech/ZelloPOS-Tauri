@@ -13,6 +13,11 @@ import {
 } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { getSupabaseClient } from "@/lib/supabase-client"
+import {
+  deleteCurrentAccount,
+  getOAuthRedirectUrl,
+} from "@/lib/supabase-auth"
 import { cn } from "@/lib/utils"
 import {
   EyeIcon,
@@ -62,25 +67,56 @@ function getPasswordStrength(pw: string): {
   return { label: "Kuat", score: 3, barColor: "bg-emerald-500" }
 }
 
-export function PosAccountView({ onBack }: { onBack?: () => void }) {
+export function PosAccountView({
+  onBack,
+  onAccountDeleted,
+}: {
+  onBack?: () => void
+  onAccountDeleted?: () => void
+}) {
   const [currentPassword, setCurrentPassword] = React.useState("")
   const [newPassword, setNewPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
   const [showCurrent, setShowCurrent] = React.useState(false)
   const [showNew, setShowNew] = React.useState(false)
   const [showConfirm, setShowConfirm] = React.useState(false)
+  const [savingPw, setSavingPw] = React.useState(false)
+  const [savingEmail, setSavingEmail] = React.useState(false)
+  const [deletingAccount, setDeletingAccount] = React.useState(false)
 
-  const [googleLinked, setGoogleLinked] = React.useState(true)
-  const [email, setEmail] = React.useState("owner@tauripos.local")
+  const [googleLinked, setGoogleLinked] = React.useState(false)
+  const [identityCount, setIdentityCount] = React.useState(0)
+  const [email, setEmail] = React.useState("-")
 
   const [emailDrawerOpen, setEmailDrawerOpen] = React.useState(false)
-  const [draftEmail, setDraftEmail] = React.useState(email)
+  const [draftEmail, setDraftEmail] = React.useState("")
   const [confirmUnlinkOpen, setConfirmUnlinkOpen] = React.useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false)
+  const [confirmDeleteEmail, setConfirmDeleteEmail] = React.useState("")
+
+  React.useEffect(() => {
+    const supabase = getSupabaseClient()
+    if (!supabase) return
+    let cancelled = false
+    void supabase.auth.getUser().then(({ data }) => {
+      if (cancelled || !data.user) return
+      const u = data.user
+      setEmail(u.email ?? "-")
+      const identities = Array.isArray(u.identities) ? u.identities : []
+      setIdentityCount(identities.length)
+      setGoogleLinked(
+        identities.some((i) => i.provider === "google") ||
+          u.app_metadata?.provider === "google"
+      )
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const strength = getPasswordStrength(newPassword)
 
-  const handleSavePassword = () => {
+  const handleSavePassword = async () => {
     if (!currentPassword) {
       toast.error("Masukkan kata sandi saat ini")
       return
@@ -93,21 +129,140 @@ export function PosAccountView({ onBack }: { onBack?: () => void }) {
       toast.error("Konfirmasi kata sandi tidak cocok")
       return
     }
-    setCurrentPassword("")
-    setNewPassword("")
-    setConfirmPassword("")
-    toast.success("Kata sandi berhasil diperbarui")
+    const supabase = getSupabaseClient()
+    if (!supabase) {
+      toast.error("Supabase belum dikonfigurasi.")
+      return
+    }
+    setSavingPw(true)
+    try {
+      // Verifikasi kata sandi lama terlebih dahulu jika email tersedia
+      if (email && email !== "-") {
+        const { error: verifyErr } = await supabase.auth.signInWithPassword({
+          email,
+          password: currentPassword,
+        })
+        if (verifyErr) {
+          toast.error("Kata sandi saat ini salah.")
+          return
+        }
+      }
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+        data: { password_set: true },
+      })
+      if (error) {
+        toast.error(`Gagal memperbarui kata sandi: ${error.message}`)
+        return
+      }
+      setCurrentPassword("")
+      setNewPassword("")
+      setConfirmPassword("")
+      toast.success("Kata sandi berhasil diperbarui")
+    } finally {
+      setSavingPw(false)
+    }
   }
 
-  const handleSaveEmail = () => {
+  const handleSaveEmail = async () => {
     const clean = draftEmail.trim().toLowerCase()
     if (!clean || !clean.includes("@")) {
       toast.error("Masukkan alamat email yang valid")
       return
     }
-    setEmail(clean)
-    setEmailDrawerOpen(false)
-    toast.success("Email akun berhasil diperbarui")
+    const supabase = getSupabaseClient()
+    if (!supabase) {
+      toast.error("Supabase belum dikonfigurasi.")
+      return
+    }
+    setSavingEmail(true)
+    try {
+      const { error } = await supabase.auth.updateUser({ email: clean })
+      if (error) {
+        toast.error(`Gagal mengubah email: ${error.message}`)
+        return
+      }
+      setEmail(clean)
+      setEmailDrawerOpen(false)
+      toast.success("Permintaan ubah email dikirim. Silakan cek kotak masuk email baru.")
+    } finally {
+      setSavingEmail(false)
+    }
+  }
+
+  const handleLinkGoogle = async () => {
+    const supabase = getSupabaseClient()
+    if (!supabase) {
+      toast.error("Supabase belum dikonfigurasi.")
+      return
+    }
+    const { error } = await supabase.auth.linkIdentity({
+      provider: "google",
+      options: { redirectTo: getOAuthRedirectUrl() },
+    })
+    if (error) {
+      toast.error(`Gagal menautkan Google: ${error.message}`)
+    }
+  }
+
+  const handleUnlinkGoogle = async () => {
+    const supabase = getSupabaseClient()
+    if (!supabase) return
+    if (identityCount <= 1) {
+      setConfirmUnlinkOpen(false)
+      toast.error(
+        "Tidak dapat memutus Google karena merupakan satu-satunya metode masuk."
+      )
+      return
+    }
+    const { data } = await supabase.auth.getUser()
+    const googleIdentity = data.user?.identities?.find(
+      (i) => i.provider === "google"
+    )
+    if (!googleIdentity) {
+      setConfirmUnlinkOpen(false)
+      return
+    }
+    const { error } = await supabase.auth.unlinkIdentity(googleIdentity)
+    if (error) {
+      toast.error(`Gagal memutus tautan Google: ${error.message}`)
+      return
+    }
+    setGoogleLinked(false)
+    setIdentityCount((c) => Math.max(0, c - 1))
+    setConfirmUnlinkOpen(false)
+    toast.success("Tautan akun Google diputuskan")
+  }
+
+  const isDeleteEmailMatched =
+    email !== "-" &&
+    confirmDeleteEmail.trim().toLowerCase() === email.trim().toLowerCase()
+
+  const handleDeleteAccount = async () => {
+    if (deletingAccount || !isDeleteEmailMatched) return
+    setDeletingAccount(true)
+    try {
+      const res = await deleteCurrentAccount(confirmDeleteEmail)
+      setConfirmDeleteOpen(false)
+      setConfirmDeleteEmail("")
+      const notes: string[] = []
+      if (res.transferredStores > 0) {
+        notes.push(`${res.transferredStores} toko dipindahkan ke Owner lain`)
+      }
+      if (res.archivedStores > 0) {
+        notes.push(`${res.archivedStores} toko diarsipkan`)
+      }
+      toast.success(
+        `Akun berhasil dihapus permanen${notes.length > 0 ? ` (${notes.join(", ")})` : ""}.`
+      )
+      onAccountDeleted?.()
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Gagal menghapus akun."
+      )
+    } finally {
+      setDeletingAccount(false)
+    }
   }
 
   return (
@@ -245,10 +400,11 @@ export function PosAccountView({ onBack }: { onBack?: () => void }) {
 
           <button
             type="button"
-            onClick={handleSavePassword}
-            className="flex h-10.5 w-full items-center justify-center gap-2 rounded-[12px] bg-[#A3E60D] text-[13.5px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.99]"
+            disabled={savingPw}
+            onClick={() => void handleSavePassword()}
+            className="flex h-10.5 w-full items-center justify-center gap-2 rounded-[12px] bg-[#A3E60D] text-[13.5px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.99] disabled:opacity-60"
           >
-            Simpan Kata Sandi
+            {savingPw ? "Menyimpan..." : "Simpan Kata Sandi"}
           </button>
         </div>
       </div>
@@ -297,10 +453,7 @@ export function PosAccountView({ onBack }: { onBack?: () => void }) {
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  setGoogleLinked(true)
-                  toast.success("Akun Google berhasil ditautkan")
-                }}
+                onClick={() => void handleLinkGoogle()}
                 className="h-8 shrink-0 rounded-lg bg-[#A3E60D] px-3 text-[12px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
               >
                 Tautkan
@@ -327,7 +480,7 @@ export function PosAccountView({ onBack }: { onBack?: () => void }) {
             <button
               type="button"
               onClick={() => {
-                setDraftEmail(email)
+                setDraftEmail(email === "-" ? "" : email)
                 setEmailDrawerOpen(true)
               }}
               className="h-8 shrink-0 rounded-lg border border-neutral-200/80 px-3 text-[12px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:text-foreground dark:hover:bg-accent"
@@ -355,7 +508,10 @@ export function PosAccountView({ onBack }: { onBack?: () => void }) {
         </div>
         <button
           type="button"
-          onClick={() => setConfirmDeleteOpen(true)}
+          onClick={() => {
+            setConfirmDeleteEmail("")
+            setConfirmDeleteOpen(true)
+          }}
           className="h-8.5 shrink-0 rounded-[10px] bg-[#EF4444] px-3.5 text-[12px] font-bold text-white transition-colors hover:bg-[#DC2626] active:scale-95"
         >
           Hapus
@@ -370,7 +526,7 @@ export function PosAccountView({ onBack }: { onBack?: () => void }) {
               Ubah Email Akun
             </DrawerTitle>
             <DrawerDescription className="text-[12px]">
-              Masukkan alamat email baru untuk akun Anda.
+              Supabase akan mengirimkan tautan konfirmasi ke email baru Anda.
             </DrawerDescription>
           </DrawerHeader>
           <div className="px-5 py-2">
@@ -396,10 +552,11 @@ export function PosAccountView({ onBack }: { onBack?: () => void }) {
             </DrawerClose>
             <Button
               type="button"
-              onClick={handleSaveEmail}
+              disabled={savingEmail}
+              onClick={() => void handleSaveEmail()}
               className="h-10 flex-1 rounded-[12px] bg-[#A3E60D] text-[13px] font-bold text-neutral-950 hover:bg-[#95D60A]"
             >
-              Simpan Email
+              {savingEmail ? "Menyimpan..." : "Simpan Email"}
             </Button>
           </DrawerFooter>
         </DrawerContent>
@@ -430,11 +587,7 @@ export function PosAccountView({ onBack }: { onBack?: () => void }) {
             </DrawerClose>
             <Button
               type="button"
-              onClick={() => {
-                setGoogleLinked(false)
-                setConfirmUnlinkOpen(false)
-                toast.info("Tautan akun Google diputuskan")
-              }}
+              onClick={() => void handleUnlinkGoogle()}
               className="h-10 flex-1 rounded-[12px] bg-[#EF4444] text-[13px] font-bold text-white hover:bg-[#DC2626]"
             >
               Ya, Putus
@@ -444,23 +597,51 @@ export function PosAccountView({ onBack }: { onBack?: () => void }) {
       </Drawer>
 
       {/* Konfirmasi Hapus Akun */}
-      <Drawer open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+      <Drawer
+        open={confirmDeleteOpen}
+        onOpenChange={(open) => {
+          if (!deletingAccount) {
+            setConfirmDeleteOpen(open)
+            if (!open) setConfirmDeleteEmail("")
+          }
+        }}
+      >
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
           <DrawerHeader className="px-5 pt-4 pb-2 text-left">
-            <DrawerTitle className="text-[16px] font-bold">
-              Hapus Akun?
+            <DrawerTitle className="text-[16px] font-bold text-red-600 dark:text-red-400">
+              Hapus Akun Permanen?
             </DrawerTitle>
-            <DrawerDescription className="text-[12.5px]">
-              Tindakan ini tidak dapat dibatalkan setelah terhubung ke server
-              autentikasi.
+            <DrawerDescription className="text-[12.5px] leading-relaxed">
+              Tindakan ini tidak dapat dibatalkan. Toko yang Anda miliki sendiri
+              akan diarsipkan (atau dipindahkan ke co-owner aktif jika ada),
+              sedangkan riwayat transaksi toko tetap aman.
             </DrawerDescription>
           </DrawerHeader>
+          <div className="space-y-1.5 px-5 py-2">
+            <Label
+              htmlFor="confirm-delete-email"
+              className="text-[12px] font-semibold text-neutral-700 dark:text-foreground"
+            >
+              Ketik <span className="font-mono font-bold">{email}</span> untuk
+              konfirmasi
+            </Label>
+            <Input
+              id="confirm-delete-email"
+              type="email"
+              disabled={deletingAccount}
+              value={confirmDeleteEmail}
+              onChange={(e) => setConfirmDeleteEmail(e.target.value)}
+              placeholder={email}
+              className="h-10.5 rounded-[12px]"
+            />
+          </div>
           <DrawerFooter className="flex-row gap-2 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <DrawerClose
               render={
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={deletingAccount}
                   className="h-10 flex-1 rounded-[12px] text-[13px] font-semibold"
                 />
               }
@@ -469,15 +650,11 @@ export function PosAccountView({ onBack }: { onBack?: () => void }) {
             </DrawerClose>
             <Button
               type="button"
-              onClick={() => {
-                setConfirmDeleteOpen(false)
-                toast.info(
-                  "Penghapusan akun akan tersedia saat autentikasi terhubung."
-                )
-              }}
-              className="h-10 flex-1 rounded-[12px] bg-[#EF4444] text-[13px] font-bold text-white hover:bg-[#DC2626]"
+              disabled={!isDeleteEmailMatched || deletingAccount}
+              onClick={() => void handleDeleteAccount()}
+              className="h-10 flex-[1.2] rounded-[12px] bg-[#EF4444] text-[13px] font-bold text-white hover:bg-[#DC2626] disabled:opacity-50"
             >
-              Ya, Hapus
+              {deletingAccount ? "Menghapus..." : "Ya, Hapus Permanen"}
             </Button>
           </DrawerFooter>
         </DrawerContent>

@@ -259,44 +259,59 @@ File-file berikut sudah tidak diimpor di mana pun (`0 refs`), namun masih ada di
 
 ---
 
-## 7. Prioritas Rencana Perbaikan (Action Plan)
+## 7. Status Eksekusi & Progress Perbaikan (Diperbarui 27 Desember 2026)
 
-### Prioritas P0 — Perbaikan Kritis Database & Sinkronisasi (Wajib Duluan)
-1. **Perbaiki parser migrasi di `src/lib/local-sqlite-driver.ts`**: buang baris komentar `-- ...` sebelum split `;` (atau jalankan migrasi lewat `tauri-plugin-sql` `Migration` API di Rust `lib.rs`), pastikan semua 19 tabel + `PRAGMA journal_mode = WAL` benar-benar terbuat.
-2. **Tambahkan `sqliteListTransactionItems` & `sqliteListTransactionsWithItems`** di `local-sqlite-driver.ts` lalu gunakan di `local-db-store.ts`.
-3. **Pindahkan `sync_queue`, `store_members`, `notifications`, `subscriptions`, `customers`, `discounts`, `vouchers`, `dining_tables`, `reservations`, `local_settings` ke tabel SQLite asli** (bukan `localStorage`).
-4. **Satukan `sync_queue` (hapus dual queue `ui_sync_queue`)**: jadikan tabel SQLite `sync_queue` sebagai satu-satunya sumber data untuk `PosSyncView`, badge header, dan `sync-engine.ts`. Perbaiki tombol `Retry` satuan agar memanggil `pushSingleOutboxItem` sungguhan.
-5. **Perbaiki RPC `sync_pos_transaction` & `sync-engine.ts`**:
-   - Cek `data?.success === false` di `sync-engine.ts`.
-   - Jadikan RPC idempoten (`ON CONFLICT (id) DO NOTHING`), verifikasi `is_store_member(p_store_id)`, simpan `local_id`, `notes`, `created_at`, `cost_price`, `product_sku`, `selected_variants`, `discount_applied`, serta catat `stock_history` & stok varian.
-6. **Hubungkan CRUD Produk & Penyesuaian Stok ke Supabase + Outbox `sync_queue`**:
-   - Gunakan `crypto.randomUUID()` untuk semua ID baru (produk, varian, mutasi stok, toko offline).
-   - Buat `product-service.ts` & `stock-service.ts` (online push + offline enqueue ke `sync_queue`) agar perubahan lokal tidak tertimpa saat sync.
-7. **Perbaiki side-effect toko & logout**:
-   - Ganti `upsertStore` -> `upsertPulledStore` pada `listMyStores`, `joinStoreByInviteCode`, `createStoreInSupabase`.
-   - Jangan timpa metadata toko dengan `null` di `handleSelectStore`.
-   - Bersihkan `tauri-pos-outlets` & `tauri-pos-active-outlet` saat `handleLogout()`.
+**Status Build:** `npm run build` (`tsc && vite build`) **LULUS (exit code 0)**  
+**Migrasi Supabase:** `fix_sync_pos_transaction_and_join_store` **BERHASIL DITERAPKAN**
 
-### Prioritas P1 — Hilangkan Semua Data Dummy & Bug Fungsional Utama
-8. **Perbaiki `PosCashierView`**: isi `cashier_id` dari user login aktif, isi `cost_price` dari katalog produk, gunakan `storeSettings.taxRate` / `taxMode` / `roundingMode`, gunakan ISO timestamp untuk `stock_history`, dan hubungkan `autoPrint` ke command cetak printer nyata.
-9. **Perbaiki `PosHistoryView`**:
-   - Ganti `topProducts` (`soldPresets`) & `ANALYTICS_DATA` dengan kalkulasi nyata dari `dbTransactions` + `items`.
-   - Perbaiki tampilan `cash_paid`, `change_amount`, nama kasir, status `"PENDING"`, ikon `"Transfer"`, serta tambahkan tombol **"Muat Lebih Lama"** (`pullOlderTransactions`).
-   - Tambahkan fitur **Void & Refund** (update status ke SQLite + Supabase + kembalikan stok).
-10. **Perbaiki `PosStockMutationView`**: hapus `movementDateMeta(index)` dummy, parsing tanggal asli dari `movement.timestamp` ISO, dan perbaiki filter periode (`today`, `yesterday`, `7d`, `30d`, `range`).
-11. **Perbaiki `PosStaffPerformanceView` & `staff-service.ts`**: simpan `userId` (`row.user_id`) terpisah dari `memberId` (`row.id`) agar pencocokan `cashier_id` akurat dan kinerja staf tidak lagi `Rp 0`.
-12. **Perbaiki `PosReportsView`**: hitung laba kotor aktual dari `subtotal - (cost_price * quantity)`, hitung pajak aktual, tampilkan kategori produk, dan gunakan key unik.
-13. **Perbaiki `PosDashboardView`**: urutkan `chartData` secara kronologis (ASC) dan kecualikan `isInfiniteStock` dari `lowStockCount`.
-14. **Dinamiskan halaman yang masih 100% Mock/Statis**:
-    - **`PosProfileView`** & **`PosMenuView`**: tarik nama, email, avatar, tanggal daftar, role aktual, dan daftar outlet asli dari Supabase Auth + `localDb` (hapus `"Kasir Utama"` & `"Cabang Selatan"`).
-    - **`PosAccountView`**: sambungkan ganti password (`updateUser`), ubah email (`updateUser`), tautkan/putus Google (`linkIdentity`/`unlinkIdentity`).
-    - **`PosSubscriptionView`** & **`AppSidebar` banner**: baca `db_subscription` + `plan_features` + `subscription_history` dari Supabase/SQLite.
-    - **`PosNotificationsView`** & **`PosBroadcastView`**: baca & tandai baca dari `public.notifications` (hapus tanggal hardcode `"20 DESEMBER 2026"`), serta kirim broadcast nyata ke `public.notifications` / Edge Function `push-notification`.
+### Prioritas P0 — Perbaikan Kritis Database & Sinkronisasi
+- [x] **Perbaiki parser migrasi SQLite (`src/lib/local-sqlite-driver.ts`)**: strip baris komentar `--` & komentar inline di luar string sebelum split `;`, sehingga seluruh `PRAGMA`, 19 tabel, dan index terbuat dengan benar.
+- [x] **Tambahkan `sqliteListTransactionItems` & `sqliteListTransactionsWithItems`** dan gunakan di `local-db-store.ts` (item transaksi tidak lagi hilang di build Tauri Native).
+- [x] **Pindahkan tabel inti ke SQLite fisik**: `sync_queue`, `store_members`, `users`, `customers`, `discounts`, `vouchers`, `dining_tables`, `reservations`, `shifts`, `local_settings` (cache sinkron + SQLite), `products` upsert/delete, `stock_history` (menjaga `cashier_id`, `reference_id`, `local_note`), `transactions` status update.
+- [x] **Satukan `sync_queue` (hapus dual queue `ui_sync_queue`)**: `localDb.listSyncQueue()` + event `tauri-pos-sync-queue-changed` menjadi sumber tunggal untuk `PosSyncView`, badge header, dan `sync-engine.ts`. Tombol `Retry` satuan kini memanggil `pushSingleOutboxItemById()` nyata (bukan `setTimeout`).
+- [x] **Perbaiki RPC `sync_pos_transaction` & `sync-engine.ts`**:
+  - Cek `rpcRes.success === false` di `sync-engine.ts`.
+  - Migrasi Supabase: verifikasi `auth.uid()` & `is_store_member`/`is_store_owner`, idempoten (`ON CONFLICT (id) DO NOTHING`), simpan `local_id`, `notes`, `customer_id`, `created_at`, `product_sku`, `cost_price`, `selected_variants`, `discount_applied`, kurangi stok varian JSONB, dan catat `stock_history` `'sale'`.
+  - Filter `AND deleted_at IS NULL` ditambahkan ke `join_store_by_code`.
+- [x] **Hubungkan CRUD Produk, Kategori, & Stok ke Supabase + Outbox `sync_queue`**:
+  - Dibuat `src/lib/product-service.ts` (`saveProductWithSync`, `archiveProductWithSync`, `deleteProductWithSync` soft-delete).
+  - Dibuat `src/lib/stock-service.ts` (`adjustProductStockWithSync`).
+  - `src/lib/category-service.ts` kini mendukung antrean offline `sync_queue`.
+  - `sync-engine.ts` melindungi produk yang sedang dirty/pending agar tidak tertimpa pull.
+  - Semua ID baru memakai `generateUuid()` (`crypto.randomUUID()`).
+- [x] **Perbaiki side-effect toko & logout**:
+  - `supabase-auth.ts` memakai `upsertPulledStore` (bukan `upsertStore`) agar tidak mengotori `sync_queue`.
+  - `handleSelectStore()` tidak lagi menimpa metadata toko lokal dengan `null`.
+  - `handleLogout()` membersihkan `tauri-pos-outlets`, `tauri-pos-active-outlet`, dan `tauri-pos-active-store-role`.
+  - `App.tsx` tidak lagi menjalankan `replaceProducts`/`replaceStockHistory` masal yang merusak `cashier_id` & `reference_id`.
+
+### Prioritas P1 — Hilangkan Data Dummy & Bug Fungsional Utama
+- [x] **`PosCashierView`**: memakai `storeSettings.taxEnabled`, `taxRate`, `taxMode` (exclusive/inclusive), `roundingMode`, `autoPrintReceipt`, `autoOpenDrawer`; mengisi `cashier_id` login aktif & `cost_price` produk; UUID & ISO-8601 untuk `stock_history`; mengabaikan `isInfiniteStock`; memanggil command printer Tauri nyata saat `autoPrint` aktif.
+- [x] **`PosHistoryView`**: hapus `soldPresets` & `ANALYTICS_DATA` statis (diganti agregasi nyata terurut ASC); tampilkan `cashPaid`, `changeAmount`, nama kasir, status `PENDING` (bukan `Void`), ikon `Transfer`; tambah tombol **Void Transaksi** (update status + kembalikan stok); tambah tombol **Muat Transaksi Lebih Lama** (`pullOlderTransactions`); pakai `<CachedImage>`.
+- [x] **`PosStockMutationView`**: hapus `movementDateMeta(index)` dummy (`2026-12-20` s/d `2026-12-14`), ganti parsing ISO asli & filter periode dinamis.
+- [x] **`PosStaffPerformanceView` & `staff-service.ts`**: pisahkan `memberId` (`store_members.id`) dan `userId` (`users.id`) sehingga omzet staf tidak lagi `Rp 0`; aktivitas diurutkan terbaru dulu.
+- [x] **`PosReportsView`**: hapus estimasi laba hardcode `42%` (hitung dari `cost_price` aktual), hitung pajak dari `voucher_info.tax_amount`, tampilkan kategori produk asli, key baris unik, filter periode diterapkan ke tab Mutasi Stok.
+- [x] **`PosDashboardView`**: urutkan `chartData` secara kronologis (ASC) dan kecualikan `isInfiniteStock` dari `lowStockCount`.
+- [x] **Dinamiskan halaman Mock/Statis**:
+  - `PosProfileView`: data live Supabase Auth + `public.profiles`, upload avatar ke Supabase Storage (`store-assets`), unlink Google asli.
+  - `PosAccountView`: ganti kata sandi nyata (verifikasi sandi lama + `updateUser`), ubah email nyata, tautkan/putus Google nyata (`linkIdentity`/`unlinkIdentity`).
+  - `PosSubscriptionView` & `AppSidebar` banner: baca `db_subscription`, `plan_features`, dan `db_subscription_history` dari Supabase/SQLite (hapus `"Bisnis Skalabel"` & riwayat `GPA.17918...` palsu).
+  - `PosNotificationsView`: baca & tandai baca/hapus dari `public.notifications` (hapus tanggal hardcode `"20 DESEMBER 2026"`).
+  - `PosBroadcastView`: insert pengumuman nyata ke `public.notifications`.
+  - `PosMenuView`: tampilkan user asli, logo toko asli, dan daftar outlet asli dengan switch store penuh (hapus `"Kasir Utama"` & `"Cabang Selatan"`).
+  - `PosUsersView`: label `"Anda"` & badge role header dicocokkan dengan user login aktif.
+  - `PosLoginView` & `PosRegisterView`: reset `isGoogleLoading` otomatis saat window kembali fokus.
 
 ### Prioritas P2 — Kelengkapan Fitur & Pembersihan
-15. **Upload gambar ke Supabase Storage** (logo toko, gambar produk, avatar profil) daripada menyimpan Base64 mentah di database.
-16. **Lengkapi `PosSettingsView`**: tambahkan UI pengaturan pajak (`taxEnabled`, `taxRate`, `taxMode`), pembulatan, overstock, simpan jadwal operasional ke `stores.settings`, dan sambungkan soft-delete toko (`stores.deleted_at`).
-17. **Lengkapi Hardware & Rust (`src-tauri/src/lib.rs`)**: raw ESC/POS untuk USB Windows (bukan `Out-Printer`), command buka Cash Drawer (`ESC p`), serta UI Cash Drawer & Scanner di `PosHardwareView`.
-18. **Implementasikan RBAC & Shift Kasir**: penegakan role (`Owner` vs `Karyawan`), PIN cepat, dan halaman Manajemen Shift Kasir.
-19. **Hubungkan `PosRemindersView`** ke logika notifikasi & ambang batas stok aktual, serta perketat RLS Supabase & filter `deleted_at IS NULL` pada `join_store_by_code`.
-20. **Bersihkan 10 file template/dead code** (`pos-quick-panels.tsx`, `section-cards.tsx`, `chart-area-interactive.tsx`, `data-table.tsx`, `data.json`, dll.) dan perbarui `PROGRESS_DINAMISASI.md`.
+- [x] **Upload gambar ke Supabase Storage (`src/lib/supabase-storage.ts`)**: bucket `product-images` & `store-assets` dipakai di Katalog Produk, Pengaturan Toko, dan Profil Saya (fallback ke Data URL saat offline).
+- [x] **Lengkapi `PosSettingsView`**: tambah UI pengaturan Pajak (`taxEnabled`, `taxRate`, `taxMode`), Pembulatan, Auto-print, Overstock; simpan jadwal operasional ke `stores.settings`; sambungkan soft-delete toko (`stores.deleted_at`).
+- [x] **Bersihkan 10 file template/dead code**: `pos-quick-panels.tsx`, `pos-recent-transactions.tsx`, `section-cards.tsx`, `chart-area-interactive.tsx`, `data-table.tsx`, `src/app/dashboard/data.json`, `nav-documents.tsx`, `nav-main.tsx`, `nav-secondary.tsx`, `nav-user.tsx`.
+- [x] **Edge Function `delete-account` (Hapus Akun Permanen)**: di-deploy ke Supabase (`verify_jwt: true`), source di `supabase/functions/delete-account/index.ts`, menangani FK `NO ACTION` (`stores.owner_id`, `transactions.cashier_id`, `stock_history.cashier_id`), transfer co-owner / soft-delete toko, pembersihan avatar `store-assets`, hapus `public.users` & `auth.users`, serta terhubung ke `PosAccountView` dengan konfirmasi ketik email.
+- [ ] **Masih Pending (Tahap Berikutnya)**:
+  - Manajemen Shift Kasir & Petty Cash (UI + tabel Supabase).
+  - UI matriks RBAC, PIN kasir, & Lock Screen + otorisasi Void/Refund sebagian (partial refund).
+  - Hardware Rust: raw ESC/POS untuk USB Windows (pengganti `Out-Printer`), command buka Cash Drawer (`ESC p`), Bluetooth SPP, & UI pengaturan Scanner/Drawer di `PosHardwareView`.
+  - Hubungkan `PosRemindersView` ke logika notifikasi & ambang batas stok aktual.
+  - Halaman UI untuk modul opsional yang tabelnya sudah ada: `customers`, `discounts`, `vouchers`, `tables`, `reservations`, dan KDS.
+  - Hardening policy RLS `SELECT` yang masih terbuka ke `{public}` di Supabase.
+  - Uji build native Tauri (`npm run tauri build` / `cargo check`) dan verifikasi langsung di Desktop/Android.

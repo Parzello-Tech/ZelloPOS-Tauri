@@ -106,8 +106,9 @@ export function PosStaffPerformanceView({
   const performanceRows = React.useMemo(() => {
     return users
       .map((u) => {
+        const matchId = u.userId ?? u.id
         const userTxs = filteredTransactions.filter(
-          (tx) => tx.cashier_id === u.id
+          (tx) => tx.cashier_id === matchId || tx.cashier_id === u.id
         )
         const successTxs = userTxs.filter((tx) => tx.status === "Berhasil")
         const voidCount = userTxs.filter(
@@ -152,7 +153,11 @@ export function PosStaffPerformanceView({
     const yesterdayKey = new Date(Date.now() - 86400000)
       .toISOString()
       .slice(0, 10)
-    const userById = new Map(users.map((u) => [u.id, u]))
+    const userById = new Map<string, PosUser>()
+    for (const u of users) {
+      if (u.userId) userById.set(u.userId, u)
+      userById.set(u.id, u)
+    }
 
     const formatDateLabel = (iso: string | null) => {
       if (!iso) return "Hari Ini"
@@ -174,38 +179,50 @@ export function PosStaffPerformanceView({
           })
         : "--:--"
 
-    const txActivities: StaffActivityItem[] = filteredTransactions.map((tx) => {
-      const staff = tx.cashier_id ? userById.get(tx.cashier_id) : undefined
-      const isVoid = tx.status === "Dibatalkan"
-      return {
-        id: `tx-${tx.id}`,
-        dateLabel: formatDateLabel(tx.created_at),
-        time: formatTime(tx.created_at),
-        staffName: staff?.name ?? "Kasir",
-        staffRole: staff ? roleLabel(staff.role) : "Karyawan",
-        category: isVoid ? "void" : "transaksi",
-        title: isVoid
-          ? `Void transaksi ${tx.local_id ?? tx.id.slice(0, 8)}`
-          : `Transaksi ${tx.local_id ?? tx.id.slice(0, 8)} selesai`,
-        detail: `${tx.payment_method ?? "Tunai"} • ${formatRupiah(Number(tx.total_amount || 0))}`,
-      }
-    })
+    const raw: { item: StaffActivityItem; sortKey: string }[] = [
+      ...filteredTransactions.map((tx) => {
+        const staff = tx.cashier_id ? userById.get(tx.cashier_id) : undefined
+        const isVoid = tx.status === "Dibatalkan"
+        return {
+          sortKey: tx.created_at ?? "",
+          item: {
+            id: `tx-${tx.id}`,
+            dateLabel: formatDateLabel(tx.created_at),
+            time: formatTime(tx.created_at),
+            staffName: staff?.name ?? "Kasir",
+            staffRole: staff ? roleLabel(staff.role) : "Karyawan",
+            category: (isVoid ? "void" : "transaksi") as Exclude<
+              ActivityCategory,
+              "all"
+            >,
+            title: isVoid
+              ? `Void transaksi ${tx.local_id ?? tx.id.slice(0, 8)}`
+              : `Transaksi ${tx.local_id ?? tx.id.slice(0, 8)} selesai`,
+            detail: `${tx.payment_method ?? "Tunai"} • ${formatRupiah(Number(tx.total_amount || 0))}`,
+          },
+        }
+      }),
+      ...stockHistory.map((st) => {
+        const staff = st.cashier_id ? userById.get(st.cashier_id) : undefined
+        return {
+          sortKey: st.created_at ?? "",
+          item: {
+            id: `st-${st.id}`,
+            dateLabel: formatDateLabel(st.created_at),
+            time: formatTime(st.created_at),
+            staffName: staff?.name ?? "Kasir",
+            staffRole: staff ? roleLabel(staff.role) : "Karyawan",
+            category: "stok" as Exclude<ActivityCategory, "all">,
+            title: `Mutasi stok ${st.product_name}`,
+            detail: `${st.old_stock} → ${st.new_stock} (${st.quantity_change >= 0 ? "+" : ""}${st.quantity_change})`,
+          },
+        }
+      }),
+    ]
 
-    const stockActivities: StaffActivityItem[] = stockHistory.map((st) => {
-      const staff = st.cashier_id ? userById.get(st.cashier_id) : undefined
-      return {
-        id: `st-${st.id}`,
-        dateLabel: formatDateLabel(st.created_at),
-        time: formatTime(st.created_at),
-        staffName: staff?.name ?? "Kasir",
-        staffRole: staff ? roleLabel(staff.role) : "Karyawan",
-        category: "stok",
-        title: `Mutasi stok ${st.product_name}`,
-        detail: `${st.old_stock} → ${st.new_stock} (${st.quantity_change >= 0 ? "+" : ""}${st.quantity_change})`,
-      }
-    })
-
-    return [...txActivities, ...stockActivities]
+    return raw
+      .sort((a, b) => b.sortKey.localeCompare(a.sortKey))
+      .map((entry) => entry.item)
   }, [users, filteredTransactions, stockHistory])
 
   const staffOptions = React.useMemo(

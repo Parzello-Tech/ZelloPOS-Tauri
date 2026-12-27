@@ -22,9 +22,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import wilayahData from "@/lib/indonesia-wilayah.json"
+import { Checkbox } from "@/components/ui/checkbox"
+import { softDeleteStoreInSupabase } from "@/lib/store-service"
+import { uploadImageAsset } from "@/lib/supabase-storage"
 import {
   DEFAULT_STORE_SETTINGS,
   type PosStoreSettings,
+  type RoundingMode,
+  type TaxMode,
 } from "@/lib/pos-settings"
 import { cn } from "@/lib/utils"
 import {
@@ -108,18 +113,23 @@ function normalizeSettings(s: PosStoreSettings): PosStoreSettings {
 }
 
 export function PosSettingsView({
+  storeId,
   settings,
   onSaveSettings,
+  onStoreDeleted,
   onBack,
 }: {
+  storeId?: string | null
   settings: PosStoreSettings
   onSaveSettings: (next: PosStoreSettings) => void
+  onStoreDeleted?: () => void
   onBack?: () => void
 }) {
   const [draft, setDraft] = React.useState<PosStoreSettings>(() =>
     normalizeSettings(settings)
   )
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false)
+  const [deletingStore, setDeletingStore] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
   React.useEffect(() => {
@@ -150,8 +160,9 @@ export function PosSettingsView({
     })
   }
 
-  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ""
     if (!file) return
     if (!file.type.startsWith("image/")) {
       toast.error("File harus berupa gambar")
@@ -161,14 +172,23 @@ export function PosSettingsView({
       toast.error("Ukuran logo maksimal 2 MB")
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setDraft((prev) => ({ ...prev, logo: reader.result as string }))
-      }
+    const toastId = toast.loading("Mengunggah logo toko...")
+    try {
+      const uploaded = await uploadImageAsset({
+        bucket: "store-assets",
+        file,
+        folder: storeId ? `logos/${storeId}` : "logos",
+      })
+      setDraft((prev) => ({ ...prev, logo: uploaded.url }))
+      toast.success(
+        uploaded.uploadedToCloud
+          ? "Logo diunggah — tekan Simpan Perubahan"
+          : "Logo dimuat lokal — tekan Simpan Perubahan",
+        { id: toastId }
+      )
+    } catch {
+      toast.error("Gagal memuat logo toko", { id: toastId })
     }
-    reader.readAsDataURL(file)
-    e.target.value = ""
   }
 
   const handleSave = () => {
@@ -483,6 +503,135 @@ export function PosSettingsView({
         </div>
       </div>
 
+      {/* Card 3b: Pajak, Pembulatan & Operasional Kasir */}
+      <div className="space-y-4 rounded-[22px] border border-neutral-100 bg-white p-5 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+        <div>
+          <h2 className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+            Pajak &amp; Preferensi Kasir
+          </h2>
+          <p className="mt-0.5 text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Tarif PPN, pembulatan total, dan perilaku otomatis di layar kasir
+          </p>
+        </div>
+
+        <div className="space-y-3.5">
+          <label className="flex cursor-pointer items-center justify-between gap-3">
+            <div>
+              <p className="text-[13px] font-bold text-neutral-900 dark:text-foreground">
+                Aktifkan Pajak (PPN)
+              </p>
+              <p className="text-[11.5px] text-neutral-500">
+                Terapkan pajak otomatis pada transaksi kasir baru
+              </p>
+            </div>
+            <Checkbox
+              checked={draft.taxEnabled}
+              onCheckedChange={(c) =>
+                setDraft((prev) => ({ ...prev, taxEnabled: Boolean(c) }))
+              }
+            />
+          </label>
+
+          {draft.taxEnabled && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="store-tax-rate" className="text-[12px] font-bold">
+                  Tarif Pajak (%)
+                </Label>
+                <Input
+                  id="store-tax-rate"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={0.5}
+                  value={draft.taxRate}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      taxRate: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                    }))
+                  }
+                  className="h-11 rounded-[14px] tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-[12px] font-bold">Mode Pajak</Label>
+                <Select
+                  value={draft.taxMode}
+                  onValueChange={(val) => {
+                    if (val === "exclusive" || val === "inclusive") {
+                      setDraft((prev) => ({ ...prev, taxMode: val as TaxMode }))
+                    }
+                  }}
+                >
+                  <SelectTrigger className="h-11 w-full rounded-[14px] text-sm font-medium data-[size=default]:h-11">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="exclusive">Eksklusif (ditambah)</SelectItem>
+                    <SelectItem value="inclusive">Inklusif (termasuk)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <Label className="text-[12px] font-bold">Pembulatan Total</Label>
+            <Select
+              value={draft.roundingMode}
+              onValueChange={(val) => {
+                if (
+                  val === "none" ||
+                  val === "100" ||
+                  val === "500" ||
+                  val === "1000"
+                ) {
+                  setDraft((prev) => ({
+                    ...prev,
+                    roundingMode: val as RoundingMode,
+                  }))
+                }
+              }}
+            >
+              <SelectTrigger className="h-11 w-full rounded-[14px] text-sm font-medium data-[size=default]:h-11">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Tanpa pembulatan</SelectItem>
+                <SelectItem value="100">Kelipatan Rp 100</SelectItem>
+                <SelectItem value="500">Kelipatan Rp 500</SelectItem>
+                <SelectItem value="1000">Kelipatan Rp 1.000</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <label className="flex cursor-pointer items-center justify-between gap-3">
+            <span className="text-[13px] font-semibold text-neutral-800 dark:text-foreground">
+              Cetak struk otomatis setelah bayar
+            </span>
+            <Checkbox
+              checked={draft.autoPrintReceipt}
+              onCheckedChange={(c) =>
+                setDraft((prev) => ({ ...prev, autoPrintReceipt: Boolean(c) }))
+              }
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-center justify-between gap-3">
+            <span className="text-[13px] font-semibold text-neutral-800 dark:text-foreground">
+              Izinkan jual saat stok habis (Overstock)
+            </span>
+            <Checkbox
+              checked={draft.allowOverstock}
+              onCheckedChange={(c) =>
+                setDraft((prev) => ({ ...prev, allowOverstock: Boolean(c) }))
+              }
+            />
+          </label>
+        </div>
+      </div>
+
       {/* Card 4: Hapus Toko Ini */}
       <div className="flex items-center justify-between gap-3 rounded-[20px] border border-red-200/80 bg-red-50/40 p-4 dark:border-red-500/30 dark:bg-red-500/10">
         <div className="flex min-w-0 items-center gap-3">
@@ -552,15 +701,25 @@ export function PosSettingsView({
             </DrawerClose>
             <Button
               type="button"
-              onClick={() => {
-                setConfirmDeleteOpen(false)
-                toast.info(
-                  "Fitur hapus toko belum terhubung ke backend/autentikasi."
-                )
+              disabled={deletingStore}
+              onClick={async () => {
+                setDeletingStore(true)
+                try {
+                  const res = await softDeleteStoreInSupabase(storeId)
+                  if (res.error) {
+                    toast.error(`Gagal menghapus toko: ${res.error}`)
+                    return
+                  }
+                  setConfirmDeleteOpen(false)
+                  toast.success("Toko berhasil dihapus")
+                  onStoreDeleted?.()
+                } finally {
+                  setDeletingStore(false)
+                }
               }}
               className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
             >
-              Ya, Hapus
+              {deletingStore ? "Menghapus..." : "Ya, Hapus"}
             </Button>
           </DrawerFooter>
         </DrawerContent>

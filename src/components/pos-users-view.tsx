@@ -93,6 +93,9 @@ export function PosUsersView({
   storeId,
   inviteCode: propInviteCode,
   onInviteCodeChange,
+  currentUserId,
+  currentUserEmail,
+  currentUserRole = "OWNER",
   users,
   setUsers,
   onOpenPerformance,
@@ -101,6 +104,9 @@ export function PosUsersView({
   storeId?: string | null
   inviteCode?: string | null
   onInviteCodeChange?: (next: string) => void
+  currentUserId?: string | null
+  currentUserEmail?: string | null
+  currentUserRole?: "OWNER" | "KARYAWAN"
   users: PosUser[]
   setUsers: React.Dispatch<React.SetStateAction<PosUser[]>>
   permissions: RolePermissionsMap
@@ -136,10 +142,15 @@ export function PosUsersView({
   const [form, setForm] = React.useState<UserFormState>(EMPTY_USER_FORM)
   const [deleteTarget, setDeleteTarget] = React.useState<PosUser | null>(null)
 
-  const primaryOwnerId = React.useMemo(
-    () => users.find((u) => u.role === "Owner")?.id ?? null,
-    [users]
-  )
+  const currentSelfId = React.useMemo(() => {
+    const emailLower = (currentUserEmail ?? "").trim().toLowerCase()
+    const matched = users.find(
+      (u) =>
+        (currentUserId && (u.userId === currentUserId || u.id === currentUserId)) ||
+        (emailLower && u.username.toLowerCase() === emailLower)
+    )
+    return matched?.id ?? null
+  }, [users, currentUserId, currentUserEmail])
 
   const stats = React.useMemo(() => {
     const ownerCount = users.filter((u) => u.role === "Owner").length
@@ -297,8 +308,12 @@ export function PosUsersView({
         right={
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-700 dark:bg-muted dark:text-foreground">
             <ShieldCheckIcon className="size-3.5 text-[#6FA800] stroke-[2]" />
-            <span className="hidden sm:inline">Pemilik Toko</span>
-            <span className="sm:hidden">Owner</span>
+            <span className="hidden sm:inline">
+              {currentUserRole === "OWNER" ? "Pemilik Toko" : "Karyawan"}
+            </span>
+            <span className="sm:hidden">
+              {currentUserRole === "OWNER" ? "Owner" : "Staf"}
+            </span>
           </span>
         }
       />
@@ -494,7 +509,7 @@ export function PosUsersView({
       ) : (
         <div className="flex flex-col gap-2.5">
           {filteredUsers.map((user) => {
-            const isCurrentOwner = user.id === primaryOwnerId
+            const isCurrentOwner = user.id === currentSelfId
             const isOwner = user.role === "Owner"
             const isSupervisor = false
 

@@ -41,20 +41,46 @@ function movementSourceLabel(movement: PosStockMovement): string {
   return movement.type
 }
 
-function movementDateMeta(index: number): {
+function parseMovementMeta(rawTimestamp: string): {
   dateKey: string
   dateLabel: string
+  timeLabel: string
+  epochMs: number
 } {
-  if (index < 2) {
-    return { dateKey: "2026-12-20", dateLabel: "Hari Ini, 20 Des 2026" }
+  const parsed = new Date(rawTimestamp)
+  if (Number.isNaN(parsed.getTime())) {
+    const now = new Date()
+    const todayKey = now.toISOString().slice(0, 10)
+    return {
+      dateKey: todayKey,
+      dateLabel: "Tanggal Tidak Tercatat",
+      timeLabel: rawTimestamp || "--:--",
+      epochMs: 0,
+    }
   }
-  if (index < 5) {
-    return { dateKey: "2026-12-19", dateLabel: "Kemarin, 19 Des 2026" }
-  }
-  if (index < 8) {
-    return { dateKey: "2026-12-17", dateLabel: "Kamis, 17 Des 2026" }
-  }
-  return { dateKey: "2026-12-14", dateLabel: "Senin, 14 Des 2026" }
+  const today = new Date()
+  const todayKey = today.toISOString().slice(0, 10)
+  const yesterdayKey = new Date(today.getTime() - 86400000)
+    .toISOString()
+    .slice(0, 10)
+  const dateKey = parsed.toISOString().slice(0, 10)
+  const formattedDate = parsed.toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  })
+  const dateLabel =
+    dateKey === todayKey
+      ? `Hari Ini, ${parsed.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`
+      : dateKey === yesterdayKey
+        ? `Kemarin, ${parsed.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`
+        : formattedDate
+  const timeLabel = parsed.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+  return { dateKey, dateLabel, timeLabel, epochMs: parsed.getTime() }
 }
 
 export function PosStockMutationView({
@@ -94,12 +120,25 @@ export function PosStockMutationView({
 
   const filteredMovements = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
+    const now = new Date()
+    const todayKey = now.toISOString().slice(0, 10)
+    const yesterdayKey = new Date(now.getTime() - 86400000)
+      .toISOString()
+      .slice(0, 10)
+    const sevenDaysAgoKey = new Date(now.getTime() - 6 * 86400000)
+      .toISOString()
+      .slice(0, 10)
+    const thirtyDaysAgoKey = new Date(now.getTime() - 29 * 86400000)
+      .toISOString()
+      .slice(0, 10)
+
     const indexed = stockMovements.map((m, idx) => {
-      const meta = movementDateMeta(idx)
+      const meta = parseMovementMeta(m.timestamp)
       return {
-        movement: m,
+        movement: { ...m, timestamp: meta.timeLabel },
         dateKey: meta.dateKey,
         dateLabel: meta.dateLabel,
+        epochMs: meta.epochMs,
         order: idx,
       }
     })
@@ -107,9 +146,10 @@ export function PosStockMutationView({
     const list = indexed.filter(({ movement, dateKey }) => {
       const cat = classifyMovement(movement)
       if (typeFilter !== "all" && cat !== typeFilter) return false
-      if (periodFilter === "today" && dateKey !== "2026-12-20") return false
-      if (periodFilter === "yesterday" && dateKey !== "2026-12-19") return false
-      if (periodFilter === "7d" && dateKey < "2026-12-14") return false
+      if (periodFilter === "today" && dateKey !== todayKey) return false
+      if (periodFilter === "yesterday" && dateKey !== yesterdayKey) return false
+      if (periodFilter === "7d" && dateKey < sevenDaysAgoKey) return false
+      if (periodFilter === "30d" && dateKey < thirtyDaysAgoKey) return false
       if (periodFilter === "range") {
         if (rangeStart && dateKey < rangeStart) return false
         if (rangeEnd && dateKey > rangeEnd) return false
@@ -124,7 +164,7 @@ export function PosStockMutationView({
     })
 
     if (sortMode === "oldest") {
-      return [...list].reverse()
+      return [...list].sort((a, b) => a.epochMs - b.epochMs)
     }
     if (sortMode === "largest") {
       return [...list].sort(
@@ -136,7 +176,7 @@ export function PosStockMutationView({
         (a, b) => Math.abs(a.movement.delta) - Math.abs(b.movement.delta)
       )
     }
-    return list
+    return [...list].sort((a, b) => b.epochMs - a.epochMs)
   }, [
     stockMovements,
     searchQuery,

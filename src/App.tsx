@@ -145,7 +145,7 @@ import {
   type PosProduct,
   type PosStockMovement,
 } from "@/lib/pos-catalog";
-import { INITIAL_SYNC_QUEUE, type PosSyncItem } from "@/lib/pos-sync";
+import { INITIAL_SYNC_QUEUE, mapSyncQueueRowToUi, type PosSyncItem } from "@/lib/pos-sync";
 import {
   DEFAULT_STORE_SETTINGS,
   type PosStoreSettings,
@@ -248,9 +248,19 @@ export function App() {
   });
   const [authEmail, setAuthEmail] = useState(() => {
     try {
-      return localStorage.getItem("tauri-pos-auth-email") ?? "owner@tauripos.local";
+      return localStorage.getItem("tauri-pos-auth-email") ?? "";
     } catch {
-      return "owner@tauripos.local";
+      return "";
+    }
+  });
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [activeStoreRole, setActiveStoreRole] = useState<"OWNER" | "KARYAWAN">(() => {
+    try {
+      return localStorage.getItem("tauri-pos-active-store-role") === "KARYAWAN"
+        ? "KARYAWAN"
+        : "OWNER";
+    } catch {
+      return "OWNER";
     }
   });
   const [checkingSession, setCheckingSession] = useState(() =>
@@ -306,6 +316,7 @@ export function App() {
 
   const handleSelectStore = (outlet: PosOutletItem) => {
     setSelectedStoreId(outlet.id);
+    setActiveStoreRole(outlet.role);
     setActiveMenu("dashboard");
     navHistoryRef.current = [];
     setIsTxDetailOpen(false);
@@ -315,35 +326,32 @@ export function App() {
     setProducts(INITIAL_POS_PRODUCTS);
     setCategories(INITIAL_POS_CATEGORIES);
     setStockMovements(INITIAL_STOCK_MOVEMENTS);
-    void localDb.upsertPulledStore({
-      id: outlet.id,
-      owner_id: null,
-      name: outlet.name,
-      address: null,
-      phone: null,
-      email: null,
-      business_type: mapBusinessCategoryToDb("retail"),
-      country: "Indonesia",
-      province: null,
-      city: null,
-      is_public: false,
-      invite_code: null,
-      logo_url: outlet.logoUrl ?? null,
-      settings: {
-        financial: {
-          tax_enabled: storeSettings.taxEnabled,
-          tax_rate: storeSettings.taxRate,
-        },
-        operational: {
-          auto_print: storeSettings.autoPrintReceipt,
-        },
-      },
-      created_at: new Date().toISOString(),
-      deleted_at: null,
+    // Hanya buat baris awal di SQLite jika toko belum ada agar metadata asli tidak tertimpa null
+    void localDb.listStores().then((existingStores) => {
+      if (existingStores.some((s) => s.id === outlet.id)) return;
+      return localDb.upsertPulledStore({
+        id: outlet.id,
+        owner_id: currentUserId,
+        name: outlet.name,
+        address: null,
+        phone: null,
+        email: null,
+        business_type: mapBusinessCategoryToDb("retail"),
+        country: "Indonesia",
+        province: null,
+        city: null,
+        is_public: false,
+        invite_code: null,
+        logo_url: outlet.logoUrl ?? null,
+        settings: {},
+        created_at: new Date().toISOString(),
+        deleted_at: null,
+      });
     });
     try {
       localStorage.setItem("tauri-pos-selected-store-id", outlet.id);
       localStorage.setItem("tauri-pos-active-outlet", outlet.name);
+      localStorage.setItem("tauri-pos-active-store-role", outlet.role);
     } catch {
       // Abaikan error penyimpanan localStorage
     }
@@ -362,12 +370,17 @@ export function App() {
     void signOutSupabase();
     setIsAuthenticated(false);
     setSelectedStoreId(null);
+    setCurrentUserId(null);
+    setAuthEmail("");
     setNeedsPasswordSetup(false);
     setAuthScreen("login");
     try {
       localStorage.removeItem("tauri-pos-authenticated");
       localStorage.removeItem("tauri-pos-selected-store-id");
       localStorage.removeItem("tauri-pos-needs-password-setup");
+      localStorage.removeItem("tauri-pos-outlets");
+      localStorage.removeItem("tauri-pos-active-outlet");
+      localStorage.removeItem("tauri-pos-active-store-role");
     } catch {
       // Abaikan error penyimpanan localStorage
     }
@@ -383,10 +396,11 @@ export function App() {
 
     let active = true;
 
-    const applySession = (session: { user?: { email?: string; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown>; identities?: unknown[] } } | null) => {
+    const applySession = (session: { user?: { id?: string; email?: string; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown>; identities?: unknown[] } } | null) => {
       if (!active) return;
       if (session?.user) {
-        const userEmail = session.user.email ?? "owner@tauripos.local";
+        const userEmail = session.user.email ?? "";
+        setCurrentUserId(session.user.id ?? null);
         const doneKey = `tauri-pos-password-setup-done:${userEmail.toLowerCase()}`;
         let needSetup = false;
         try {
@@ -629,11 +643,8 @@ export function App() {
         setStockMovements(INITIAL_STOCK_MOVEMENTS);
       }
 
-      const savedSync = localDb.readStoreScopedJson<PosSyncItem[]>(
-        "ui_sync_queue",
-        activeStoreKey
-      );
-      setSyncQueue(savedSync ?? INITIAL_SYNC_QUEUE);
+      const sqlQueue = await localDb.listSyncQueue(activeStoreKey);
+      setSyncQueue(sqlQueue.map(mapSyncQueueRowToUi));
 
       const loadedStaff = await loadStoreStaffFromLocal(activeStoreKey);
       const savedUsers = localDb.readStoreScopedJson<PosUser[]>(
@@ -682,44 +693,30 @@ export function App() {
     };
   }, [activeStoreKey]);
 
-  // Auto-persist perubahan state UI ke Database Lokal
-  useEffect(() => {
-    if (dbHydratedRef.current !== activeStoreKey) return;
-    void localDb.replaceProducts(
-      activeStoreKey,
-      products.map((p) => mapUiProductToDb(p, activeStoreKey) as never)
-    );
-  }, [products, activeStoreKey]);
+  // Muat ulang antrean sync tunggal (SQLite sync_queue) setiap kali ada perubahan
+  const reloadSyncQueue = async () => {
+    const rows = await localDb.listSyncQueue(activeStoreKey);
+    setSyncQueue(rows.map(mapSyncQueueRowToUi));
+  };
 
+  useEffect(() => {
+    const handler = () => {
+      void localDb.listSyncQueue(activeStoreKey).then((rows) => {
+        setSyncQueue(rows.map(mapSyncQueueRowToUi));
+      });
+    };
+    window.addEventListener("tauri-pos-sync-queue-changed", handler);
+    return () => {
+      window.removeEventListener("tauri-pos-sync-queue-changed", handler);
+    };
+  }, [activeStoreKey]);
+
+  // Auto-persist perubahan state kategori lokal saja (produk & stok dipersist eksplisit lewat service
+  // agar cashier_id, reference_id, dan antrean sync tidak rusak atau tertimpa).
   useEffect(() => {
     if (dbHydratedRef.current !== activeStoreKey) return;
     void localDb.replaceCategories(activeStoreKey, categories);
   }, [categories, activeStoreKey]);
-
-  useEffect(() => {
-    if (dbHydratedRef.current !== activeStoreKey) return;
-    void localDb.replaceStockHistory(
-      activeStoreKey,
-      stockMovements.map((m) => ({
-        id: m.id,
-        store_id: activeStoreKey,
-        product_id: m.productId || null,
-        product_name: m.productName,
-        change_type: mapUiStockTypeToDb(m.type),
-        quantity_change: m.delta,
-        old_stock: m.beforeStock,
-        new_stock: m.afterStock,
-        reference_id: null,
-        cashier_id: null,
-        created_at: m.timestamp,
-      }))
-    );
-  }, [stockMovements, activeStoreKey]);
-
-  useEffect(() => {
-    if (dbHydratedRef.current !== activeStoreKey) return;
-    localDb.writeStoreScopedJson("ui_sync_queue", activeStoreKey, syncQueue);
-  }, [syncQueue, activeStoreKey]);
 
   useEffect(() => {
     if (dbHydratedRef.current !== activeStoreKey) return;
@@ -829,7 +826,9 @@ export function App() {
     };
 
     setIsManualRefreshing(true);
-    void runFullSync(selectedStoreId, { mode: "auto" })
+    void localDb
+      .init()
+      .then(() => runFullSync(selectedStoreId, { mode: "auto" }))
       .then(() => {
         if (!active) return;
         return refreshFromLocalDb();
@@ -894,7 +893,10 @@ export function App() {
   };
 
   const lowStockCount = products.filter(
-    (product) => !product.archived && product.stock <= product.minStock
+    (product) =>
+      !product.archived &&
+      !product.isInfiniteStock &&
+      product.stock <= product.minStock
   ).length;
   const pendingSyncCount = syncQueue.filter(
     (item) => item.status !== "Tersinkron"
@@ -965,6 +967,7 @@ export function App() {
           variant="inset"
           activeId={activeMenu}
           onSelect={navigateTo}
+          storeId={selectedStoreId}
           storeName={storeSettings.storeName}
           catalogSubPage={catalogSubPage}
           onOpenProducts={openCatalogList}
@@ -1017,37 +1020,52 @@ export function App() {
                     setProducts={setProducts}
                     categories={categories}
                     storeId={activeStoreKey}
-                    onStockSale={(movements) =>
-                      setStockMovements((prev) => [...movements, ...prev])
-                    }
+                    storeSettings={storeSettings}
+                    hardware={hardwareSettings}
+                    currentUserId={currentUserId}
+                    onStockSale={(movements) => {
+                      setStockMovements((prev) => [...movements, ...prev]);
+                      for (const m of movements) {
+                        void localDb.recordStockHistoryLocalOnly({
+                          id: m.id,
+                          store_id: activeStoreKey,
+                          product_id: m.productId || null,
+                          product_name: m.productName,
+                          change_type: mapUiStockTypeToDb(m.type),
+                          quantity_change: m.delta,
+                          old_stock: m.beforeStock,
+                          new_stock: m.afterStock,
+                          reference_id: null,
+                          cashier_id: currentUserId,
+                          created_at: m.timestamp,
+                        });
+                      }
+                    }}
                     onTransactionSaved={(tx, items) => {
-                      void localDb.saveTransactionAtomic(tx, items);
-                      setSyncQueue((prev) => [
-                        {
-                          id: tx.local_id ?? tx.id,
-                          idempotencyKey: tx.id,
-                          entityType: "Transaksi",
-                          summary: `${tx.local_id ?? tx.id} • ${tx.payment_method ?? "Tunai"} • Rp ${Math.round(tx.total_amount).toLocaleString("id-ID")}`,
-                          createdAt: new Date().toLocaleTimeString("id-ID", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          }),
-                          retryCount: 0,
-                          maxRetries: 5,
-                          status: "Tertunda",
-                          payload: {
-                            transaction: tx,
-                            itemsCount: items.length,
-                          },
-                        },
-                        ...prev,
-                      ]);
+                      void localDb.saveTransactionAtomic(tx, items).then(() => {
+                        void reloadSyncQueue();
+                      });
+                      // Perbarui stok produk terbaru di SQLite tanpa enqueue ulang (sudah dipotong di RPC)
+                      for (const item of items) {
+                        if (!item.product_id) continue;
+                        const existing = products.find((p) => p.id === item.product_id);
+                        if (!existing || existing.isInfiniteStock) continue;
+                        const nextStock = existing.stock - item.quantity;
+                        void localDb.upsertPulledProduct(
+                          mapUiProductToDb(
+                            { ...existing, stock: nextStock },
+                            activeStoreKey
+                          ) as never
+                        );
+                      }
                     }}
                   />
                 ) : activeMenu === "transaksi" ? (
                   <PosHistoryView
                     key={`hist-${activeStoreKey}-${syncRevision}`}
                     products={products}
+                    setProducts={setProducts}
+                    users={users}
                     storeId={activeStoreKey}
                     storeName={storeSettings.storeName}
                     storeLogoUrl={activeStoreLogoUrl}
@@ -1093,6 +1111,8 @@ export function App() {
                     setProducts={setProducts}
                     stockMovements={stockMovements}
                     setStockMovements={setStockMovements}
+                    storeId={activeStoreKey}
+                    currentUserId={currentUserId}
                     onBack={goBack}
                     onOpenHistory={() => navigateTo("mutasi")}
                   />
@@ -1115,7 +1135,7 @@ export function App() {
                 ) : activeMenu === "sync" ? (
                   <PosSyncView
                     syncQueue={syncQueue}
-                    setSyncQueue={setSyncQueue}
+                    onReloadQueue={reloadSyncQueue}
                     storeId={activeStoreKey}
                     onBack={goBack}
                   />
@@ -1131,6 +1151,9 @@ export function App() {
                     storeId={selectedStoreId}
                     inviteCode={activeStoreInviteCode}
                     onInviteCodeChange={setActiveStoreInviteCode}
+                    currentUserId={currentUserId}
+                    currentUserEmail={authEmail}
+                    currentUserRole={activeStoreRole}
                     users={users}
                     setUsers={setUsers}
                     permissions={rolePermissions}
@@ -1145,22 +1168,34 @@ export function App() {
                     onBack={goBack}
                   />
                 ) : activeMenu === "langganan" ? (
-                  <PosSubscriptionView onBack={goBack} />
+                  <PosSubscriptionView
+                    storeId={activeStoreKey}
+                    onBack={goBack}
+                  />
                 ) : activeMenu === "pengingat" ? (
                   <PosRemindersView onBack={goBack} />
                 ) : activeMenu === "broadcast" ? (
-                  <PosBroadcastView onBack={goBack} />
+                  <PosBroadcastView
+                    storeId={activeStoreKey}
+                    onBack={goBack}
+                  />
                 ) : activeMenu === "akun" ? (
-                  <PosAccountView onBack={goBack} />
+                  <PosAccountView
+                    onBack={goBack}
+                    onAccountDeleted={handleLogout}
+                  />
                 ) : activeMenu === "menu" ? (
                   <PosMenuView
                     storeName={storeSettings.storeName}
+                    storeLogoUrl={activeStoreLogoUrl}
                     onNavigate={navigateTo}
+                    onSwitchStore={handleSelectStore}
                     onLogout={handleLogout}
                   />
                 ) : activeMenu === "notifikasi" ? (
                   <PosNotificationsView
                     products={products}
+                    storeId={activeStoreKey}
                     pendingSyncCount={pendingSyncCount}
                     onBack={goBack}
                     onNavigate={navigateTo}
@@ -1176,11 +1211,24 @@ export function App() {
                     onBack={goBack}
                   />
                 ) : activeMenu === "profil" ? (
-                  <PosProfileView onBack={goBack} />
+                  <PosProfileView
+                    role={activeStoreRole}
+                    onBack={goBack}
+                  />
                 ) : activeMenu === "pengaturan" ? (
                   <PosSettingsView
+                    storeId={selectedStoreId}
                     settings={storeSettings}
                     onSaveSettings={handleSaveStoreSettings}
+                    onStoreDeleted={() => {
+                      setSelectedStoreId(null);
+                      try {
+                        localStorage.removeItem("tauri-pos-selected-store-id");
+                        localStorage.removeItem("tauri-pos-outlets");
+                      } catch {
+                        // Abaikan
+                      }
+                    }}
                     onBack={goBack}
                   />
                 ) : (

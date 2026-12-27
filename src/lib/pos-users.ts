@@ -5,6 +5,10 @@ export type UserRole = SupabaseUserRole
 
 export interface PosUser {
   id: string
+  /** ID baris pada public.store_members (dipakai untuk update/delete keanggotaan) */
+  memberId?: string
+  /** ID user pada auth.users / public.users (dipakai untuk mencocokkan cashier_id transaksi & stok) */
+  userId?: string
   name: string
   username: string
   role: UserRole

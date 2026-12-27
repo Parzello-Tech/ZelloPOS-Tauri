@@ -69,13 +69,20 @@ export interface StoreSettingsJson {
   financial?: {
     tax_rate?: number
     tax_enabled?: boolean
+    tax_mode?: "exclusive" | "inclusive"
+    rounding_mode?: "none" | "100" | "500" | "1000"
     service_charge_rate?: number
     service_charge_enabled?: boolean
   }
   operational?: {
     auto_print?: boolean
+    auto_open_drawer?: boolean
+    allow_overstock?: boolean
     business_model?: string
     low_stock_threshold?: number
+    operating_days?: string[]
+    open_time?: string
+    close_time?: string
   }
   receipt?: ReceiptSettingsJson
 }

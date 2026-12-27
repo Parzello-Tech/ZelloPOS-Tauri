@@ -2,8 +2,8 @@
  * Local SQLite Repository & Outbox Sync Layer (Offline-First)
  *
  * Saat berjalan di dalam Tauri Native (Desktop/Android), seluruh operasi diarahkan
- * ke command Rust SQLite melalui `invoke(...)`.
- * Saat berjalan di browser dev (`vite dev`), fungsi memakai fallback memori/localStorage
+ * ke SQLite fisik melalui @tauri-apps/plugin-sql (`local-sqlite-driver.ts`).
+ * Saat berjalan di browser dev (`vite dev`), fungsi memakai fallback localStorage
  * agar pengembangan UI tetap lancar tanpa error.
  */
 
@@ -62,6 +62,26 @@ export interface LocalShiftRow {
   synced_at: string | null
 }
 
+/** Validasi format UUID v4/standar Postgres */
+export function isValidUuid(value: string | null | undefined): value is UUID {
+  if (!value) return false
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value
+  )
+}
+
+/** Generate UUID v4 standar yang kompatibel di WebView & browser */
+export function generateUuid(): UUID {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID()
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    const v = c === "x" ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
+
 /** Deteksi apakah berjalan di dalam WebView Tauri */
 export function isTauriRuntime(): boolean {
   return (
@@ -87,10 +107,7 @@ export function createSyncQueueEntry(params: {
   maxRetries?: number
 }): SyncQueueRow {
   const now = new Date().toISOString()
-  const id =
-    typeof crypto !== "undefined" && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `sync-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  const id = generateUuid()
   return {
     id,
     idempotency_key: `${params.entityType}:${params.entityId}:${params.operation}:${id}`,

@@ -15,6 +15,7 @@ import {
   type CreatedStorePayload,
 } from "@/components/pos-create-store-view"
 import { useAppLang, type AppLang } from "@/hooks/use-app-lang"
+import { generateUuid } from "@/lib/local-db"
 import { localDb } from "@/lib/local-db-store"
 import {
   createStoreInSupabase,
@@ -159,13 +160,12 @@ export function PosSelectStoreView({
     let cancelled = false
     void listMyStores()
       .then((remote) => {
-        if (!cancelled && remote.length > 0) {
-          setOutlets(remote)
-          try {
-            localStorage.setItem(STORAGE_OUTLETS_KEY, JSON.stringify(remote))
-          } catch {
-            // Abaikan error localStorage
-          }
+        if (cancelled) return
+        setOutlets(remote)
+        try {
+          localStorage.setItem(STORAGE_OUTLETS_KEY, JSON.stringify(remote))
+        } catch {
+          // Abaikan error localStorage
         }
       })
       .catch(() => undefined)
@@ -222,7 +222,7 @@ export function PosSelectStoreView({
         err instanceof Error ? err.message : "Gagal membuat toko di server."
       toast.error(msg)
       const fallback: PosOutletItem = {
-        id: `store-${Date.now()}`,
+        id: generateUuid(),
         name: payload.name,
         role: "OWNER",
         typeLabel: "Outlet",

@@ -3,33 +3,12 @@
  * (`public.store_members`, `public.users`, dan `public.stores.invite_code`).
  */
 
+import { isValidUuid } from "@/lib/local-db"
 import { localDb } from "@/lib/local-db-store"
+import { type RawStoreMemberRow } from "@/lib/local-sqlite-driver"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import { type PosUser, type UserRole } from "@/lib/pos-users"
-import { type Store, type UUID } from "@/types/database"
-
-interface RawStoreMember {
-  id: string
-  user_id: string
-  store_id: string
-  role: string
-  status?: string | null
-  created_at?: string | null
-  user?: {
-    id: string
-    full_name?: string | null
-    email?: string | null
-    role?: string | null
-    created_at?: string | null
-  } | null
-}
-
-function isValidUuid(value: string | null | undefined): value is UUID {
-  if (!value) return false
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-    value
-  )
-}
+import { type Store } from "@/types/database"
 
 function normalizeRole(raw: string | null | undefined): UserRole {
   const lower = (raw ?? "").toLowerCase()
@@ -38,13 +17,15 @@ function normalizeRole(raw: string | null | undefined): UserRole {
   return "Karyawan"
 }
 
-export function mapRawMemberToUi(row: RawStoreMember): PosUser {
+export function mapRawMemberToUi(row: RawStoreMemberRow): PosUser {
   const email = row.user?.email ?? ""
   const name =
     row.user?.full_name?.trim() ||
     (email ? email.split("@")[0] : "Staf")
   return {
     id: row.id,
+    memberId: row.id,
+    userId: row.user_id,
     name,
     username: email || row.user_id,
     role: normalizeRole(row.role),
@@ -63,9 +44,7 @@ export function mapRawMemberToUi(row: RawStoreMember): PosUser {
 export async function loadStoreStaffFromLocal(
   storeId: string
 ): Promise<{ users: PosUser[]; inviteCode: string | null }> {
-  const rawMembers =
-    localDb.readStoreScopedJson<RawStoreMember[]>("db_store_members", storeId) ??
-    []
+  const rawMembers = await localDb.listStoreMembers(storeId)
   const stores = await localDb.listStores()
   const activeStore = stores.find((s) => s.id === storeId) ?? null
 
@@ -176,11 +155,9 @@ export async function addStaffMemberInSupabase(params: {
   if (insertErr) return { error: insertErr.message }
   if (!inserted) return { error: "Gagal menambahkan staf." }
 
-  const rawInserted = inserted as RawStoreMember
-  const prev =
-    localDb.readStoreScopedJson<RawStoreMember[]>("db_store_members", storeId) ??
-    []
-  localDb.writeStoreScopedJson("db_store_members", storeId, [
+  const rawInserted = inserted as RawStoreMemberRow
+  const prev = await localDb.listStoreMembers(storeId)
+  await localDb.replaceStoreMembers(storeId, [
     ...prev.filter((m) => m.id !== rawInserted.id),
     rawInserted,
   ])
@@ -213,11 +190,8 @@ export async function updateStaffMemberInSupabase(params: {
 
   if (error) return { synced: false, error: error.message }
 
-  const prev =
-    localDb.readStoreScopedJson<RawStoreMember[]>("db_store_members", storeId) ??
-    []
-  localDb.writeStoreScopedJson(
-    "db_store_members",
+  const prev = await localDb.listStoreMembers(storeId)
+  await localDb.replaceStoreMembers(
     storeId,
     prev.map((m) => (m.id === memberId ? { ...m, role, status: nextStatus } : m))
   )
@@ -247,11 +221,8 @@ export async function deleteStaffMemberInSupabase(params: {
 
   if (error) return { synced: false, error: error.message }
 
-  const prev =
-    localDb.readStoreScopedJson<RawStoreMember[]>("db_store_members", storeId) ??
-    []
-  localDb.writeStoreScopedJson(
-    "db_store_members",
+  const prev = await localDb.listStoreMembers(storeId)
+  await localDb.replaceStoreMembers(
     storeId,
     prev.filter((m) => m.id !== memberId)
   )

@@ -13,8 +13,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { localDb } from "@/lib/local-db-store"
 import { type PosProduct } from "@/lib/pos-catalog"
 import { type PosMenuId } from "@/lib/pos-menu"
+import { getSupabaseClient } from "@/lib/supabase-client"
+import { type Notification as DbNotification } from "@/types/database"
 import { cn } from "@/lib/utils"
 import {
   AlertTriangleIcon,
@@ -46,10 +49,33 @@ interface NotificationItem {
   dateGroup: string
   timeLabel: string
   read: boolean
+  isDbRow?: boolean
   targetMenu?: PosMenuId
 }
 
-const INITIAL_NOTIFICATIONS: NotificationItem[] = []
+function mapDbTypeToKind(rawType: string): NotifKind {
+  const t = rawType.toLowerCase()
+  if (t.includes("promo")) return "promo"
+  if (t.includes("low_stock") || t.includes("stock")) return "low-stock"
+  if (t.includes("void") || t.includes("refund")) return "void"
+  if (t.includes("announcement") || t.includes("broadcast") || t.includes("maintenance")) {
+    return "broadcast"
+  }
+  return "info"
+}
+
+function formatDateGroup(iso: string | null | undefined): string {
+  const dt = iso ? new Date(iso) : new Date()
+  if (Number.isNaN(dt.getTime())) return "HARI INI"
+  return dt
+    .toLocaleDateString("id-ID", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    })
+    .toUpperCase()
+}
 
 function notifIconMeta(kind: NotifKind) {
   switch (kind) {
@@ -89,11 +115,13 @@ function notifIconMeta(kind: NotifKind) {
 
 export function PosNotificationsView({
   products,
+  storeId = "default",
   pendingSyncCount = 0,
   onBack,
   onNavigate,
 }: {
   products: PosProduct[]
+  storeId?: string
   pendingSyncCount?: number
   onBack?: () => void
   onNavigate?: (id: PosMenuId) => void
@@ -101,25 +129,75 @@ export function PosNotificationsView({
   const { setTheme } = useTheme()
   const [activeTab, setActiveTab] = React.useState<NotifTab>("toko")
   const [tokoFilter, setTokoFilter] = React.useState<TokoFilter>("all")
-  const [cleared, setCleared] = React.useState(false)
-  const [readIds, setReadIds] = React.useState<string[]>(() =>
-    INITIAL_NOTIFICATIONS.filter((n) => n.read).map((n) => n.id)
+  const [dbNotifications, setDbNotifications] = React.useState<DbNotification[]>(
+    () =>
+      localDb.readStoreScopedJson<DbNotification[]>("db_notifications", storeId) ??
+      []
+  )
+  const [readIds, setReadIds] = React.useState<string[]>(
+    () =>
+      localDb.readStoreScopedJson<string[]>("notif_read_ids", storeId) ?? []
   )
 
-  // Gabungkan notifikasi stok tipis & sync real-time dengan notifikasi awal
+  React.useEffect(() => {
+    setDbNotifications(
+      localDb.readStoreScopedJson<DbNotification[]>("db_notifications", storeId) ??
+        []
+    )
+    setReadIds(
+      localDb.readStoreScopedJson<string[]>("notif_read_ids", storeId) ?? []
+    )
+  }, [storeId])
+
+  const persistReadIds = React.useCallback(
+    (next: string[]) => {
+      setReadIds(next)
+      localDb.writeStoreScopedJson("notif_read_ids", storeId, next)
+    },
+    [storeId]
+  )
+
+  const todayGroup = React.useMemo(() => formatDateGroup(new Date().toISOString()), [])
+
+  // Gabungkan notifikasi DB Supabase dengan alert stok menipis & sync lokal real-time
   const allNotifications = React.useMemo(() => {
-    if (cleared) return []
+    const dbItems: NotificationItem[] = dbNotifications.map((n) => {
+      const kind = mapDbTypeToKind(n.type)
+      const isMailbox = Boolean(n.user_id && !n.store_id)
+      const dt = n.created_at ? new Date(n.created_at) : null
+      const timeLabel =
+        dt && !Number.isNaN(dt.getTime())
+          ? dt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+          : "-"
+      return {
+        id: n.id,
+        tab: isMailbox ? "mailbox" : "toko",
+        kind,
+        title: n.title,
+        message: n.message,
+        dateGroup: formatDateGroup(n.created_at),
+        timeLabel,
+        read: Boolean(n.is_read) || readIds.includes(n.id),
+        isDbRow: true,
+        targetMenu:
+          kind === "low-stock"
+            ? "stok"
+            : kind === "void"
+              ? "transaksi"
+              : undefined,
+      }
+    })
 
     const lowStockNotifs: NotificationItem[] = products
-      .filter((p) => !p.archived && p.stock <= p.minStock)
+      .filter((p) => !p.archived && !p.isInfiniteStock && p.stock <= p.minStock)
       .map((p) => ({
         id: `low-${p.id}`,
         tab: "toko" as NotifTab,
         kind: "low-stock" as NotifKind,
         title: "Stok Menipis!",
         message: `Produk "${p.name}" sisa ${p.stock}. Segera lakukan restock.`,
-        dateGroup: "MINGGU, 20 DESEMBER 2026",
-        timeLabel: "Baru saja",
+        dateGroup: todayGroup,
+        timeLabel: "Real-time",
         read: readIds.includes(`low-${p.id}`),
         targetMenu: "stok" as PosMenuId,
       }))
@@ -133,7 +211,7 @@ export function PosNotificationsView({
               kind: "info",
               title: "Antrean Sinkronisasi",
               message: `${pendingSyncCount} data lokal menunggu diunggah ke cloud.`,
-              dateGroup: "MINGGU, 20 DESEMBER 2026",
+              dateGroup: todayGroup,
               timeLabel: "Real-time",
               read: readIds.includes("sync-pending"),
               targetMenu: "sync",
@@ -141,13 +219,8 @@ export function PosNotificationsView({
           ]
         : []
 
-    const base = INITIAL_NOTIFICATIONS.map((n) => ({
-      ...n,
-      read: readIds.includes(n.id),
-    }))
-
-    return [...lowStockNotifs, ...syncNotif, ...base]
-  }, [products, pendingSyncCount, readIds, cleared])
+    return [...lowStockNotifs, ...syncNotif, ...dbItems]
+  }, [products, pendingSyncCount, dbNotifications, readIds, todayGroup])
 
   const filteredNotifications = React.useMemo(() => {
     return allNotifications.filter((n) => {
@@ -176,7 +249,23 @@ export function PosNotificationsView({
 
   const markAsRead = (item: NotificationItem) => {
     if (!readIds.includes(item.id)) {
-      setReadIds((prev) => [...prev, item.id])
+      persistReadIds([...readIds, item.id])
+    }
+    if (item.isDbRow) {
+      setDbNotifications((prev) => {
+        const next = prev.map((n) =>
+          n.id === item.id ? { ...n, is_read: true } : n
+        )
+        localDb.writeStoreScopedJson("db_notifications", storeId, next)
+        return next
+      })
+      const supabase = getSupabaseClient()
+      if (supabase && navigator.onLine) {
+        void supabase
+          .from("notifications")
+          .update({ is_read: true })
+          .eq("id", item.id)
+      }
     }
     if (item.targetMenu && onNavigate) {
       onNavigate(item.targetMenu)
@@ -184,18 +273,39 @@ export function PosNotificationsView({
   }
 
   const markAllRead = () => {
-    setReadIds(allNotifications.map((n) => n.id))
+    persistReadIds(allNotifications.map((n) => n.id))
+    const dbUnreadIds = dbNotifications.filter((n) => !n.is_read).map((n) => n.id)
+    if (dbUnreadIds.length > 0) {
+      setDbNotifications((prev) => {
+        const next = prev.map((n) => ({ ...n, is_read: true }))
+        localDb.writeStoreScopedJson("db_notifications", storeId, next)
+        return next
+      })
+      const supabase = getSupabaseClient()
+      if (supabase && navigator.onLine) {
+        void supabase
+          .from("notifications")
+          .update({ is_read: true })
+          .in("id", dbUnreadIds)
+      }
+    }
     toast.success("Semua notifikasi ditandai sudah dibaca")
   }
 
   const clearAll = () => {
-    setCleared(true)
+    const idsToDelete = dbNotifications.map((n) => n.id)
+    setDbNotifications([])
+    localDb.writeStoreScopedJson("db_notifications", storeId, [])
+    persistReadIds(allNotifications.map((n) => n.id))
+    const supabase = getSupabaseClient()
+    if (supabase && navigator.onLine && idsToDelete.length > 0) {
+      void supabase.from("notifications").delete().in("id", idsToDelete)
+    }
     toast.info("Semua notifikasi dibersihkan")
   }
 
   return (
     <div className="flex flex-col gap-3.5 px-4 lg:px-6">
-      {/* Sticky Header Pusat Notifikasi */}
       <PageAppBar
         title="Pusat Notifikasi"
         centerTitle
@@ -329,7 +439,7 @@ export function PosNotificationsView({
         </div>
       )}
 
-      {/* Daftar Notifikasi Dikelompokkan per Tanggal */}
+      {/* Daftar Notifikasi */}
       {groupedNotifications.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-[22px] border border-dashed border-neutral-200 bg-white px-6 py-14 text-center dark:border-border dark:bg-card">
           <div className="mb-3.5 flex size-16 items-center justify-center rounded-[20px] bg-[#F3FAE6] text-[#7BC100] dark:bg-lime-500/15 dark:text-lime-400">

@@ -50,6 +50,7 @@ import {
   PrinterIcon,
   QrCodeIcon,
   ReceiptTextIcon,
+  RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
   Settings2Icon,
@@ -92,7 +93,7 @@ function PaymentMethodIcon({
       />
     )
   }
-  if (method === "Kartu") {
+  if (method === "Transfer" || method === "Kartu") {
     return (
       <CreditCardIcon
         className={cn(
@@ -106,7 +107,9 @@ function PaymentMethodIcon({
 }
 
 interface TransactionItem {
+  productId?: string | null
   name: string
+  sku?: string | null
   qty: number
   price: number
 }
@@ -114,39 +117,18 @@ interface TransactionItem {
 interface TransactionRecord {
   id: string
   uuid: string
+  createdAtIso: string
   dateKey: string // YYYY-MM-DD
   dateLabel: string // e.g. "30 OCT 2026"
   time: string
   method: "Tunai" | "QRIS" | "Transfer" | "Pending"
   amount: number
+  cashPaid: number
+  changeAmount: number
+  discountTotal: number
   status: "BERHASIL" | "PENDING" | "REFUND" | "VOID"
   cashier: string
   items: TransactionItem[]
-}
-
-const ANALYTICS_DATA: Record<
-  AnalyticsPeriod,
-  {
-    subtitle: string
-    points: { label: string; value: number }[]
-  }
-> = {
-  hari_ini: {
-    subtitle: "HARIAN",
-    points: [],
-  },
-  minggu_ini: {
-    subtitle: "MINGGUAN",
-    points: [],
-  },
-  bulan_ini: {
-    subtitle: "MINGGUAN",
-    points: [],
-  },
-  semua: {
-    subtitle: "BULANAN",
-    points: [],
-  },
 }
 
 function ReceiptBrandMark({
@@ -193,10 +175,27 @@ function ReceiptBrandMark({
   )
 }
 
+import {
+  fetchPosReportSummary,
+  formatReportBucketLabel,
+  invalidateAnalyticsCache,
+  type AnalyticsRangeKey,
+  type PosReportSummary,
+} from "@/lib/analytics-service"
 import { localDb } from "@/lib/local-db-store"
+import { type PosUser } from "@/lib/pos-users"
+import { adjustProductStockWithSync } from "@/lib/stock-service"
+import {
+  fetchRemoteTransactionCount,
+  pullTransactionsBulk,
+  readSyncCursors,
+  type BulkPullProgress,
+} from "@/lib/sync-engine"
 
 export function PosHistoryView({
   products,
+  setProducts,
+  users = [],
   storeId = "default",
   storeName = "Tauri POS",
   storeLogoUrl,
@@ -211,6 +210,8 @@ export function PosHistoryView({
   onViewStateChange,
 }: {
   products: PosProduct[]
+  setProducts?: React.Dispatch<React.SetStateAction<PosProduct[]>>
+  users?: PosUser[]
   storeId?: string
   storeName?: string
   storeLogoUrl?: string | null
@@ -227,58 +228,228 @@ export function PosHistoryView({
   const [dbTransactions, setDbTransactions] = React.useState<
     TransactionRecord[]
   >([])
+  const [loadingOlder, setLoadingOlder] = React.useState(false)
+  const [bulkProgress, setBulkProgress] = React.useState<BulkPullProgress | null>(
+    null
+  )
+  const [remoteTxTotal, setRemoteTxTotal] = React.useState<number | null>(
+    () => readSyncCursors(storeId).remoteTxTotal
+  )
+  const [hasMoreOlder, setHasMoreOlder] = React.useState(
+    () => !readSyncCursors(storeId).allHistoryLoaded
+  )
+  const bulkAbortRef = React.useRef<AbortController | null>(null)
+  const [voidingTx, setVoidingTx] = React.useState(false)
 
   React.useEffect(() => {
+    const cursors = readSyncCursors(storeId)
+    setRemoteTxTotal(cursors.remoteTxTotal)
+    setHasMoreOlder(!cursors.allHistoryLoaded)
+    return () => {
+      bulkAbortRef.current?.abort()
+    }
+  }, [storeId])
+
+  // Ambil total baris remote via HEAD count (0 egress baris) bila toko punya banyak transaksi
+  React.useEffect(() => {
+    if (dbTransactions.length < 200 || !hasMoreOlder || remoteTxTotal !== null) {
+      return
+    }
     let cancelled = false
-    void localDb.listTransactionsWithItems(storeId).then((rows) => {
-      if (cancelled) return
-      const mapped: TransactionRecord[] = rows.map(({ transaction, items }) => {
-        const dt = transaction.created_at
-          ? new Date(transaction.created_at)
-          : new Date()
-        const dateKey = dt.toISOString().slice(0, 10)
-        const dateLabel = dt
-          .toLocaleDateString("en-GB", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          })
-          .toUpperCase()
-        const time = dt.toLocaleTimeString("id-ID", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-        const status: TransactionRecord["status"] =
-          transaction.status === "Dibatalkan"
-            ? "VOID"
-            : transaction.status === "Pending"
-              ? "PENDING"
-              : "BERHASIL"
-        return {
-          id:
-            transaction.local_id ??
-            `#${transaction.id.slice(0, 8).toUpperCase()}`,
-          uuid: transaction.id,
-          dateKey,
-          dateLabel,
-          time,
-          method: transaction.payment_method ?? "Tunai",
-          amount: Number(transaction.total_amount || 0),
-          status,
-          cashier: "Kasir",
-          items: items.map((i) => ({
-            name: i.product_name,
-            qty: Number(i.quantity || 1),
-            price: Number(i.unit_price || 0),
-          })),
+    void fetchRemoteTransactionCount(storeId).then((count) => {
+      if (!cancelled && count !== null) {
+        setRemoteTxTotal(count)
+        if (count <= dbTransactions.length) {
+          setHasMoreOlder(false)
         }
-      })
-      setDbTransactions(mapped)
+      }
     })
     return () => {
       cancelled = true
     }
-  }, [storeId])
+  }, [storeId, dbTransactions.length, hasMoreOlder, remoteTxTotal])
+
+  const userNameById = React.useMemo(() => {
+    const map = new Map<string, string>()
+    for (const u of users) {
+      if (u.userId) map.set(u.userId, u.name)
+      map.set(u.id, u.name)
+    }
+    return map
+  }, [users])
+
+  const loadLocalTransactions = React.useCallback(async () => {
+    const rows = await localDb.listTransactionsWithItems(storeId)
+    const mapped: TransactionRecord[] = rows.map(({ transaction, items }) => {
+      const createdAtIso = transaction.created_at ?? new Date().toISOString()
+      const dt = new Date(createdAtIso)
+      const dateKey = dt.toISOString().slice(0, 10)
+      const dateLabel = dt
+        .toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+        .toUpperCase()
+      const time = dt.toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+      const status: TransactionRecord["status"] =
+        transaction.status === "Dibatalkan"
+          ? "VOID"
+          : transaction.status === "Pending"
+            ? "PENDING"
+            : "BERHASIL"
+      const cashierName = transaction.cashier_id
+        ? (userNameById.get(transaction.cashier_id) ?? "Kasir")
+        : "Kasir"
+      const amount = Number(transaction.total_amount || 0)
+      return {
+        id:
+          transaction.local_id ??
+          `#${transaction.id.slice(0, 8).toUpperCase()}`,
+        uuid: transaction.id,
+        createdAtIso,
+        dateKey,
+        dateLabel,
+        time,
+        method: transaction.payment_method ?? "Tunai",
+        amount,
+        cashPaid: Number(transaction.cash_paid ?? amount),
+        changeAmount: Number(transaction.change_amount ?? 0),
+        discountTotal: Number(transaction.discount_total ?? 0),
+        status,
+        cashier: cashierName,
+        items: items.map((i) => ({
+          productId: i.product_id,
+          name: i.product_name,
+          sku: i.product_sku,
+          qty: Number(i.quantity || 1),
+          price: Number(i.unit_price || 0),
+        })),
+      }
+    })
+    setDbTransactions(mapped)
+  }, [storeId, userNameById])
+
+  React.useEffect(() => {
+    void loadLocalTransactions()
+  }, [loadLocalTransactions])
+
+  const handleBulkLoad = async (mode: "500" | "3m" | "all") => {
+    if (loadingOlder || dbTransactions.length === 0) return
+    const oldestIso = dbTransactions.reduce(
+      (min, tx) => (tx.createdAtIso < min ? tx.createdAtIso : min),
+      dbTransactions[0].createdAtIso
+    )
+    const controller = new AbortController()
+    bulkAbortRef.current = controller
+    setLoadingOlder(true)
+    setBulkProgress({
+      pulledTotal: 0,
+      batchesDone: 0,
+      localTotal: dbTransactions.length,
+      remoteTotal: remoteTxTotal,
+      oldestIso,
+      done: false,
+      cancelled: false,
+    })
+
+    const untilIso =
+      mode === "3m"
+        ? new Date(Date.now() - 90 * 86400000).toISOString()
+        : undefined
+    const maxRows = mode === "500" ? 500 : undefined
+
+    try {
+      const res = await pullTransactionsBulk({
+        storeId,
+        startBeforeIso: oldestIso,
+        maxRows,
+        untilIso,
+        batchSize: 500,
+        signal: controller.signal,
+        onProgress: (progress) => {
+          setBulkProgress(progress)
+          if (progress.remoteTotal !== null) {
+            setRemoteTxTotal(progress.remoteTotal)
+          }
+        },
+      })
+
+      await loadLocalTransactions()
+      setHasMoreOlder(res.hasMore)
+
+      if (res.error) {
+        toast.error(`Gagal memuat arsip: ${res.error}`)
+      } else if (res.cancelled) {
+        toast.info(
+          `Dijeda. ${res.pulledTotal.toLocaleString("id-ID")} transaksi sudah tersimpan & bisa dilanjutkan kapan saja.`
+        )
+      } else if (res.pulledTotal === 0) {
+        toast.info("Tidak ada transaksi lebih lama pada rentang ini.")
+      } else {
+        toast.success(
+          `${res.pulledTotal.toLocaleString("id-ID")} transaksi lama tersimpan di lokal.`
+        )
+      }
+    } finally {
+      bulkAbortRef.current = null
+      setLoadingOlder(false)
+    }
+  }
+
+  const handlePauseBulkLoad = () => {
+    bulkAbortRef.current?.abort()
+  }
+
+  const handleVoidTransaction = async (tx: TransactionRecord) => {
+    if (voidingTx || tx.status === "VOID") return
+    setVoidingTx(true)
+    try {
+      await localDb.updateTransactionStatus(
+        storeId,
+        tx.uuid,
+        "Dibatalkan",
+        "Dibatalkan (Void) dari Riwayat",
+        true
+      )
+      // Kembalikan stok produk yang ada di katalog
+      if (setProducts) {
+        for (const item of tx.items) {
+          if (!item.productId) continue
+          const prod = products.find((p) => p.id === item.productId)
+          if (!prod || prod.isInfiniteStock) continue
+          const nextStock = prod.stock + item.qty
+          setProducts((prev) =>
+            prev.map((p) =>
+              p.id === prod.id ? { ...p, stock: nextStock } : p
+            )
+          )
+          void adjustProductStockWithSync({
+            storeId,
+            product: prod,
+            nextStock,
+            movementType: "Retur",
+            note: `Void transaksi ${tx.id}`,
+          })
+        }
+      }
+      setDbTransactions((prev) =>
+        prev.map((row) =>
+          row.uuid === tx.uuid ? { ...row, status: "VOID" } : row
+        )
+      )
+      setSelectedTx((prev) =>
+        prev && prev.uuid === tx.uuid ? { ...prev, status: "VOID" } : prev
+      )
+      invalidateAnalyticsCache(storeId)
+      toast.success(`Transaksi ${tx.id} dibatalkan (Void)`)
+    } finally {
+      setVoidingTx(false)
+    }
+  }
   const [activeTab, setActiveTab] = React.useState<HistoryTab>("list")
   const [searchQuery, setSearchQuery] = React.useState("")
   const [methodFilter, setMethodFilter] = React.useState<string>("Semua")
@@ -293,6 +464,49 @@ export function PosHistoryView({
   const [currentPage, setCurrentPage] = React.useState(1)
   const [analyticsPeriod, setAnalyticsPeriod] =
     React.useState<AnalyticsPeriod>("semua")
+  const [rpcAnalytics, setRpcAnalytics] =
+    React.useState<PosReportSummary | null>(null)
+  const [rpcAnalyticsLoading, setRpcAnalyticsLoading] = React.useState(false)
+
+  const rpcAnalyticsReqIdRef = React.useRef(0)
+
+  const loadAnalyticsRpc = React.useCallback(
+    async (forceRefresh = false) => {
+      const reqId = ++rpcAnalyticsReqIdRef.current
+      setRpcAnalyticsLoading(true)
+      try {
+        const range: AnalyticsRangeKey =
+          analyticsPeriod === "hari_ini"
+            ? "today"
+            : analyticsPeriod === "minggu_ini"
+              ? "7d"
+              : analyticsPeriod === "bulan_ini"
+                ? "30d"
+                : "all"
+        const res = await fetchPosReportSummary({
+          storeId,
+          range,
+          topLimit: 10,
+          topSort: "quantity",
+          forceRefresh,
+        })
+        if (reqId === rpcAnalyticsReqIdRef.current) {
+          setRpcAnalytics(res)
+        }
+      } finally {
+        if (reqId === rpcAnalyticsReqIdRef.current) {
+          setRpcAnalyticsLoading(false)
+        }
+      }
+    },
+    [storeId, analyticsPeriod]
+  )
+
+  React.useEffect(() => {
+    if (activeTab !== "analytics") return
+    setRpcAnalytics(null)
+    void loadAnalyticsRpc(false)
+  }, [activeTab, loadAnalyticsRpc])
   const [selectedTx, setSelectedTx] = React.useState<TransactionRecord | null>(
     () =>
       initialTxId
@@ -421,20 +635,113 @@ export function PosHistoryView({
     [filteredTransactions]
   )
 
-  const topProducts = React.useMemo(() => {
-    const active = products.filter((p) => !p.archived).slice(0, 5)
-    const soldPresets = [65, 44, 17, 13, 9]
-    return active.map((product, idx) => ({
-      id: product.id,
-      rank: String(idx + 1).padStart(2, "0"),
-      name: product.name,
-      sku: product.sku,
-      image: product.image,
-      sold: soldPresets[idx] ?? 5,
-    }))
-  }, [products])
+  const analyticsFilteredTxs = React.useMemo(() => {
+    const now = new Date()
+    const startOfDay = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate()
+    ).getTime()
+    return dbTransactions.filter((tx) => {
+      if (tx.status !== "BERHASIL") return false
+      if (analyticsPeriod === "semua") return true
+      const ts = new Date(tx.createdAtIso).getTime()
+      if (Number.isNaN(ts)) return false
+      if (analyticsPeriod === "hari_ini") return ts >= startOfDay
+      if (analyticsPeriod === "minggu_ini") return ts >= startOfDay - 6 * 86400000
+      return ts >= startOfDay - 29 * 86400000
+    })
+  }, [dbTransactions, analyticsPeriod])
 
-  const analytics = ANALYTICS_DATA[analyticsPeriod]
+  const analytics = React.useMemo(() => {
+    const subtitle =
+      analyticsPeriod === "hari_ini"
+        ? "HARIAN"
+        : analyticsPeriod === "minggu_ini"
+          ? "MINGGUAN"
+          : analyticsPeriod === "bulan_ini"
+            ? "30 HARI TERAKHIR"
+            : "KESELURUHAN"
+
+    if (rpcAnalytics) {
+      return {
+        subtitle: `${subtitle} • ${rpcAnalytics.total_transactions.toLocaleString("id-ID")} TRANSAKSI`,
+        sourceLabel: "Cloud RPC" as const,
+        points: rpcAnalytics.series.map((row) => ({
+          label: formatReportBucketLabel(row.bucket, rpcAnalytics.bucket),
+          value: row.net_total,
+        })),
+      }
+    }
+
+    const sortedAsc = [...analyticsFilteredTxs].sort((a, b) =>
+      a.createdAtIso.localeCompare(b.createdAtIso)
+    )
+    const buckets = new Map<string, number>()
+    for (const tx of sortedAsc) {
+      const dt = new Date(tx.createdAtIso)
+      const label =
+        analyticsPeriod === "hari_ini"
+          ? `${String(dt.getHours()).padStart(2, "0")}:00`
+          : dt.toLocaleDateString("id-ID", { day: "2-digit", month: "short" })
+      buckets.set(label, (buckets.get(label) ?? 0) + tx.amount)
+    }
+    return {
+      subtitle: `${subtitle} • ${sortedAsc.length.toLocaleString("id-ID")} TRANSAKSI`,
+      sourceLabel: "Data Lokal" as const,
+      points: Array.from(buckets.entries()).map(([label, value]) => ({
+        label,
+        value,
+      })),
+    }
+  }, [analyticsFilteredTxs, analyticsPeriod, rpcAnalytics])
+
+  const topProducts = React.useMemo(() => {
+    const prodById = new Map(products.map((p) => [p.id, p]))
+    if (rpcAnalytics) {
+      return rpcAnalytics.top_products.slice(0, 10).map((item, idx) => {
+        const matched = item.product_id ? prodById.get(item.product_id) : undefined
+        return {
+          id: item.product_id || `${item.name}-${idx}`,
+          name: item.name,
+          sku: item.sku || matched?.sku || "-",
+          image: matched?.image,
+          sold: item.quantity,
+          rank: String(idx + 1).padStart(2, "0"),
+        }
+      })
+    }
+
+    const aggregated = new Map<
+      string,
+      { id: string; name: string; sku: string; image?: string; sold: number }
+    >()
+    for (const tx of analyticsFilteredTxs) {
+      for (const item of tx.items) {
+        const key = item.productId || item.name
+        const matched = item.productId ? prodById.get(item.productId) : undefined
+        const existing = aggregated.get(key)
+        if (existing) {
+          existing.sold += item.qty
+        } else {
+          aggregated.set(key, {
+            id: key,
+            name: item.name,
+            sku: item.sku || matched?.sku || "-",
+            image: matched?.image,
+            sold: item.qty,
+          })
+        }
+      }
+    }
+    return Array.from(aggregated.values())
+      .sort((a, b) => b.sold - a.sold)
+      .slice(0, 10)
+      .map((item, idx) => ({
+        ...item,
+        rank: String(idx + 1).padStart(2, "0"),
+      }))
+  }, [analyticsFilteredTxs, products, rpcAnalytics])
 
   if (selectedTx && receiptOpen) {
     const displayStore = receiptSettings.storeName.trim() || storeName
@@ -458,8 +765,8 @@ export function PosHistoryView({
       ),
       "------------------------",
       `Total Belanja: ${formatRupiah(selectedTx.amount)}`,
-      `Bayar: ${formatRupiah(selectedTx.amount)}`,
-      "Kembalian: Rp 0",
+      `Bayar: ${formatRupiah(selectedTx.cashPaid)}`,
+      `Kembalian: ${formatRupiah(selectedTx.changeAmount)}`,
       receiptSettings.showQrCode ? receiptUrl : "",
       receiptSettings.freeSection.trim(),
       receiptSettings.website.trim(),
@@ -802,7 +1109,7 @@ export function PosHistoryView({
                 Bayar
               </span>
               <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
-                {formatRupiah(selectedTx.amount)}
+                {formatRupiah(selectedTx.cashPaid)}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -810,7 +1117,7 @@ export function PosHistoryView({
                 Kembalian
               </span>
               <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
-                Rp 0
+                {formatRupiah(selectedTx.changeAmount)}
               </span>
             </div>
           </div>
@@ -984,9 +1291,11 @@ export function PosHistoryView({
     const statusLabel =
       selectedTx.status === "BERHASIL"
         ? "Berhasil"
-        : selectedTx.status === "REFUND"
-          ? "Refund"
-          : "Void"
+        : selectedTx.status === "PENDING"
+          ? "Pending"
+          : selectedTx.status === "REFUND"
+            ? "Refund"
+            : "Void"
     const summaryText = [
       `Detail Transaksi ${selectedTx.id}`,
       `Toko: ${storeName}`,
@@ -1126,7 +1435,7 @@ export function PosHistoryView({
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-[#F5F7F9] dark:bg-muted">
                       {matchedProduct?.image ? (
-                        <img
+                        <CachedImage
                           src={matchedProduct.image}
                           alt={item.name}
                           loading="lazy"
@@ -1184,7 +1493,7 @@ export function PosHistoryView({
 
         {/* Sticky Bottom Action Bar */}
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-100 bg-white/95 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-md lg:static lg:border-t-0 lg:bg-transparent lg:p-0 dark:border-border dark:bg-card/95">
-          <div className="mx-auto grid max-w-2xl grid-cols-[1fr_1.6fr] gap-3">
+            <div className="mx-auto grid max-w-2xl grid-cols-[1fr_1fr_1.5fr] gap-2.5">
             <Button
               type="button"
               variant="outline"
@@ -1194,6 +1503,20 @@ export function PosHistoryView({
               <CopyIcon className="size-4 stroke-[2]" />
               Salin
             </Button>
+            {selectedTx.status !== "VOID" ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={voidingTx}
+                onClick={() => void handleVoidTransaction(selectedTx)}
+                className="h-12 rounded-[14px] border-red-200 font-bold text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-500/30 dark:text-red-400"
+              >
+                <BanIcon className="size-4 stroke-[2]" />
+                {voidingTx ? "..." : "Void"}
+              </Button>
+            ) : (
+              <div />
+            )}
             <Button
               type="button"
               onClick={() => setReceiptOpen(true)}
@@ -1557,9 +1880,11 @@ export function PosHistoryView({
                               "mt-0.5 text-[10.5px] font-extrabold tracking-[0.08em] uppercase",
                               tx.status === "BERHASIL"
                                 ? "text-[#92D800]"
-                                : tx.status === "REFUND"
-                                  ? "text-amber-500"
-                                  : "text-red-500"
+                                : tx.status === "PENDING"
+                                  ? "text-sky-500"
+                                  : tx.status === "REFUND"
+                                    ? "text-amber-500"
+                                    : "text-red-500"
                             )}
                           >
                             {tx.status}
@@ -1654,6 +1979,94 @@ export function PosHistoryView({
                   </div>
                 </div>
               )}
+
+              {hasMoreOlder && dbTransactions.length >= 200 && (() => {
+                const localCount = loadingOlder && bulkProgress
+                  ? bulkProgress.localTotal
+                  : dbTransactions.length
+                const totalRemote = remoteTxTotal
+                const pct =
+                  totalRemote && totalRemote > 0
+                    ? Math.min(100, Math.round((localCount / totalRemote) * 100))
+                    : null
+                return (
+                  <div className="mt-2 space-y-3 rounded-[18px] border border-neutral-100 bg-white p-4 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-neutral-950 dark:text-foreground">
+                          Arsip Transaksi Lama (Hemat Egress)
+                        </p>
+                        <p className="text-[12px] text-neutral-500 tabular-nums dark:text-muted-foreground">
+                          {totalRemote !== null
+                            ? `Tersimpan ${localCount.toLocaleString("id-ID")} / ${totalRemote.toLocaleString("id-ID")} transaksi lokal${pct !== null ? ` (${pct}%)` : ""}`
+                            : `Tersimpan ${localCount.toLocaleString("id-ID")} transaksi lokal • Lanjut otomatis dari checkpoint`}
+                        </p>
+                      </div>
+                      {loadingOlder && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handlePauseBulkLoad}
+                          className="h-8 rounded-full px-3.5 text-[12px] font-bold text-red-600 hover:bg-red-50 dark:text-red-400"
+                        >
+                          Jeda
+                        </Button>
+                      )}
+                    </div>
+
+                    {loadingOlder && (
+                      <div className="space-y-1.5">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-neutral-100 dark:bg-muted">
+                          <div
+                            className="h-full rounded-full bg-[#A3E60D] transition-all duration-300"
+                            style={{ width: `${pct ?? 15}%` }}
+                          />
+                        </div>
+                        <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-500 tabular-nums">
+                          <Loader2Icon className="size-3 animate-spin" />
+                          <span>
+                            Menarik batch {bulkProgress?.batchesDone ?? 0} (+
+                            {(bulkProgress?.pulledTotal ?? 0).toLocaleString("id-ID")} baru)
+                          </span>
+                        </p>
+                      </div>
+                    )}
+
+                    {!loadingOlder && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void handleBulkLoad("500")}
+                          className="h-9 rounded-full px-4 text-[12.5px] font-bold"
+                        >
+                          +500 Lagi
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void handleBulkLoad("3m")}
+                          className="h-9 rounded-full px-4 text-[12.5px] font-bold"
+                        >
+                          3 Bulan Terakhir
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => void handleBulkLoad("all")}
+                          className="h-9 rounded-full bg-[#A3E60D] px-4 text-[12.5px] font-bold text-neutral-950 hover:bg-[#95D60A]"
+                        >
+                          <DownloadIcon className="size-3.5" />
+                          Muat Semua (Bulk)
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
             </div>
           )}
         </>
@@ -1698,14 +2111,45 @@ export function PosHistoryView({
           <div className="rounded-[24px] border border-neutral-100 bg-white p-5 shadow-[0_3px_14px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-[17px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-                  Tren Penjualan
-                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-[17px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
+                    Tren Penjualan
+                  </h3>
+                  <span
+                    className={cn(
+                      "inline-flex h-5 items-center gap-1 rounded-full px-2 text-[10px] font-bold",
+                      rpcAnalytics
+                        ? "bg-[#F2FBE0] text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300"
+                        : "bg-neutral-100 text-neutral-500 dark:bg-muted dark:text-muted-foreground"
+                    )}
+                  >
+                    {rpcAnalyticsLoading ? (
+                      <Loader2Icon className="size-2.5 animate-spin" />
+                    ) : null}
+                    {analytics.sourceLabel}
+                  </span>
+                </div>
                 <p className="mt-0.5 text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
                   {analytics.subtitle}
                 </p>
               </div>
-              <TrendingUpIcon className="size-5 shrink-0 text-[#93D900] stroke-[2.2]" />
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={rpcAnalyticsLoading}
+                  onClick={() => void loadAnalyticsRpc(true)}
+                  aria-label="Segarkan analitik server"
+                  className="flex size-8 items-center justify-center rounded-full border border-neutral-200/80 text-neutral-500 transition-colors hover:bg-neutral-50 active:scale-95 disabled:opacity-50 dark:border-border dark:hover:bg-muted"
+                >
+                  <RefreshCwIcon
+                    className={cn(
+                      "size-3.5",
+                      rpcAnalyticsLoading && "animate-spin"
+                    )}
+                  />
+                </button>
+                <TrendingUpIcon className="size-5 shrink-0 text-[#93D900] stroke-[2.2]" />
+              </div>
             </div>
 
             <div className="mt-5 h-[220px] w-full">
@@ -1816,7 +2260,7 @@ export function PosHistoryView({
                   </span>
                   <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-neutral-100 dark:bg-muted">
                     {item.image ? (
-                      <img
+                      <CachedImage
                         src={item.image}
                         alt={item.name}
                         loading="lazy"

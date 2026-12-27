@@ -162,6 +162,15 @@ export function PosRegisterView({
   const [isGoogleLoading, setIsGoogleLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
+  React.useEffect(() => {
+    if (!isGoogleLoading) return
+    const reset = () => {
+      window.setTimeout(() => setIsGoogleLoading(false), 1200)
+    }
+    window.addEventListener("focus", reset)
+    return () => window.removeEventListener("focus", reset)
+  }, [isGoogleLoading])
+
   const t = COPY[lang]
 
   const handleSelectLang = (next: AuthLang) => {

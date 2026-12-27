@@ -2,6 +2,12 @@
 
 import * as React from "react"
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts"
+import {
+  fetchPosReportSummary,
+  formatReportBucketLabel,
+  type AnalyticsRangeKey,
+  type PosReportSummary,
+} from "@/lib/analytics-service"
 import { type PosProduct, formatRupiah } from "@/lib/pos-catalog"
 import { localDb } from "@/lib/local-db-store"
 import { type PosMenuId } from "@/lib/pos-menu"
@@ -165,6 +171,9 @@ export function PosDashboardView({
 }) {
   const [period, setPeriod] = React.useState<PeriodFilter>("semua")
   const [transactions, setTransactions] = React.useState<Transaction[]>([])
+  const [rpcSummary, setRpcSummary] = React.useState<PosReportSummary | null>(
+    null
+  )
 
   React.useEffect(() => {
     let cancelled = false
@@ -178,19 +187,63 @@ export function PosDashboardView({
     }
   }, [storeId])
 
+  React.useEffect(() => {
+    let cancelled = false
+    const range: AnalyticsRangeKey =
+      period === "hari_ini"
+        ? "today"
+        : period === "minggu_ini"
+          ? "7d"
+          : period === "bulan_ini"
+            ? "30d"
+            : "all"
+    setRpcSummary(null)
+    void fetchPosReportSummary({
+      storeId,
+      range,
+      topLimit: 1,
+    }).then((res) => {
+      if (!cancelled && res) setRpcSummary(res)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [storeId, period])
+
   const activeProducts = React.useMemo(
     () => products.filter((product) => !product.archived),
     [products]
   )
   const lowStockCount = React.useMemo(
     () =>
-      activeProducts.filter((product) => product.stock <= product.minStock)
-        .length,
+      activeProducts.filter(
+        (product) =>
+          !product.isInfiniteStock && product.stock <= product.minStock
+      ).length,
     [activeProducts]
   )
 
   const metrics = React.useMemo(() => {
     const base = PERIOD_METRICS[period]
+
+    if (rpcSummary) {
+      const chartData = rpcSummary.series.map((row) => ({
+        day: formatReportBucketLabel(row.bucket, rpcSummary.bucket),
+        omzet: row.net_total,
+      }))
+      return {
+        omzetLabel: base.omzetLabel,
+        omzetValue: formatRupiah(rpcSummary.total_revenue),
+        transaksiLabel: base.transaksiLabel,
+        transaksiValue: rpcSummary.total_transactions.toLocaleString("id-ID"),
+        chartSubtitle:
+          rpcSummary.total_transactions > 0
+            ? `Tren omzet (${rpcSummary.total_transactions.toLocaleString("id-ID")} transaksi • Cloud RPC)`
+            : base.chartSubtitle,
+        chartData,
+      }
+    }
+
     const now = new Date()
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
     const filtered = transactions.filter((tx) => {
@@ -202,9 +255,14 @@ export function PosDashboardView({
       return ts >= startOfDay - 29 * 86400000
     })
 
-    const totalOmzet = filtered.reduce((sum, tx) => sum + Number(tx.total_amount || 0), 0)
+    // Urutkan kronologis (terlama -> terbaru) agar grafik berjalan dari kiri ke kanan
+    const sortedAsc = [...filtered].sort((a, b) =>
+      (a.created_at ?? "").localeCompare(b.created_at ?? "")
+    )
+
+    const totalOmzet = sortedAsc.reduce((sum, tx) => sum + Number(tx.total_amount || 0), 0)
     const buckets = new Map<string, number>()
-    for (const tx of filtered) {
+    for (const tx of sortedAsc) {
       const d = tx.created_at ? new Date(tx.created_at) : now
       const label =
         period === "hari_ini"
@@ -221,14 +279,14 @@ export function PosDashboardView({
       omzetLabel: base.omzetLabel,
       omzetValue: formatRupiah(totalOmzet),
       transaksiLabel: base.transaksiLabel,
-      transaksiValue: String(filtered.length),
+      transaksiValue: sortedAsc.length.toLocaleString("id-ID"),
       chartSubtitle:
-        filtered.length > 0
-          ? `Tren omzet (${filtered.length} transaksi)`
+        sortedAsc.length > 0
+          ? `Tren omzet (${sortedAsc.length.toLocaleString("id-ID")} transaksi lokal)`
           : base.chartSubtitle,
       chartData,
     }
-  }, [period, transactions])
+  }, [period, transactions, rpcSummary])
 
   return (
     <div className="flex flex-col gap-6 px-4 lg:px-6">

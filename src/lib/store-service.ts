@@ -89,7 +89,14 @@ export async function saveStoreSettingsToSupabase(
 
   const mergedRemoteSettings: StoreSettingsJson = {
     ...((remoteStore?.settings as StoreSettingsJson | null) ?? {}),
-    ...(patch.settings ?? {}),
+    financial: {
+      ...(((remoteStore?.settings as StoreSettingsJson | null)?.financial) ?? {}),
+      ...(patch.settings?.financial ?? {}),
+    },
+    operational: {
+      ...(((remoteStore?.settings as StoreSettingsJson | null)?.operational) ?? {}),
+      ...(patch.settings?.operational ?? {}),
+    },
   }
 
   const { data: updatedStore, error: updateErr } = await supabase
@@ -116,5 +123,33 @@ export async function saveStoreSettingsToSupabase(
     await localDb.upsertPulledStore(updatedStore as Store)
   }
 
+  return { synced: true }
+}
+
+export async function softDeleteStoreInSupabase(
+  storeId: string | null | undefined
+): Promise<{ synced: boolean; error?: string }> {
+  if (!isValidUuid(storeId)) {
+    return { synced: false, error: "ID toko tidak valid." }
+  }
+  const now = new Date().toISOString()
+  const supabase = getSupabaseClient()
+  if (!supabase || (typeof navigator !== "undefined" && !navigator.onLine)) {
+    return {
+      synced: false,
+      error: "Menghapus toko memerlukan koneksi internet.",
+    }
+  }
+
+  const { error } = await supabase
+    .from("stores")
+    .update({ deleted_at: now })
+    .eq("id", storeId)
+
+  if (error) {
+    return { synced: false, error: error.message }
+  }
+
+  await localDb.deleteStoreLocal(storeId)
   return { synced: true }
 }

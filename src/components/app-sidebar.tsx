@@ -17,6 +17,7 @@ import {
   SidebarHeader,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { localDb } from "@/lib/local-db-store"
 import { type PosMenuId } from "@/lib/pos-menu"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import { CachedImage } from "@/components/cached-image"
@@ -227,6 +228,7 @@ function getInitials(name: string) {
 export function AppSidebar({
   activeId,
   onSelect,
+  storeId,
   storeName,
   catalogSubPage = "list",
   onOpenProducts,
@@ -238,6 +240,7 @@ export function AppSidebar({
 }: Omit<React.ComponentProps<typeof Sidebar>, "onSelect"> & {
   activeId: PosMenuId
   onSelect: (id: PosMenuId) => void
+  storeId?: string | null
   storeName?: string
   catalogSubPage?: "list" | "product-form" | "categories"
   onOpenProducts?: () => void
@@ -248,6 +251,22 @@ export function AppSidebar({
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const primaryOutlet = storeName?.trim() || "Tauri POS"
+  const activeSub = React.useMemo(() => {
+    if (!storeId) return null
+    return localDb.readStoreScopedJson<{
+      status?: string
+      plan?: { name?: string } | null
+    }>("db_subscription", storeId)
+  }, [storeId])
+  const subPlanName = activeSub?.plan?.name ?? "Kelola Langganan"
+  const subStatusLabel =
+    (activeSub?.status ?? "").toLowerCase() === "active"
+      ? "Aktif"
+      : (activeSub?.status ?? "").toLowerCase() === "trial"
+        ? "Trial"
+        : (activeSub?.status ?? "").toLowerCase() === "expired"
+          ? "Berakhir"
+          : null
   const [selectedOutlet, setSelectedOutlet] = React.useState(() => {
     try {
       const saved = localStorage.getItem("tauri-pos-active-outlet")
@@ -514,11 +533,13 @@ export function AppSidebar({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[14px] font-bold leading-tight text-white">
-                Bisnis Skalabel
+                {subPlanName}
               </span>
-              <span className="rounded-full bg-[#9DE100] px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-[#0D141C] uppercase">
-                Aktif
-              </span>
+              {subStatusLabel && (
+                <span className="rounded-full bg-[#9DE100] px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-[#0D141C] uppercase">
+                  {subStatusLabel}
+                </span>
+              )}
             </div>
             <p className="mt-0.5 truncate text-[11.5px] text-neutral-300/80">
               Kelola paket &amp; fitur langganan

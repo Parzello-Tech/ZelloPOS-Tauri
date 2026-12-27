@@ -1,6 +1,8 @@
 import * as React from "react"
 import { toast } from "sonner"
 import { PageAppBar } from "@/components/page-app-bar"
+import { localDb } from "@/lib/local-db-store"
+import { formatRupiah } from "@/lib/pos-catalog"
 import { cn } from "@/lib/utils"
 import {
   CheckIcon,
@@ -12,47 +14,28 @@ import {
   SparklesIcon,
 } from "lucide-react"
 
-const PLAN_FEATURES = [
-  "Transaksi Tanpa Batas (Unlimited)",
-  "Dukungan hingga 5 cabang/outlet",
-  "Semua fitur UMKM Hebat",
-  "Manajemen multi-cabang & hak akses staff",
-  "Audit log aktivitas kasir & riwayat stok",
-  "Sinkronisasi real-time multi-perangkat",
-  "Prioritas dukungan teknis WhatsApp 24/7",
-  "Bebas Iklan (Tanpa Iklan Banner)",
-]
+interface SubscriptionPlanData {
+  name?: string
+  description?: string | null
+  price?: number
+  plan_features?: { id?: string; title?: string; sort_order?: number | null }[]
+}
 
-const SUBSCRIPTION_HISTORY = [
-  {
-    id: "GPA.179185324215",
-    date: "13 Oktober 2026, 12:56",
-    plan: "UMKM Hebat",
-    amount: "Rp 19.000",
-    status: "Berhasil",
-  },
-  {
-    id: "GPA.179184802455",
-    date: "13 Oktober 2026, 06:33",
-    plan: "UMKM Hebat",
-    amount: "Rp 49.000",
-    status: "Berhasil",
-  },
-  {
-    id: "GPA.179184005978",
-    date: "13 Oktober 2026, 04:21",
-    plan: "Lite (UMKM Pemula)",
-    amount: "Rp 0",
-    status: "Berhasil",
-  },
-  {
-    id: "GPA.179183801977",
-    date: "13 Oktober 2026, 03:47",
-    plan: "UMKM Hebat",
-    amount: "Rp 49.000",
-    status: "Berhasil",
-  },
-]
+interface StoredSubscription {
+  status?: string
+  start_date?: string | null
+  end_date?: string | null
+  plan?: SubscriptionPlanData | null
+}
+
+interface StoredSubscriptionHistoryItem {
+  id: string
+  amount: number
+  status: string
+  created_at?: string | null
+  payload?: { orderId?: string; purchaseId?: string; productId?: string } | null
+  plan?: { name?: string } | null
+}
 
 function PlayOutlineIcon() {
   return (
@@ -106,9 +89,61 @@ function detectAndroidMobile(): boolean {
   return /android/i.test(navigator.userAgent)
 }
 
-export function PosSubscriptionView({ onBack }: { onBack?: () => void }) {
+export function PosSubscriptionView({
+  storeId = "default",
+  onBack,
+}: {
+  storeId?: string
+  onBack?: () => void
+}) {
   const isAndroid = React.useMemo(() => detectAndroidMobile(), [])
   const [showHistory, setShowHistory] = React.useState(false)
+
+  const subscription = React.useMemo(
+    () =>
+      localDb.readStoreScopedJson<StoredSubscription>(
+        "db_subscription",
+        storeId
+      ),
+    [storeId]
+  )
+  const historyRows = React.useMemo(
+    () =>
+      localDb.readStoreScopedJson<StoredSubscriptionHistoryItem[]>(
+        "db_subscription_history",
+        storeId
+      ) ?? [],
+    [storeId]
+  )
+
+  const planName = subscription?.plan?.name ?? "Belum Ada Paket"
+  const planDesc =
+    subscription?.plan?.description ??
+    "Data langganan akan muncul otomatis setelah sinkronisasi dengan Supabase."
+  const statusRaw = (subscription?.status ?? "").toLowerCase()
+  const statusLabel =
+    statusRaw === "active"
+      ? "Aktif"
+      : statusRaw === "trial"
+        ? "Trial"
+        : statusRaw === "expired"
+          ? "Kedaluwarsa"
+          : "Offline"
+  const endDateLabel = subscription?.end_date
+    ? new Date(subscription.end_date).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : "Selamanya (Free)"
+  const features = React.useMemo(() => {
+    const raw = subscription?.plan?.plan_features
+    if (!Array.isArray(raw)) return []
+    return [...raw]
+      .sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0))
+      .map((f) => f.title ?? "")
+      .filter(Boolean)
+  }, [subscription])
 
   if (showHistory) {
     return (
@@ -121,40 +156,61 @@ export function PosSubscriptionView({ onBack }: { onBack?: () => void }) {
           backAriaLabel="Kembali ke kelola langganan"
         />
 
-        <div className="flex flex-col gap-3">
-          {SUBSCRIPTION_HISTORY.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-center justify-between gap-3 rounded-[20px] border border-neutral-100 bg-white p-4 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card dark:hover:border-lime-500/40"
-            >
-              <div className="flex min-w-0 items-center gap-3.5">
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#E7F8EE] dark:bg-emerald-500/15">
-                  <PlayOutlineIcon />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-[15px] font-extrabold text-neutral-950 dark:text-foreground">
-                    {item.plan}
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                    {item.id}
-                  </p>
-                  <p className="mt-0.5 truncate text-[11.5px] text-neutral-400 dark:text-muted-foreground">
-                    {item.date}
-                  </p>
-                </div>
-              </div>
+        {historyRows.length === 0 ? (
+          <div className="rounded-[20px] border border-dashed border-neutral-200 bg-white py-12 text-center text-sm text-muted-foreground dark:border-border dark:bg-card">
+            Belum ada riwayat transaksi langganan untuk toko ini.
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {historyRows.map((item) => {
+              const refId =
+                item.payload?.orderId ??
+                item.payload?.purchaseId ??
+                item.id.slice(0, 12).toUpperCase()
+              const dateText = item.created_at
+                ? new Date(item.created_at).toLocaleString("id-ID", {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })
+                : "-"
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 rounded-[20px] border border-neutral-100 bg-white p-4 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card dark:hover:border-lime-500/40"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#E7F8EE] dark:bg-emerald-500/15">
+                      <PlayOutlineIcon />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-extrabold text-neutral-950 dark:text-foreground">
+                        {item.plan?.name ?? "Langganan"}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                        {refId}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11.5px] text-neutral-400 dark:text-muted-foreground">
+                        {dateText}
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="flex shrink-0 flex-col items-end gap-1.5">
-                <p className="text-[15px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
-                  {item.amount}
-                </p>
-                <span className="rounded-full bg-[#E7F8EE] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300">
-                  {item.status}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    <p className="text-[15px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
+                      {formatRupiah(Number(item.amount ?? 0))}
+                    </p>
+                    <span className="rounded-full bg-[#E7F8EE] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300">
+                      {item.status}
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
     )
   }
@@ -190,24 +246,29 @@ export function PosSubscriptionView({ onBack }: { onBack?: () => void }) {
               Status Langganan
             </span>
           </div>
-          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-0.5 text-[10.5px] font-bold tracking-[0.06em] text-emerald-400 uppercase">
-            Aktif
+          <span
+            className={cn(
+              "rounded-full border px-3 py-0.5 text-[10.5px] font-bold tracking-[0.06em] uppercase",
+              statusRaw === "active" || statusRaw === "trial"
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+            )}
+          >
+            {statusLabel}
           </span>
         </div>
 
         <h2 className="mt-4 text-[24px] font-extrabold leading-tight tracking-tight">
-          Bisnis Skalabel
+          {planName}
         </h2>
-        <p className="mt-1 text-[13px] text-neutral-400">
-          Untuk rantai bisnis yang siap ekspansi.
-        </p>
+        <p className="mt-1 text-[13px] text-neutral-400">{planDesc}</p>
 
         <div className="my-4 border-t border-white/10" />
 
         <div className="space-y-2.5 text-[13px]">
           <div className="flex items-center justify-between gap-3">
             <span className="text-neutral-400">Masa Berlaku</span>
-            <span className="font-bold text-white">Selamanya (Free)</span>
+            <span className="font-bold text-white">{endDateLabel}</span>
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-neutral-400">Metode Pembayaran</span>
@@ -272,18 +333,24 @@ export function PosSubscriptionView({ onBack }: { onBack?: () => void }) {
         <h3 className="px-0.5 text-[14.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
           Fitur Paket Anda Saat Ini
         </h3>
-        <div className="space-y-3 rounded-[22px] border border-neutral-100 bg-white p-5 dark:border-border dark:bg-card">
-          {PLAN_FEATURES.map((feature) => (
-            <div key={feature} className="flex items-center gap-3">
-              <span className="flex size-5.5 shrink-0 items-center justify-center rounded-full bg-[#E7F8EE] text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-400">
-                <CheckIcon className="size-3.5 stroke-[2.5]" />
-              </span>
-              <span className="text-[13.5px] font-medium text-neutral-800 dark:text-foreground">
-                {feature}
-              </span>
-            </div>
-          ))}
-        </div>
+        {features.length === 0 ? (
+          <div className="rounded-[22px] border border-dashed border-neutral-200 bg-white p-5 text-center text-sm text-muted-foreground dark:border-border dark:bg-card">
+            Daftar fitur akan dimuat saat toko tersinkronisasi dengan Supabase.
+          </div>
+        ) : (
+          <div className="space-y-3 rounded-[22px] border border-neutral-100 bg-white p-5 dark:border-border dark:bg-card">
+            {features.map((feature) => (
+              <div key={feature} className="flex items-center gap-3">
+                <span className="flex size-5.5 shrink-0 items-center justify-center rounded-full bg-[#E7F8EE] text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-400">
+                  <CheckIcon className="size-3.5 stroke-[2.5]" />
+                </span>
+                <span className="text-[13.5px] font-medium text-neutral-800 dark:text-foreground">
+                  {feature}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Tentang Langganan Google Play */}

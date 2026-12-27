@@ -1,6 +1,9 @@
 import * as React from "react"
 import { toast } from "sonner"
+import { CachedImage } from "@/components/cached-image"
 import { PageAppBar } from "@/components/page-app-bar"
+import { getSupabaseClient } from "@/lib/supabase-client"
+import { uploadImageAsset } from "@/lib/supabase-storage"
 import {
   CalendarIcon,
   MailIcon,
@@ -35,10 +38,10 @@ function GoogleMark() {
 
 export function PosProfileView({
   onBack,
-  name = "Kasir Utama",
-  email = "owner@tauripos.local",
+  name: propName,
+  email: propEmail,
   role = "OWNER",
-  registeredAt = "25 April 2026",
+  registeredAt: propRegisteredAt,
 }: {
   onBack?: () => void
   name?: string
@@ -46,18 +49,78 @@ export function PosProfileView({
   role?: string
   registeredAt?: string
 }) {
+  const [userId, setUserId] = React.useState<string | null>(null)
+  const [name, setName] = React.useState(propName ?? "Pengguna")
+  const [email, setEmail] = React.useState(propEmail ?? "-")
+  const [registeredAt, setRegisteredAt] = React.useState(propRegisteredAt ?? "-")
   const [avatarUrl, setAvatarUrl] = React.useState<string>("")
+  const [googleLinked, setGoogleLinked] = React.useState(false)
+  const [identityCount, setIdentityCount] = React.useState(0)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+
+  React.useEffect(() => {
+    const supabase = getSupabaseClient()
+    if (!supabase) return
+    let cancelled = false
+    void supabase.auth.getUser().then(async ({ data }) => {
+      if (cancelled || !data.user) return
+      const u = data.user
+      setUserId(u.id)
+      const userEmail = u.email ?? "-"
+      const meta = u.user_metadata ?? {}
+      const resolvedName =
+        (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+        (typeof meta.name === "string" && meta.name.trim()) ||
+        (userEmail !== "-" ? userEmail.split("@")[0] : "Pengguna")
+      const resolvedAvatar =
+        (typeof meta.avatar_url === "string" && meta.avatar_url) ||
+        (typeof meta.picture === "string" && meta.picture) ||
+        ""
+      const created = u.created_at
+        ? new Date(u.created_at).toLocaleDateString("id-ID", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })
+        : "-"
+      const identities = Array.isArray(u.identities) ? u.identities : []
+      const hasGoogle =
+        identities.some((id) => id.provider === "google") ||
+        u.app_metadata?.provider === "google"
+
+      setName(resolvedName)
+      setEmail(userEmail)
+      setRegisteredAt(created)
+      setAvatarUrl(resolvedAvatar)
+      setGoogleLinked(hasGoogle)
+      setIdentityCount(identities.length)
+
+      // Sinkronkan juga dari public.profiles bila tersedia
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name, avatar_url")
+        .eq("id", u.id)
+        .maybeSingle()
+      if (!cancelled && profile) {
+        if (profile.full_name?.trim()) setName(profile.full_name.trim())
+        if (profile.avatar_url?.trim()) setAvatarUrl(profile.avatar_url.trim())
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const initials = React.useMemo(() => {
     const parts = name.trim().split(/\s+/).filter(Boolean)
-    if (parts.length === 0) return "KU"
+    if (parts.length === 0) return "US"
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
   }, [name])
 
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ""
     if (!file) return
     if (!file.type.startsWith("image/")) {
       toast.error("File harus berupa gambar")
@@ -67,15 +130,61 @@ export function PosProfileView({
       toast.error("Ukuran foto maksimal 2 MB")
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setAvatarUrl(reader.result)
-        toast.success("Foto profil diperbarui")
+
+    const toastId = toast.loading("Mengunggah foto profil...")
+    try {
+      const uploaded = await uploadImageAsset({
+        bucket: "store-assets",
+        file,
+        folder: userId ? `avatars/${userId}` : "avatars",
+      })
+      setAvatarUrl(uploaded.url)
+      const supabase = getSupabaseClient()
+      if (supabase && uploaded.uploadedToCloud && userId) {
+        await Promise.all([
+          supabase.auth.updateUser({ data: { avatar_url: uploaded.url } }),
+          supabase
+            .from("profiles")
+            .update({ avatar_url: uploaded.url })
+            .eq("id", userId),
+        ])
       }
+      toast.success(
+        uploaded.uploadedToCloud
+          ? "Foto profil disimpan ke akun"
+          : "Foto profil dimuat secara lokal",
+        { id: toastId }
+      )
+    } catch {
+      toast.error("Gagal memperbarui foto profil", { id: toastId })
     }
-    reader.readAsDataURL(file)
-    e.target.value = ""
+  }
+
+  const handleUnlinkGoogle = async () => {
+    const supabase = getSupabaseClient()
+    if (!supabase) {
+      toast.error("Supabase belum dikonfigurasi.")
+      return
+    }
+    if (identityCount <= 1) {
+      toast.error(
+        "Tidak dapat memutus Google karena merupakan satu-satunya metode masuk."
+      )
+      return
+    }
+    const { data } = await supabase.auth.getUser()
+    const googleIdentity = data.user?.identities?.find(
+      (i) => i.provider === "google"
+    )
+    if (!googleIdentity) return
+    const { error } = await supabase.auth.unlinkIdentity(googleIdentity)
+    if (error) {
+      toast.error(`Gagal memutus Google: ${error.message}`)
+      return
+    }
+    setGoogleLinked(false)
+    setIdentityCount((c) => Math.max(0, c - 1))
+    toast.success("Koneksi akun Google diputuskan")
   }
 
   return (
@@ -98,7 +207,7 @@ export function PosProfileView({
             className="flex size-24 items-center justify-center overflow-hidden rounded-full bg-neutral-900 text-2xl font-extrabold text-white ring-4 ring-[#ECF8CF] transition-transform active:scale-95 dark:bg-neutral-200 dark:text-neutral-950 dark:ring-lime-500/25"
           >
             {avatarUrl ? (
-              <img
+              <CachedImage
                 src={avatarUrl}
                 alt={name}
                 className="size-full object-cover"
@@ -120,7 +229,7 @@ export function PosProfileView({
             type="file"
             accept="image/*"
             className="hidden"
-            onChange={handleAvatarChange}
+            onChange={(e) => void handleAvatarChange(e)}
           />
         </div>
 
@@ -195,25 +304,35 @@ export function PosProfileView({
               <p className="truncate text-[14.5px] font-bold text-neutral-950 dark:text-foreground">
                 Google OAuth
               </p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">
-                <span className="size-2 shrink-0 rounded-full bg-emerald-500" />
-                <span>Terhubung dengan Google</span>
+              <p
+                className={`mt-0.5 flex items-center gap-1.5 text-[12px] font-semibold ${
+                  googleLinked
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-neutral-500 dark:text-muted-foreground"
+                }`}
+              >
+                <span
+                  className={`size-2 shrink-0 rounded-full ${
+                    googleLinked ? "bg-emerald-500" : "bg-neutral-300"
+                  }`}
+                />
+                <span>
+                  {googleLinked ? "Terhubung dengan Google" : "Belum tertaut"}
+                </span>
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              toast.info(
-                "Putus koneksi akun akan tersedia saat autentikasi terhubung."
-              )
-            }
-            aria-label="Putus koneksi Google"
-            title="Putus koneksi Google"
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
-          >
-            <UnlinkIcon className="size-4.5 stroke-[2]" />
-          </button>
+          {googleLinked && (
+            <button
+              type="button"
+              onClick={() => void handleUnlinkGoogle()}
+              aria-label="Putus koneksi Google"
+              title="Putus koneksi Google"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
+            >
+              <UnlinkIcon className="size-4.5 stroke-[2]" />
+            </button>
+          )}
         </div>
       </div>
 
