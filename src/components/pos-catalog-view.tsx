@@ -249,6 +249,7 @@ export function PosCatalogView({
   const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc")
   const [pageSize, setPageSize] = React.useState<number>(50)
   const [currentPage, setCurrentPage] = React.useState<number>(1)
+  const [pageInputValue, setPageInputValue] = React.useState<string>("1")
 
   const [subPage, setSubPage] = React.useState<
     "list" | "product-form" | "categories"
@@ -502,6 +503,21 @@ export function PosCatalogView({
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
   const safePage = Math.min(currentPage, totalPages)
+
+  React.useEffect(() => {
+    setPageInputValue(String(safePage))
+  }, [safePage])
+
+  const commitPageJump = () => {
+    const parsed = Number(pageInputValue)
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setPageInputValue(String(safePage))
+      return
+    }
+    const clamped = Math.min(totalPages, Math.max(1, Math.floor(parsed)))
+    setCurrentPage(clamped)
+    setPageInputValue(String(clamped))
+  }
   const paginatedProducts = React.useMemo(() => {
     const start = (safePage - 1) * pageSize
     return filteredProducts.slice(start, start + pageSize)
@@ -1421,10 +1437,37 @@ export function PosCatalogView({
               >
                 <ChevronLeftIcon className="size-3.5" />
               </button>
-              <span className="px-1.5 text-center text-xs font-bold text-neutral-900 whitespace-nowrap tabular-nums dark:text-foreground">
-                <span className="hidden sm:inline">Hal </span>
-                {safePage}/{totalPages}
-              </span>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  commitPageJump()
+                }}
+                className="flex items-center gap-1 px-0.5 text-xs font-bold text-neutral-900 whitespace-nowrap tabular-nums dark:text-foreground"
+              >
+                <span className="hidden sm:inline">Hal</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Lompat ke halaman"
+                  title="Ketik nomor halaman lalu tekan Enter"
+                  value={pageInputValue}
+                  onChange={(e) =>
+                    setPageInputValue(e.target.value.replace(/\D/g, ""))
+                  }
+                  onFocus={(e) => e.currentTarget.select()}
+                  onBlur={commitPageJump}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setPageInputValue(String(safePage))
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  className="h-7 w-9 rounded-lg border border-neutral-200 bg-neutral-50 px-1 text-center text-xs font-bold text-neutral-900 outline-none transition-colors focus:border-[#A3E60D] focus:bg-white dark:border-border dark:bg-muted/50 dark:text-foreground dark:focus:border-lime-500"
+                />
+                <span className="text-neutral-500 dark:text-muted-foreground">
+                  / {totalPages}
+                </span>
+              </form>
               <button
                 type="button"
                 disabled={safePage >= totalPages}

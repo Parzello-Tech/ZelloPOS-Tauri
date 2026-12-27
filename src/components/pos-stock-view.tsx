@@ -16,6 +16,15 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { registerBackHandler } from "@/lib/back-handler"
+import {
+  UNCATEGORIZED_CATEGORY,
   formatRupiah,
   type PosProduct,
   type PosStockMovement,
@@ -25,6 +34,8 @@ import {
   ArrowUpDownIcon,
   BoxIcon,
   CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   HistoryIcon,
   MinusIcon,
   PackageSearchIcon,
@@ -60,11 +71,30 @@ export function PosStockView({
     React.useState<StockStatusFilter>("all")
   const [categoryFilter, setCategoryFilter] = React.useState<string>("Semua")
   const [sortMode, setSortMode] = React.useState<StockSortMode>("stock_asc")
+  const [pageSize, setPageSize] = React.useState<number>(50)
+  const [currentPage, setCurrentPage] = React.useState<number>(1)
+  const [pageInputValue, setPageInputValue] = React.useState<string>("1")
+
+  // Pending perubahan stok dari tombol + / - agar tidak spam request ke server
+  const [pendingStocks, setPendingStocks] = React.useState<
+    Record<string, number>
+  >({})
+  const [isSavingBatch, setIsSavingBatch] = React.useState(false)
 
   // Drawer set stok manual (opname cepat)
   const [editTarget, setEditTarget] = React.useState<PosProduct | null>(null)
   const [editStockValue, setEditStockValue] = React.useState<string>("0")
   const [editNote, setEditNote] = React.useState<string>("")
+
+  React.useEffect(() => {
+    return registerBackHandler(() => {
+      if (editTarget) {
+        setEditTarget(null)
+        return true
+      }
+      return false
+    })
+  }, [editTarget])
 
   const activeProducts = React.useMemo(
     () => products.filter((p) => !p.archived),
@@ -116,6 +146,37 @@ export function PosStockView({
     })
   }, [activeProducts, searchQuery, statusFilter, categoryFilter, sortMode])
 
+  React.useEffect(() => {
+    setCurrentPage(1)
+  }, [searchQuery, statusFilter, categoryFilter, sortMode, pageSize])
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+
+  React.useEffect(() => {
+    setPageInputValue(String(safePage))
+  }, [safePage])
+
+  const commitPageJump = () => {
+    const parsed = Number(pageInputValue)
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setPageInputValue(String(safePage))
+      return
+    }
+    const clamped = Math.min(totalPages, Math.max(1, Math.floor(parsed)))
+    setCurrentPage(clamped)
+    setPageInputValue(String(clamped))
+  }
+
+  const paginatedProducts = React.useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return filteredProducts.slice(start, start + pageSize)
+  }, [filteredProducts, safePage, pageSize])
+
+  const startItem =
+    filteredProducts.length === 0 ? 0 : (safePage - 1) * pageSize + 1
+  const endItem = Math.min(safePage * pageSize, filteredProducts.length)
+
   const sortLabel =
     sortMode === "stock_asc"
       ? "Stok Terendah"
@@ -135,6 +196,42 @@ export function PosStockView({
     setSortMode(next[sortMode])
   }
 
+  const pendingEntries = React.useMemo(() => {
+    const entries: Array<{
+      product: PosProduct
+      nextStock: number
+      delta: number
+    }> = []
+    for (const [id, nextStock] of Object.entries(pendingStocks)) {
+      const product = products.find((p) => p.id === id)
+      if (!product) continue
+      const delta = nextStock - product.stock
+      if (delta !== 0) {
+        entries.push({ product, nextStock, delta })
+      }
+    }
+    return entries
+  }, [pendingStocks, products])
+
+  const hasPendingChanges = pendingEntries.length > 0
+
+  const stageProductStock = (product: PosProduct, nextStock: number) => {
+    const safeNext = Math.max(0, Math.round(nextStock))
+    setPendingStocks((prev) => {
+      if (safeNext === product.stock) {
+        if (!(product.id in prev)) return prev
+        const next = { ...prev }
+        delete next[product.id]
+        return next
+      }
+      return { ...prev, [product.id]: safeNext }
+    })
+  }
+
+  const clearPendingChanges = () => {
+    setPendingStocks({})
+  }
+
   const updateProductStock = (
     product: PosProduct,
     nextStock: number,
@@ -147,6 +244,12 @@ export function PosStockView({
     setProducts((prev) =>
       prev.map((p) => (p.id === product.id ? { ...p, stock: safeNext } : p))
     )
+    setPendingStocks((prev) => {
+      if (!(product.id in prev)) return prev
+      const next = { ...prev }
+      delete next[product.id]
+      return next
+    })
 
     void adjustProductStockWithSync({
       storeId,
@@ -162,9 +265,66 @@ export function PosStockView({
     })
   }
 
+  const handleSaveBatchChanges = async () => {
+    if (isSavingBatch || pendingEntries.length === 0) return
+    setIsSavingBatch(true)
+    const snapshot = [...pendingEntries]
+    let offlineCount = 0
+    const newMovements: PosStockMovement[] = []
+
+    try {
+      // Optimistic update sekali untuk semua produk yang berubah
+      const nextStockMap = new Map(
+        snapshot.map((e) => [e.product.id, e.nextStock])
+      )
+      setProducts((prev) =>
+        prev.map((p) => {
+          const updated = nextStockMap.get(p.id)
+          return updated !== undefined ? { ...p, stock: updated } : p
+        })
+      )
+      setPendingStocks({})
+
+      const results = await Promise.all(
+        snapshot.map(({ product, nextStock, delta }) =>
+          adjustProductStockWithSync({
+            storeId,
+            product,
+            nextStock,
+            note:
+              delta > 0
+                ? `Penambahan stok (+${delta})`
+                : `Pengurangan stok (${delta})`,
+            cashierId: currentUserId,
+          })
+        )
+      )
+
+      for (const res of results) {
+        newMovements.push(res.movement)
+        if (res.error) offlineCount += 1
+      }
+
+      if (newMovements.length > 0) {
+        setStockMovements((prev) => [...newMovements, ...prev])
+      }
+
+      if (offlineCount > 0) {
+        toast.info(
+          `${snapshot.length} stok disimpan lokal (${offlineCount} antre sync)`
+        )
+      } else {
+        toast.success(`${snapshot.length} perubahan stok berhasil disimpan`)
+      }
+    } finally {
+      setIsSavingBatch(false)
+    }
+  }
+
   const openQuickAdjust = (product: PosProduct) => {
     setEditTarget(product)
-    setEditStockValue(String(product.stock))
+    const current = pendingStocks[product.id] ?? product.stock
+    setEditStockValue(String(current))
     setEditNote("")
   }
 
@@ -325,16 +485,43 @@ export function PosStockView({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-2.5 pb-4 lg:grid-cols-2 2xl:grid-cols-3">
-          {filteredProducts.map((product) => {
-            const isEmpty = product.stock <= 0
-            const isLow =
-              product.stock > 0 && product.stock <= product.minStock
+        <div
+          className={cn(
+            "flex flex-col gap-3",
+            hasPendingChanges
+              ? "pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-2"
+              : "pb-4"
+          )}
+        >
+        <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 2xl:grid-cols-3">
+          {paginatedProducts.map((product) => {
+            const displayStock = pendingStocks[product.id] ?? product.stock
+            const delta = displayStock - product.stock
+            const isChanged = delta !== 0
+            const isEmpty = displayStock <= 0
+            const isLow = displayStock > 0 && displayStock <= product.minStock
 
             return (
               <div
                 key={product.id}
-                className="flex cursor-pointer items-center gap-3 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#B5E354]/80 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] dark:border-border dark:bg-card dark:hover:border-lime-500/40 dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  if (!isSavingBatch) openQuickAdjust(product)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
+                    if (!isSavingBatch) openQuickAdjust(product)
+                  }
+                }}
+                aria-label={`Atur stok manual ${product.name}`}
+                className={cn(
+                  "flex cursor-pointer items-center gap-3 rounded-[18px] border bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] focus-visible:ring-2 focus-visible:ring-[#A3E60D] focus-visible:outline-none active:scale-[0.99] dark:bg-card dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]",
+                  isChanged
+                    ? "border-[#A3E60D] bg-[#FAFEF0] dark:border-lime-500/60 dark:bg-lime-500/10"
+                    : "border-neutral-100 hover:border-[#B5E354]/80 dark:border-border dark:hover:border-lime-500/40"
+                )}
               >
                 {/* Thumbnail */}
                 <div className="flex size-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[13px] bg-[#F5F7F9] dark:bg-muted">
@@ -355,28 +542,44 @@ export function PosStockView({
                   <p className="truncate text-[14.5px] font-bold leading-tight text-neutral-950 dark:text-foreground">
                     {product.name}
                   </p>
-                  <p className="mt-1 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                  <div className="mt-1 flex items-center gap-1.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
                     <span className="tabular-nums">
                       {formatRupiah(product.price)}
                     </span>
-                    <span className="mx-1.5 text-neutral-300">&bull;</span>
-                    <span className="font-mono text-[11px]">{product.sku}</span>
-                  </p>
+                    <span className="text-neutral-300">&bull;</span>
+                    <span className="truncate font-mono text-[11px]">
+                      {product.sku}
+                    </span>
+                  </div>
+                  {isChanged && (
+                    <p className="mt-1 flex items-center gap-1.5 text-[11px] font-bold tabular-nums">
+                      <span className="text-neutral-400 line-through">
+                        {product.stock}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5 leading-none",
+                          delta > 0
+                            ? "bg-[#E7F8EE] text-[#15803D] dark:bg-emerald-500/20 dark:text-emerald-300"
+                            : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                        )}
+                      >
+                        {delta > 0 ? `+${delta}` : delta}
+                      </span>
+                    </p>
+                  )}
                 </div>
 
                 {/* Inline Stock Stepper */}
                 <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
-                    disabled={product.stock <= 0}
+                    disabled={displayStock <= 0 || isSavingBatch}
                     aria-label={`Kurangi stok ${product.name}`}
-                    onClick={() =>
-                      updateProductStock(
-                        product,
-                        product.stock - 1,
-                        "Pengurangan stok cepat"
-                      )
-                    }
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      stageProductStock(product, displayStock - 1)
+                    }}
                     className="flex size-9 items-center justify-center rounded-[11px] bg-[#F4F6F8] text-neutral-700 transition-colors hover:bg-neutral-200/70 active:scale-95 disabled:opacity-40 dark:bg-muted dark:text-foreground"
                   >
                     <MinusIcon className="size-4 stroke-[2]" />
@@ -384,7 +587,11 @@ export function PosStockView({
 
                   <button
                     type="button"
-                    onClick={() => openQuickAdjust(product)}
+                    disabled={isSavingBatch}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      openQuickAdjust(product)
+                    }}
                     title="Tap untuk ubah stok manual"
                     className={cn(
                       "flex h-9 min-w-[46px] items-center justify-center rounded-[11px] border px-2 text-[14px] font-extrabold tabular-nums transition-transform active:scale-95",
@@ -395,20 +602,18 @@ export function PosStockView({
                           : "border-[#A7F3D0] bg-[#ECFDF5] text-[#059669] dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
                     )}
                   >
-                    {product.stock}
+                    {displayStock}
                   </button>
 
                   <button
                     type="button"
+                    disabled={isSavingBatch}
                     aria-label={`Tambah stok ${product.name}`}
-                    onClick={() =>
-                      updateProductStock(
-                        product,
-                        product.stock + 1,
-                        "Penambahan stok cepat"
-                      )
-                    }
-                    className="flex size-9 items-center justify-center rounded-[11px] bg-[#F4F6F8] text-neutral-700 transition-colors hover:bg-neutral-200/70 active:scale-95 dark:bg-muted dark:text-foreground"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      stageProductStock(product, displayStock + 1)
+                    }}
+                    className="flex size-9 items-center justify-center rounded-[11px] bg-[#F4F6F8] text-neutral-700 transition-colors hover:bg-neutral-200/70 active:scale-95 disabled:opacity-40 dark:bg-muted dark:text-foreground"
                   >
                     <PlusIcon className="size-4 stroke-[2]" />
                   </button>
@@ -417,77 +622,326 @@ export function PosStockView({
             )
           })}
         </div>
+
+        {/* Bar Pagination */}
+        <div className="mt-1 flex flex-nowrap items-center justify-between gap-2 rounded-[14px] border border-neutral-100 bg-white px-3 py-2 text-[12px] text-neutral-600 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card dark:text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <span className="truncate font-medium tabular-nums">
+              {startItem}–{endItem}
+              <span className="hidden sm:inline"> dari</span>
+              <span className="sm:hidden">/</span> {filteredProducts.length}
+              <span className="hidden sm:inline"> produk</span>
+            </span>
+            <Select
+              value={String(pageSize)}
+              onValueChange={(val) => {
+                if (val) setPageSize(Number(val))
+              }}
+            >
+              <SelectTrigger className="h-7 w-[68px] shrink-0 rounded-lg px-2 text-xs font-semibold sm:w-[92px]">
+                <SelectValue>
+                  <span className="sm:hidden">{pageSize}</span>
+                  <span className="hidden sm:inline">{pageSize} / hal</span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="10">10 / hal</SelectItem>
+                <SelectItem value="20">20 / hal</SelectItem>
+                <SelectItem value="50">50 / hal</SelectItem>
+                <SelectItem value="100">100 / hal</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              aria-label="Halaman sebelumnya"
+              className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
+            >
+              <ChevronLeftIcon className="size-3.5" />
+            </button>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                commitPageJump()
+              }}
+              className="flex items-center gap-1 px-0.5 text-xs font-bold text-neutral-900 whitespace-nowrap tabular-nums dark:text-foreground"
+            >
+              <span className="hidden sm:inline">Hal</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Lompat ke halaman"
+                title="Ketik nomor halaman lalu tekan Enter"
+                value={pageInputValue}
+                onChange={(e) =>
+                  setPageInputValue(e.target.value.replace(/\D/g, ""))
+                }
+                onFocus={(e) => e.currentTarget.select()}
+                onBlur={commitPageJump}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setPageInputValue(String(safePage))
+                    e.currentTarget.blur()
+                  }
+                }}
+                className="h-7 w-9 rounded-lg border border-neutral-200 bg-neutral-50 px-1 text-center text-xs font-bold text-neutral-900 outline-none transition-colors focus:border-[#A3E60D] focus:bg-white dark:border-border dark:bg-muted/50 dark:text-foreground dark:focus:border-lime-500"
+              />
+              <span className="text-neutral-500 dark:text-muted-foreground">
+                / {totalPages}
+              </span>
+            </form>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() =>
+                setCurrentPage((p) => Math.min(totalPages, p + 1))
+              }
+              aria-label="Halaman berikutnya"
+              className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
+            >
+              <ChevronRightIcon className="size-3.5" />
+            </button>
+          </div>
+        </div>
+        </div>
+      )}
+
+      {/* Sticky Bar Simpan Perubahan Stok */}
+      {hasPendingChanges && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-100/90 bg-background px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.05)] md:sticky md:inset-x-auto md:bottom-0 md:-mx-4 md:-mb-6 md:bg-background/90 md:px-4 md:pb-4 md:backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/70 dark:shadow-[0_-4px_16px_rgba(0,0,0,0.22)]">
+          <div className="flex items-center gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isSavingBatch}
+              onClick={clearPendingChanges}
+              className="h-12 flex-1 rounded-[14px] font-bold"
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              disabled={isSavingBatch}
+              onClick={() => void handleSaveBatchChanges()}
+              className="h-12 flex-[2] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
+            >
+              <CheckIcon className="size-4 stroke-[2.5]" />
+              {isSavingBatch
+                ? "Menyimpan..."
+                : `Simpan Perubahan (${pendingEntries.length})`}
+            </Button>
+          </div>
+        </div>
       )}
 
       {/* Drawer Atur Stok Manual */}
       <Drawer
+        showSwipeHandle
         open={editTarget !== null}
         onOpenChange={(open) => {
           if (!open) setEditTarget(null)
         }}
       >
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
-          {editTarget && (
-            <>
-              <DrawerHeader className="px-5 pt-4 pb-2 text-left">
-                <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                  Atur Stok Manual
-                </DrawerTitle>
-                <DrawerDescription className="text-[12.5px] text-neutral-500 dark:text-muted-foreground">
-                  {editTarget.name} &bull; {editTarget.sku}
-                </DrawerDescription>
-              </DrawerHeader>
+          {editTarget && (() => {
+            const parsedNext = Math.max(0, Math.round(Number(editStockValue) || 0))
+            const diff = parsedNext - editTarget.stock
+            const categoryLabel =
+              editTarget.category === UNCATEGORIZED_CATEGORY
+                ? "Tanpa Kategori"
+                : editTarget.category
+            const isTargetEmpty = editTarget.stock <= 0
+            const isTargetLow =
+              editTarget.stock > 0 && editTarget.stock <= editTarget.minStock
 
-              <div className="space-y-3.5 px-5 py-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="quick-stock-value">Jumlah Stok Baru</Label>
-                  <Input
-                    id="quick-stock-value"
-                    type="number"
-                    min={0}
-                    value={editStockValue}
-                    onChange={(e) => setEditStockValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handleSaveQuickAdjust()
-                    }}
-                    className="h-11 rounded-[14px] text-base font-bold tabular-nums"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="quick-stock-note">Catatan (Opsional)</Label>
-                  <Input
-                    id="quick-stock-note"
-                    value={editNote}
-                    onChange={(e) => setEditNote(e.target.value)}
-                    placeholder="Contoh: Restock supplier / opname"
-                    className="h-11 rounded-[14px]"
-                  />
-                </div>
-              </div>
+            return (
+              <>
+                <DrawerHeader className="flex flex-row items-center justify-between border-b px-5 pt-3 pb-3">
+                  <div className="min-w-0 text-left">
+                    <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                      Atur Stok Manual
+                    </DrawerTitle>
+                    <DrawerDescription className="text-[12px] text-neutral-500 dark:text-muted-foreground">
+                      Sesuaikan jumlah stok produk secara langsung
+                    </DrawerDescription>
+                  </div>
+                  <DrawerClose
+                    aria-label="Tutup"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+                  >
+                    <XIcon className="size-4" />
+                  </DrawerClose>
+                </DrawerHeader>
 
-              <DrawerFooter className="flex-row gap-2.5 px-5 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                <DrawerClose
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-11 flex-1 rounded-[14px] font-bold"
+                <div className="space-y-4 px-5 py-4">
+                  {/* Preview Ringkas Produk */}
+                  <div className="flex items-center gap-3.5 rounded-[18px] border border-neutral-100 bg-neutral-50/70 p-3 dark:border-border dark:bg-muted/30">
+                    <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border border-neutral-200/60 bg-white dark:border-border dark:bg-muted">
+                      {editTarget.image ? (
+                        <CachedImage
+                          src={editTarget.image}
+                          alt={editTarget.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <BoxIcon className="size-6 text-neutral-400" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="truncate text-[15px] font-extrabold leading-tight text-neutral-950 dark:text-foreground">
+                        {editTarget.name}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                        <span>{categoryLabel}</span>
+                        <span className="text-neutral-300">&bull;</span>
+                        <span className="font-mono text-[11px]">
+                          {editTarget.sku}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13px] font-extrabold text-neutral-900 tabular-nums dark:text-foreground">
+                          {formatRupiah(editTarget.price)}
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums",
+                            isTargetEmpty
+                              ? "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400"
+                              : isTargetLow
+                                ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                                : "bg-[#E7F8EE] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
+                          )}
+                        >
+                          Stok awal: {editTarget.stock} pcs
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Input & Stepper Stok Baru */}
+                  <div className="space-y-2.5 rounded-[18px] border border-neutral-100 bg-white p-3.5 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="quick-stock-value">
+                        Jumlah Stok Baru
+                      </Label>
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums",
+                          diff === 0
+                            ? "bg-neutral-100 text-neutral-500 dark:bg-muted dark:text-muted-foreground"
+                            : diff > 0
+                              ? "bg-[#E7F8EE] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
+                              : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                        )}
+                      >
+                        {diff === 0
+                          ? "Tidak berubah"
+                          : diff > 0
+                            ? `Selisih +${diff} pcs`
+                            : `Selisih ${diff} pcs`}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={parsedNext <= 0}
+                        aria-label="Kurangi stok"
+                        onClick={() =>
+                          setEditStockValue(String(Math.max(0, parsedNext - 1)))
+                        }
+                        className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#F4F6F8] text-neutral-800 transition-colors hover:bg-neutral-200/80 active:scale-95 disabled:opacity-40 dark:bg-muted dark:text-foreground"
+                      >
+                        <MinusIcon className="size-5 stroke-[2.2]" />
+                      </button>
+
+                      <Input
+                        id="quick-stock-value"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        placeholder="0"
+                        value={editStockValue === "0" ? "" : editStockValue}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/^0+(?=\d)/, "")
+                          if (e.target.value !== raw) e.target.value = raw
+                          setEditStockValue(raw === "" ? "0" : raw)
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleSaveQuickAdjust()
+                        }}
+                        className="h-12 flex-1 rounded-[14px] text-center text-[20px] font-extrabold tabular-nums"
+                      />
+
+                      <button
+                        type="button"
+                        aria-label="Tambah stok"
+                        onClick={() =>
+                          setEditStockValue(String(parsedNext + 1))
+                        }
+                        className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#F4F6F8] text-neutral-800 transition-colors hover:bg-neutral-200/80 active:scale-95 dark:bg-muted dark:text-foreground"
+                      >
+                        <PlusIcon className="size-5 stroke-[2.2]" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-2 pt-0.5">
+                      {[5, 10, 25, 50].map((step) => (
+                        <button
+                          key={step}
+                          type="button"
+                          onClick={() =>
+                            setEditStockValue(String(parsedNext + step))
+                          }
+                          className="h-8 rounded-[10px] border border-neutral-200/80 bg-neutral-50 text-[12px] font-bold text-neutral-700 tabular-nums transition-colors hover:border-[#B5E354] hover:bg-[#F2FBE0] hover:text-neutral-950 active:scale-95 dark:border-border dark:bg-muted/50 dark:text-foreground"
+                        >
+                          +{step}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Catatan */}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="quick-stock-note">Catatan (Opsional)</Label>
+                    <Input
+                      id="quick-stock-note"
+                      value={editNote}
+                      onChange={(e) => setEditNote(e.target.value)}
+                      placeholder="Contoh: Restock supplier / opname"
+                      className="h-11 rounded-[14px]"
                     />
-                  }
-                >
-                  Batal
-                </DrawerClose>
-                <Button
-                  type="button"
-                  onClick={handleSaveQuickAdjust}
-                  className="h-11 flex-[1.4] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
-                >
-                  <CheckIcon className="size-4 stroke-[2.5]" />
-                  Simpan Stok
-                </Button>
-              </DrawerFooter>
-            </>
-          )}
+                  </div>
+                </div>
+
+                <DrawerFooter className="flex-row gap-2.5 border-t px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                  <DrawerClose
+                    render={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 flex-1 rounded-[14px] font-bold"
+                      />
+                    }
+                  >
+                    Batal
+                  </DrawerClose>
+                  <Button
+                    type="button"
+                    onClick={handleSaveQuickAdjust}
+                    className="h-11 flex-[1.5] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
+                  >
+                    <CheckIcon className="size-4 stroke-[2.5]" />
+                    Simpan Stok
+                  </Button>
+                </DrawerFooter>
+              </>
+            )
+          })()}
         </DrawerContent>
       </Drawer>
     </div>

@@ -74,7 +74,8 @@ export async function adjustProductStockWithSync(params: {
       supabase.from("stock_history").insert(dbEntry),
     ])
 
-    await localDb.recordStockHistoryLocalOnly(dbEntry)
+    const localEntry = { ...dbEntry, local_note: note } as StockHistory
+    await localDb.recordStockHistoryLocalOnly(localEntry)
 
     if (!prodRes.error && !histRes.error) {
       return { movement, synced: true }
@@ -105,7 +106,8 @@ export async function adjustProductStockWithSync(params: {
     }
   }
 
-  await localDb.recordStockHistoryLocalOnly(dbEntry)
+  const localEntry = { ...dbEntry, local_note: note } as StockHistory
+  await localDb.recordStockHistoryLocalOnly(localEntry)
   if (isValidUuid(storeId) && isValidUuid(product.id)) {
     await localDb.enqueueSync({
       storeId,
