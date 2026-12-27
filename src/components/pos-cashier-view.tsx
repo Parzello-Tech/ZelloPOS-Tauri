@@ -1253,15 +1253,15 @@ export function PosCashierView({
                     )}
                     <span
                       className={cn(
-                        "absolute flex items-center rounded-full font-bold tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.2)] backdrop-blur-xs",
+                        "absolute flex items-center rounded-full font-bold tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.2)] md:backdrop-blur-xs",
                         productGridSize === "sm"
                           ? "top-1.5 left-1.5 px-1.5 py-0.5 text-[9px]"
                           : productGridSize === "md"
                             ? "top-2 left-2 px-2 py-0.5 text-[10px]"
                             : "top-2.5 left-2.5 px-2.5 py-1 text-[11px]",
                         isOut
-                          ? "bg-red-600/85 text-white"
-                          : "bg-black/60 text-white"
+                          ? "bg-red-600/95 text-white md:bg-red-600/85"
+                          : "bg-black/75 text-white md:bg-black/60"
                       )}
                     >
                       {product.stock} pcs

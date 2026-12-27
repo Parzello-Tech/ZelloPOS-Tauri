@@ -326,7 +326,7 @@ export function BarcodeCameraSheet({
                 </div>
               </div>
               {!isDetectorSupported && (
-                <div className="absolute bottom-9 left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-[11px] font-medium text-amber-300 backdrop-blur-sm">
+                <div className="absolute bottom-9 left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-[11px] font-medium text-amber-300 md:backdrop-blur-sm">
                   Auto-scan tidak didukung di browser ini
                 </div>
               )}
