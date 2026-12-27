@@ -886,7 +886,7 @@ export function PosHistoryView({
     const displayTxNo = prefix ? `${prefix}${selectedTx.id}` : selectedTx.id
     const receiptBase =
       (import.meta.env.VITE_RECEIPT_BASE_URL as string | undefined)?.trim() ||
-      "https://parzello-pos.vercel.app"
+      "https://zellopos.vercel.app"
     const receiptUrl = `${receiptBase.replace(/\/$/, "")}/receipt/${selectedTx.uuid}`
     const receiptText = [
       displayStore,

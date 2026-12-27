@@ -142,7 +142,7 @@ export function PosPublicReceiptView({
     if (typeof window !== "undefined") {
       return window.location.href
     }
-    return `https://parzello-pos.vercel.app/receipt/${transactionId}`
+    return `https://zellopos.vercel.app/receipt/${transactionId}`
   }, [transactionId])
 
   const handleCopyLink = async () => {

@@ -276,7 +276,7 @@ export function PosReceiptView({
   const previewQrValue = React.useMemo(() => {
     const base =
       (import.meta.env.VITE_RECEIPT_BASE_URL as string | undefined)?.trim() ||
-      "https://parzello-pos.vercel.app"
+      "https://zellopos.vercel.app"
     return `${base.replace(/\/$/, "")}/receipt/preview`
   }, [])
   const [draft, setDraft] = React.useState<PosReceiptSettings>(settings)
