@@ -1,15 +1,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 import { PageAppBar } from "@/components/page-app-bar"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
   Sheet,
@@ -18,24 +10,19 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { localDb } from "@/lib/local-db-store"
+import { type PosSyncItem, type SyncItemStatus } from "@/lib/pos-sync"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  type PosSyncItem,
-  type SyncItemStatus,
-} from "@/lib/pos-sync"
+  pushSingleOutboxItemById,
+  readSyncCursors,
+  runFullSync,
+} from "@/lib/sync-engine"
+import { cn } from "@/lib/utils"
 import {
   AlertTriangleIcon,
   CheckCircle2Icon,
+  ChevronRightIcon,
   ClockIcon,
-  Code2Icon,
   RefreshCwIcon,
   SearchIcon,
   Trash2Icon,
@@ -44,26 +31,60 @@ import {
   XIcon,
 } from "lucide-react"
 
-function syncStatusBadgeVariant(
-  status: SyncItemStatus
-): "default" | "secondary" | "destructive" | "outline" {
+type SyncFilter = "all" | "pending" | "failed" | "synced"
+
+function StatusIconTile({ status }: { status: SyncItemStatus }) {
+  if (status === "Tersinkron") {
+    return (
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-[#F2FBE0] text-[#5B8A00] dark:bg-lime-500/15 dark:text-lime-400">
+        <CheckCircle2Icon className="size-4.5 stroke-[2.2]" />
+      </div>
+    )
+  }
+  if (status === "Gagal") {
+    return (
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
+        <AlertTriangleIcon className="size-4.5 stroke-[2.2]" />
+      </div>
+    )
+  }
+  if (status === "Mengunggah") {
+    return (
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
+        <RefreshCwIcon className="size-4.5 animate-spin stroke-[2.2]" />
+      </div>
+    )
+  }
+  return (
+    <div className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
+      <ClockIcon className="size-4.5 stroke-[2.2]" />
+    </div>
+  )
+}
+
+function statusPillClass(status: SyncItemStatus) {
   switch (status) {
     case "Tersinkron":
-      return "secondary"
-    case "Tertunda":
-    case "Mengunggah":
-      return "outline"
+      return "bg-[#F2FBE0] text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300"
     case "Gagal":
-      return "destructive"
+      return "bg-rose-50 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300"
+    case "Mengunggah":
+      return "bg-blue-50 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300"
+    default:
+      return "bg-amber-50 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
   }
 }
 
-import { localDb } from "@/lib/local-db-store"
-import {
-  pushSingleOutboxItemById,
-  readSyncCursors,
-  runFullSync,
-} from "@/lib/sync-engine"
+function statusLabel(status: SyncItemStatus) {
+  switch (status) {
+    case "Tersinkron":
+      return "Selesai"
+    case "Tertunda":
+      return "Menunggu"
+    default:
+      return status
+  }
+}
 
 export function PosSyncView({
   syncQueue,
@@ -89,7 +110,7 @@ export function PosSyncView({
       ? "-"
       : dt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
   })
-  const [statusFilter, setStatusFilter] = React.useState<string>("all")
+  const [statusFilter, setStatusFilter] = React.useState<SyncFilter>("all")
   const [searchQuery, setSearchQuery] = React.useState("")
   const [detailItem, setDetailItem] = React.useState<PosSyncItem | null>(null)
 
@@ -148,7 +169,7 @@ export function PosSyncView({
 
   const syncSingleItem = async (itemId: string) => {
     if (!isOnline) {
-      toast.error("Tidak dapat mengunggah saat Mode Offline")
+      toast.error("Sedang offline. Aktifkan internet dulu.")
       return
     }
     setRetryingId(itemId)
@@ -162,9 +183,9 @@ export function PosSyncView({
             minute: "2-digit",
           })
         )
-        toast.success("Antrean berhasil tersinkron ke Supabase")
+        toast.success("Data berhasil disinkronkan")
       } else {
-        toast.error(`Gagal sync item: ${res.error ?? "Terjadi kesalahan"}`)
+        toast.error(res.error ?? "Gagal menyinkronkan data")
       }
     } finally {
       setRetryingId(null)
@@ -173,7 +194,7 @@ export function PosSyncView({
 
   const syncAllPending = async () => {
     if (!isOnline) {
-      toast.error("Koneksi sedang offline. Aktifkan internet untuk sinkronisasi.")
+      toast.error("Sedang offline. Aktifkan internet dulu.")
       return
     }
 
@@ -183,37 +204,34 @@ export function PosSyncView({
       await onReloadQueue?.()
 
       if (result.skippedReason === "unauthenticated") {
-        toast.info(
-          "Sesi Supabase belum aktif. Data tetap aman tersimpan di antrean lokal."
-        )
+        toast.info("Sesi belum aktif. Data tetap aman di perangkat.")
         return
       }
-
       if (result.skippedReason === "offline") {
-        toast.error("Koneksi terputus. Sinkronisasi dijadwalkan ulang saat online.")
+        toast.error("Koneksi terputus. Coba lagi saat online.")
         return
       }
-
       if (result.skippedReason === "not_configured") {
-        toast.error("Supabase belum dikonfigurasi.")
+        toast.error("Layanan cloud belum dikonfigurasi.")
         return
       }
 
-      const nowStr = new Date().toLocaleTimeString("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-      setLastSyncedAt(nowStr)
+      setLastSyncedAt(
+        new Date().toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      )
 
       if (result.failed > 0 || result.errors.length > 0) {
         toast.error(
-          `Sync sebagian gagal (${result.pushed} sukses, ${result.failed} gagal): ${result.errors[0] ?? ""}`
+          `${result.pushed} berhasil, ${result.failed} gagal${result.errors[0] ? `: ${result.errors[0]}` : ""}`
         )
         return
       }
 
       toast.success(
-        `Sinkronisasi selesai (${result.pushed} diunggah, ${result.pulledProducts} produk diperbarui).`
+        `Sinkronisasi selesai (${result.pushed} terkirim, ${result.pulledProducts} diperbarui)`
       )
     } finally {
       setIsSyncingAll(false)
@@ -224,14 +242,14 @@ export function PosSyncView({
     const removed = await localDb.deleteSyncedQueue(storeId)
     await onReloadQueue?.()
     if (removed === 0) {
-      toast.info("Tidak ada riwayat tersinkron yang perlu dibersihkan")
+      toast.info("Belum ada riwayat selesai untuk dibersihkan")
       return
     }
-    toast.success(`${removed} riwayat tersinkron dibersihkan`)
+    toast.success(`${removed} riwayat dibersihkan`)
   }
 
   return (
-    <div className="space-y-4 px-4 lg:px-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-8 lg:px-6">
       <PageAppBar
         title="Sinkronisasi"
         centerTitle
@@ -239,252 +257,266 @@ export function PosSyncView({
         onBack={onBack}
         backAriaLabel="Kembali"
       />
-      {/* Banner Status Koneksi & Kontrol Sync */}
-      <Card>
-        <CardContent className="flex flex-col justify-between gap-4 py-4 md:flex-row md:items-center">
-          <div className="flex items-start gap-3">
-            <div
-              className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
-                isOnline
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-              }`}
-            >
-              {isOnline ? (
-                <WifiIcon className="size-5" />
-              ) : (
-                <WifiOffIcon className="size-5" />
-              )}
-            </div>
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold">
-                  {isOnline
-                    ? "Terhubung ke Internet (Cloud Siap)"
-                    : "Mode Offline Aktif (Data Disimpan Lokal)"}
-                </span>
-                <Badge variant={isOnline ? "secondary" : "outline"}>
-                  {isOnline ? "Online" : "Offline"}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Antrean outbox SQLite diunggah otomatis setiap 3 menit dan saat
-                internet kembali aktif (anti-duplikasi via UUID Idempotency Key)
+
+      {/* Status Koneksi & Tombol Sinkron */}
+      <div className="flex items-center justify-between gap-3 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_3px_14px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+        <div className="flex min-w-0 items-center gap-3">
+          <div
+            className={cn(
+              "flex size-11 shrink-0 items-center justify-center rounded-[14px]",
+              isOnline
+                ? "bg-[#F2FBE0] text-[#6FA800] dark:bg-lime-500/20 dark:text-lime-400"
+                : "bg-amber-50 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400"
+            )}
+          >
+            {isOnline ? (
+              <WifiIcon className="size-5 stroke-[2.2]" />
+            ) : (
+              <WifiOffIcon className="size-5 stroke-[2.2]" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <p className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                {isOnline ? "Online" : "Offline"}
               </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              disabled={!isOnline || isSyncingAll}
-              onClick={() => void syncAllPending()}
-            >
-              <RefreshCwIcon
-                className={`size-4 ${isSyncingAll ? "animate-spin" : ""}`}
+              <span
+                className={cn(
+                  "size-2 rounded-full",
+                  isOnline ? "bg-[#7BC100]" : "bg-amber-500"
+                )}
               />
-              {isSyncingAll ? "Mengunggah..." : "Sinkronkan Semua"}
-            </Button>
+            </div>
+            <p className="mt-0.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+              {isOnline
+                ? `Terakhir sinkron: ${lastSyncedAt}`
+                : "Data tersimpan aman di perangkat"}
+            </p>
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* KPI Antrean Sync */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Menunggu (Tertunda)</CardDescription>
-            <CardTitle className="text-2xl tabular-nums text-amber-600 dark:text-amber-400">
-              {stats.pending}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Gagal / Perlu Retry</CardDescription>
-            <CardTitle className="text-2xl tabular-nums text-destructive">
-              {stats.failed}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Berhasil Tersinkron</CardDescription>
-            <CardTitle className="text-2xl tabular-nums text-emerald-600 dark:text-emerald-400">
-              {stats.synced}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Sinkronisasi Terakhir</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {lastSyncedAt}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+        <Button
+          type="button"
+          disabled={!isOnline || isSyncingAll}
+          onClick={() => void syncAllPending()}
+          className="h-10 shrink-0 rounded-[14px] bg-[#9DE100] px-4 text-[13px] font-bold text-[#0E141B] hover:bg-[#93D300] active:scale-95 disabled:opacity-50"
+        >
+          <RefreshCwIcon
+            className={cn("size-4 stroke-[2.3]", isSyncingAll && "animate-spin")}
+          />
+          {isSyncingAll ? "Proses..." : "Sinkron"}
+        </Button>
       </div>
 
-      {/* Tabel Antrean Sync */}
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="text-base">
-              Daftar Antrean Sinkronisasi (Outbox)
-            </CardTitle>
-            <CardDescription>
-              Setiap transaksi dan mutasi stok lokal tercatat dengan
-              Idempotency Key unik sebelum dikirim ke cloud
-            </CardDescription>
+      {/* Ringkasan Cepat */}
+      <div className="grid grid-cols-3 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setStatusFilter("pending")}
+          className={cn(
+            "rounded-[18px] border bg-white p-3.5 text-left shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all active:scale-[0.98] dark:bg-card",
+            statusFilter === "pending"
+              ? "border-amber-300 dark:border-amber-500/50"
+              : "border-neutral-100 dark:border-border"
+          )}
+        >
+          <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Menunggu
+          </p>
+          <p className="mt-1 text-[22px] font-extrabold leading-none tracking-tight text-amber-600 tabular-nums dark:text-amber-400">
+            {stats.pending}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("failed")}
+          className={cn(
+            "rounded-[18px] border bg-white p-3.5 text-left shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all active:scale-[0.98] dark:bg-card",
+            statusFilter === "failed"
+              ? "border-rose-300 dark:border-rose-500/50"
+              : "border-neutral-100 dark:border-border"
+          )}
+        >
+          <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Gagal
+          </p>
+          <p className="mt-1 text-[22px] font-extrabold leading-none tracking-tight text-rose-600 tabular-nums dark:text-rose-400">
+            {stats.failed}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("synced")}
+          className={cn(
+            "rounded-[18px] border bg-white p-3.5 text-left shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all active:scale-[0.98] dark:bg-card",
+            statusFilter === "synced"
+              ? "border-[#B5E354] dark:border-lime-500/50"
+              : "border-neutral-100 dark:border-border"
+          )}
+        >
+          <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+            Selesai
+          </p>
+          <p className="mt-1 text-[22px] font-extrabold leading-none tracking-tight text-[#7BC100] tabular-nums">
+            {stats.synced}
+          </p>
+        </button>
+      </div>
+
+      {/* Filter Tab */}
+      <div
+        role="tablist"
+        aria-label="Filter status sinkronisasi"
+        className="grid grid-cols-4 gap-1 rounded-[18px] bg-[#F2F9E4] p-1.5 dark:bg-muted/70"
+      >
+        {(
+          [
+            { id: "all", label: "Semua" },
+            { id: "pending", label: "Menunggu" },
+            { id: "failed", label: "Gagal" },
+            { id: "synced", label: "Selesai" },
+          ] as const
+        ).map((tab) => {
+          const isActive = statusFilter === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setStatusFilter(tab.id)}
+              className={cn(
+                "h-9 rounded-[13px] px-1 text-[12.5px] transition-all duration-200 active:scale-[0.98]",
+                isActive
+                  ? "bg-white font-bold text-neutral-950 shadow-[0_2px_10px_rgba(0,0,0,0.06)] dark:bg-card dark:text-foreground"
+                  : "font-medium text-[#66705B] hover:text-neutral-900 dark:text-muted-foreground"
+              )}
+            >
+              <span className="truncate">{tab.label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Pencarian & Bersihkan */}
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari data..."
+            className="h-10 w-full rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Hapus pencarian"
+              className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
+            >
+              <XIcon className="size-3.5 stroke-[2.2]" />
+            </button>
+          )}
+        </div>
+
+        {stats.synced > 0 && (
+          <button
+            type="button"
+            onClick={() => void clearSyncedItems()}
+            title="Bersihkan riwayat selesai"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[14px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted"
+          >
+            <Trash2Icon className="size-3.5 text-neutral-500" />
+            <span>Bersihkan</span>
+          </button>
+        )}
+      </div>
+
+      {/* Daftar Antrean */}
+      {filteredItems.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-neutral-200 bg-white/70 px-6 py-12 text-center dark:border-border dark:bg-card/50">
+          <div className="flex size-12 items-center justify-center rounded-full bg-[#F2FBE0] text-[#6FA800] dark:bg-lime-500/15 dark:text-lime-400">
+            <CheckCircle2Icon className="size-6 stroke-[2]" />
           </div>
-          <Button variant="outline" size="sm" onClick={() => void clearSyncedItems()}>
-            <Trash2Icon className="size-4" />
-            Bersihkan Tersinkron
-          </Button>
-        </CardHeader>
-
-        <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <Tabs value={statusFilter} onValueChange={setStatusFilter}>
-              <TabsList>
-                <TabsTrigger value="all">Semua ({syncQueue.length})</TabsTrigger>
-                <TabsTrigger value="pending">
-                  Tertunda ({stats.pending})
-                </TabsTrigger>
-                <TabsTrigger value="failed">Gagal ({stats.failed})</TabsTrigger>
-                <TabsTrigger value="synced">
-                  Tersinkron ({stats.synced})
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
-            <div className="relative w-full md:w-72">
-              <SearchIcon className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari ID, key, atau ringkasan..."
-                className="pr-9 pl-9"
-              />
-              {searchQuery && (
+          <p className="text-[14px] font-bold text-neutral-900 dark:text-foreground">
+            {syncQueue.length === 0
+              ? "Semua data sudah tersinkron"
+              : "Tidak ada data ditemukan"}
+          </p>
+          <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
+            {syncQueue.length === 0
+              ? "Data baru akan otomatis masuk antrean saat offline."
+              : "Coba ubah filter atau kata kunci pencarian."}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {filteredItems.map((item) => {
+            const canRetry =
+              item.status === "Tertunda" || item.status === "Gagal"
+            return (
+              <div
+                key={item.id}
+                className="flex items-center gap-3 rounded-[18px] border border-neutral-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-colors hover:border-[#B5E354]/80 dark:border-border dark:bg-card dark:hover:border-lime-500/40"
+              >
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
-                  aria-label="Hapus pencarian"
-                  className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+                  onClick={() => setDetailItem(item)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-                  <XIcon className="size-3.5 stroke-[2.2]" />
+                  <StatusIconTile status={item.status} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
+                      {item.summary}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                      {item.entityType} • {item.createdAt}
+                    </p>
+                    {item.errorMessage && (
+                      <p className="mt-1 truncate text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                        {item.errorMessage}
+                      </p>
+                    )}
+                  </div>
                 </button>
-              )}
-            </div>
-          </div>
 
-          <div className="overflow-hidden rounded-lg border">
-            <Table>
-              <TableHeader className="bg-muted/50">
-                <TableRow>
-                  <TableHead>ID / Idempotency Key</TableHead>
-                  <TableHead>Jenis</TableHead>
-                  <TableHead>Ringkasan Data</TableHead>
-                  <TableHead>Waktu</TableHead>
-                  <TableHead className="text-center">Retry</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredItems.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={7}
-                      className="h-24 text-center text-muted-foreground"
-                    >
-                      Tidak ada antrean sinkronisasi pada filter ini.
-                    </TableCell>
-                  </TableRow>
+                {canRetry ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!isOnline || retryingId === item.id}
+                    onClick={() => void syncSingleItem(item.id)}
+                    className="h-8 shrink-0 rounded-[11px] px-3 text-[12px] font-bold"
+                  >
+                    <RefreshCwIcon
+                      className={cn(
+                        "size-3.5",
+                        retryingId === item.id && "animate-spin"
+                      )}
+                    />
+                    Ulangi
+                  </Button>
                 ) : (
-                  filteredItems.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell>
-                        <div className="font-mono text-xs font-medium">
-                          {item.id}
-                        </div>
-                        <div className="max-w-[170px] truncate font-mono text-[11px] text-muted-foreground">
-                          {item.idempotencyKey}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="secondary">{item.entityType}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-sm font-medium">{item.summary}</div>
-                        {item.errorMessage && (
-                          <div className="mt-0.5 flex items-center gap-1 text-xs text-destructive">
-                            <AlertTriangleIcon className="size-3 shrink-0" />
-                            <span>{item.errorMessage}</span>
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="tabular-nums text-muted-foreground">
-                        {item.createdAt}
-                      </TableCell>
-                      <TableCell className="text-center font-mono text-xs">
-                        {item.retryCount}/{item.maxRetries}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={syncStatusBadgeVariant(item.status)}
-                          className="gap-1"
-                        >
-                          {item.status === "Tersinkron" && (
-                            <CheckCircle2Icon className="size-3" />
-                          )}
-                          {item.status === "Tertunda" && (
-                            <ClockIcon className="size-3" />
-                          )}
-                          {item.status === "Mengunggah" && (
-                            <RefreshCwIcon className="size-3 animate-spin" />
-                          )}
-                          {item.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          {(item.status === "Tertunda" ||
-                            item.status === "Gagal") && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={!isOnline || retryingId === item.id}
-                              onClick={() => void syncSingleItem(item.id)}
-                            >
-                              <RefreshCwIcon
-                                className={`size-3.5 ${retryingId === item.id ? "animate-spin" : ""}`}
-                              />
-                              Retry
-                            </Button>
-                          )}
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-8"
-                            title="Lihat Payload JSON"
-                            onClick={() => setDetailItem(item)}
-                          >
-                            <Code2Icon className="size-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
+                  <button
+                    type="button"
+                    onClick={() => setDetailItem(item)}
+                    aria-label="Lihat detail"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-muted dark:hover:text-foreground"
+                  >
+                    <ChevronRightIcon className="size-4" />
+                  </button>
                 )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+              </div>
+            )
+          })}
+        </div>
+      )}
 
-      {/* Sheet Detail Payload */}
+      {/* Sheet Detail */}
       <Sheet
         open={Boolean(detailItem)}
         onOpenChange={(open) => {
@@ -493,37 +525,84 @@ export function PosSyncView({
       >
         <SheetContent>
           <SheetHeader>
-            <SheetTitle>Detail Antrean — {detailItem?.id}</SheetTitle>
+            <SheetTitle className="text-[17px] font-extrabold tracking-tight">
+              Detail Data
+            </SheetTitle>
             <SheetDescription>
               {detailItem?.entityType} • {detailItem?.createdAt}
             </SheetDescription>
           </SheetHeader>
           {detailItem && (
-            <div className="space-y-4 px-4 text-sm">
-              <div className="space-y-1 rounded-lg border p-3">
-                <div className="text-xs text-muted-foreground">
-                  Idempotency Key (Anti-Duplikasi)
-                </div>
-                <div className="break-all font-mono text-xs">
-                  {detailItem.idempotencyKey}
-                </div>
+            <div className="space-y-3.5 px-4 pb-6 text-sm">
+              <div className="flex items-center justify-between gap-2 rounded-[16px] border border-neutral-100 bg-neutral-50/70 p-3.5 dark:border-border dark:bg-muted/40">
+                <p className="min-w-0 truncate font-bold text-neutral-950 dark:text-foreground">
+                  {detailItem.summary}
+                </p>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+                    statusPillClass(detailItem.status)
+                  )}
+                >
+                  {statusLabel(detailItem.status)}
+                </span>
               </div>
 
               {detailItem.errorMessage && (
-                <div className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-destructive">
-                  <div className="text-xs font-medium">Pesan Error Terakhir</div>
-                  <div className="text-xs">{detailItem.errorMessage}</div>
+                <div className="rounded-[16px] border border-rose-200 bg-rose-50 p-3.5 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                  <p className="text-[11px] font-bold">Penyebab Gagal</p>
+                  <p className="mt-1 text-[12.5px]">
+                    {detailItem.errorMessage}
+                  </p>
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <div className="text-xs font-medium text-muted-foreground">
-                  Payload JSON Lokal
+              {(detailItem.status === "Tertunda" ||
+                detailItem.status === "Gagal") && (
+                <Button
+                  type="button"
+                  disabled={!isOnline || retryingId === detailItem.id}
+                  onClick={() => void syncSingleItem(detailItem.id)}
+                  className="h-11 w-full rounded-[14px] bg-[#9DE100] font-bold text-[#0E141B] hover:bg-[#93D300]"
+                >
+                  <RefreshCwIcon
+                    className={cn(
+                      "size-4",
+                      retryingId === detailItem.id && "animate-spin"
+                    )}
+                  />
+                  Kirim Ulang Sekarang
+                </Button>
+              )}
+
+              <details className="rounded-[16px] border border-neutral-100 bg-white p-3.5 dark:border-border dark:bg-card">
+                <summary className="cursor-pointer text-[12px] font-bold text-neutral-500 dark:text-muted-foreground">
+                  Info Teknis
+                </summary>
+                <div className="mt-3 space-y-2.5 text-[11.5px]">
+                  <div>
+                    <span className="text-neutral-400">ID: </span>
+                    <span className="font-mono break-all text-neutral-700 dark:text-foreground">
+                      {detailItem.id}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-neutral-400">Key: </span>
+                    <span className="font-mono break-all text-neutral-700 dark:text-foreground">
+                      {detailItem.idempotencyKey}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-neutral-400">Percobaan: </span>
+                    <span className="font-mono text-neutral-700 dark:text-foreground">
+                      {detailItem.retryCount}/{detailItem.maxRetries}
+                    </span>
+                  </div>
+                  <pre className="max-h-56 overflow-auto rounded-[12px] bg-neutral-100 p-2.5 font-mono text-[11px] dark:bg-muted">
+                    {JSON.stringify(detailItem.payload, null, 2)}
+                  </pre>
                 </div>
-                <pre className="max-h-72 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs">
-                  {JSON.stringify(detailItem.payload, null, 2)}
-                </pre>
-              </div>
+              </details>
             </div>
           )}
         </SheetContent>
