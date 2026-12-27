@@ -17,6 +17,7 @@ import {
   PullToRefresh,
 } from "@/components/pull-to-refresh";
 import { Toaster } from "@/components/ui/sonner";
+import { useStoreHoursReminder } from "@/lib/store-hours-notifier";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -1064,6 +1065,15 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
   const pendingSyncCount = syncQueue.filter(
     (item) => item.status !== "Tersinkron"
   ).length;
+
+  useStoreHoursReminder({
+    storeId: selectedStoreId,
+    storeName: storeSettings.storeName,
+    openTime: storeSettings.openTime,
+    closeTime: storeSettings.closeTime,
+    pendingSyncCount,
+    enabled: Boolean(isAuthenticated && !needsPasswordSetup && selectedStoreId),
+  });
 
   return (
     <ThemeProvider

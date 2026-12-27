@@ -13,6 +13,7 @@
     "deep-link:default",
     "dialog:default",
     "dialog:allow-save",
-    "thermal-printer:default"
+    "thermal-printer:default",
+    "notification:default"
   ]
 }

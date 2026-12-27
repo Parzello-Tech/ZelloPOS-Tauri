@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { localDb } from "@/lib/local-db-store"
+import { notifyApp } from "@/lib/native-notification"
 import { type PosProduct } from "@/lib/pos-catalog"
 import { type PosMenuId } from "@/lib/pos-menu"
 import { loadReminders } from "@/lib/pos-reminders"
@@ -349,6 +350,27 @@ export function PosNotificationsView({
                 <DropdownMenuLabel className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
                   Aksi Notifikasi
                 </DropdownMenuLabel>
+                <DropdownMenuItem
+                  onClick={() => {
+                    void notifyApp({
+                      title: "Notifikasi ZelloPOS",
+                      body: "Notifikasi perangkat aktif dan siap digunakan.",
+                      variant: "success",
+                    }).then((sentNative) => {
+                      if (sentNative) {
+                        toast.success("Notifikasi sistem dikirim")
+                      } else {
+                        toast.warning(
+                          "Izin notifikasi perangkat belum aktif. Menampilkan notifikasi dalam aplikasi."
+                        )
+                      }
+                    })
+                  }}
+                  className="rounded-xl py-2"
+                >
+                  <BellIcon className="size-4 text-[#6FA800]" />
+                  <span>Tes Notifikasi</span>
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={markAllRead}
                   className="rounded-xl py-2"
