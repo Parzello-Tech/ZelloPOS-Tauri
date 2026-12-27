@@ -12,7 +12,10 @@ import {
 } from "@/components/pos-select-store-view";
 import { SiteHeader } from "@/components/site-header";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
-import { PullToRefresh } from "@/components/pull-to-refresh";
+import {
+  BouncingScrollContainer,
+  PullToRefresh,
+} from "@/components/pull-to-refresh";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -1077,7 +1080,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
           </p>
         </div>
       ) : !isAuthenticated ? (
-        <>
+        <BouncingScrollContainer className="min-h-dvh">
           {authScreen === "login" ? (
             <PosLoginView
               onLogin={handleLogin}
@@ -1095,24 +1098,24 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
             />
           )}
           <Toaster position="top-right" />
-        </>
+        </BouncingScrollContainer>
       ) : needsPasswordSetup ? (
-        <>
+        <BouncingScrollContainer className="min-h-dvh">
           <PosSetupPasswordView
             email={authEmail}
             onComplete={() => handleFinishPasswordSetup(true)}
             onBack={handleLogout}
           />
           <Toaster position="top-right" />
-        </>
+        </BouncingScrollContainer>
       ) : !selectedStoreId ? (
-        <>
+        <BouncingScrollContainer className="min-h-dvh">
           <PosSelectStoreView
             onSelectStore={handleSelectStore}
             onLogout={handleLogout}
           />
           <Toaster position="top-right" />
-        </>
+        </BouncingScrollContainer>
       ) : (
       <TooltipProvider>
       <SidebarProvider
