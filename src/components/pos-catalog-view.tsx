@@ -3,6 +3,7 @@ import { toast } from "sonner"
 import { CachedImage } from "@/components/cached-image"
 import { BarcodeCameraSheet } from "@/components/barcode-camera-sheet"
 import { BarcodeSvg, saveBarcodeAsImage } from "@/components/barcode-svg"
+import { CameraCaptureSheet } from "@/components/camera-capture-sheet"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -32,7 +33,10 @@ import {
   deleteProductWithSync,
   saveProductWithSync,
 } from "@/lib/product-service"
-import { uploadImageAsset } from "@/lib/supabase-storage"
+import {
+  compressImageToDataUrl,
+  uploadImageAsset,
+} from "@/lib/supabase-storage"
 import {
   createCategoryInSupabase,
   deleteCategoryInSupabase,
@@ -111,6 +115,17 @@ const EMPTY_FORM: ProductFormState = {
   minStock: 5,
   image: "",
   variants: [],
+}
+
+function formatPriceInput(value: number): string {
+  if (!value) return ""
+  return Math.round(value).toLocaleString("id-ID")
+}
+
+function parsePriceInput(raw: string): number {
+  const digits = raw.replace(/\D/g, "")
+  if (!digits) return 0
+  return Number(digits)
 }
 
 const QUICK_CATEGORY_SUGGESTIONS = [
@@ -272,14 +287,23 @@ export function PosCatalogView({
   const [isSavingCategory, setIsSavingCategory] = React.useState(false)
   const [barcodeProduct, setBarcodeProduct] =
     React.useState<PosProduct | null>(null)
+  const [previewProduct, setPreviewProduct] =
+    React.useState<PosProduct | null>(null)
   const [showBarcodePreview, setShowBarcodePreview] = React.useState(true)
   const [cameraMode, setCameraMode] = React.useState<
     "search" | "form-barcode" | null
   >(null)
+  const [productCameraOpen, setProductCameraOpen] = React.useState(false)
+  const [isSavingProduct, setIsSavingProduct] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const pendingImageFileRef = React.useRef<File | null>(null)
 
   React.useEffect(() => {
     return registerBackHandler(() => {
+      if (productCameraOpen) {
+        setProductCameraOpen(false)
+        return true
+      }
       if (cameraMode) {
         setCameraMode(null)
         return true
@@ -290,6 +314,10 @@ export function PosCatalogView({
       }
       if (confirmDeleteProduct) {
         setConfirmDeleteProduct(null)
+        return true
+      }
+      if (previewProduct) {
+        setPreviewProduct(null)
         return true
       }
       if (confirmDeleteCategory) {
@@ -323,8 +351,10 @@ export function PosCatalogView({
       return false
     })
   }, [
+    productCameraOpen,
     cameraMode,
     barcodeProduct,
+    previewProduct,
     confirmDeleteProduct,
     confirmDeleteCategory,
     confirmDiscardOpen,
@@ -349,23 +379,44 @@ export function PosCatalogView({
       return
     }
 
-    const toastId = toast.loading(`Mengunggah "${file.name}"...`)
     try {
-      const uploaded = await uploadImageAsset({
-        bucket: "product-images",
-        file,
-        folder: storeId ?? undefined,
-      })
-      setForm((prev) => ({ ...prev, image: uploaded.url }))
+      const previewUrl =
+        file.type === "image/svg+xml"
+          ? await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader()
+              reader.onload = () => {
+                if (typeof reader.result === "string") resolve(reader.result)
+                else reject(new Error("Gagal membaca file gambar"))
+              }
+              reader.onerror = () =>
+                reject(new Error("Gagal membaca file gambar"))
+              reader.readAsDataURL(file)
+            })
+          : await compressImageToDataUrl(file)
+
+      pendingImageFileRef.current = file
+      setForm((prev) => ({ ...prev, image: previewUrl }))
       toast.success(
-        uploaded.uploadedToCloud
-          ? `Gambar "${file.name}" diunggah ke cloud`
-          : `Gambar "${file.name}" dimuat secara lokal`,
-        { id: toastId }
+        `Foto "${file.name}" siap diunggah saat produk disimpan`
       )
     } catch {
-      toast.error("Gagal memuat gambar", { id: toastId })
+      toast.error("Gagal memuat gambar")
     }
+  }
+
+  const handleCapturedProductPhoto = async (dataUrl: string) => {
+    try {
+      const response = await fetch(dataUrl)
+      const blob = await response.blob()
+      const file = new File([blob], `produk-${Date.now()}.jpg`, {
+        type: blob.type || "image/jpeg",
+      })
+      pendingImageFileRef.current = file
+    } catch {
+      pendingImageFileRef.current = null
+    }
+    setForm((prev) => ({ ...prev, image: dataUrl }))
+    toast.success("Foto produk siap diunggah saat produk disimpan")
   }
 
   const stats = React.useMemo(() => {
@@ -494,6 +545,7 @@ export function PosCatalogView({
       sku: generated,
       barcode: generated,
     }
+    pendingImageFileRef.current = null
     setForm(nextForm)
     setInitialFormSnapshot(JSON.stringify(nextForm))
     setSubPage("product-form")
@@ -513,6 +565,7 @@ export function PosCatalogView({
       image: product.image ?? "",
       variants: product.variants ? product.variants.map((v) => ({ ...v })) : [],
     }
+    pendingImageFileRef.current = null
     setForm(nextForm)
     setInitialFormSnapshot(JSON.stringify(nextForm))
     setSubPage("product-form")
@@ -553,7 +606,8 @@ export function PosCatalogView({
     }))
   }
 
-  const handleSaveProduct = () => {
+  const handleSaveProduct = async () => {
+    if (isSavingProduct) return
     if (!form.name.trim()) {
       toast.error("Nama produk wajib diisi")
       return
@@ -563,76 +617,105 @@ export function PosCatalogView({
       return
     }
 
-    const hasVariants = form.variants.length > 0
-    const computedPrice = hasVariants
-      ? Math.min(...form.variants.map((v) => v.price || 0))
-      : form.price
-    const computedStock = hasVariants
-      ? form.variants.reduce((sum, v) => sum + (v.stock || 0), 0)
-      : form.stock
+    setIsSavingProduct(true)
+    try {
+      let finalImage = form.image || undefined
+      const pendingFile = pendingImageFileRef.current
+      if (pendingFile && form.image.startsWith("data:")) {
+        const uploadToastId = toast.loading("Mengunggah foto produk...")
+        try {
+          const uploaded = await uploadImageAsset({
+            bucket: "product-images",
+            file: pendingFile,
+            folder: storeId ?? undefined,
+          })
+          finalImage = uploaded.url
+          if (uploaded.uploadedToCloud) {
+            toast.success("Foto produk diunggah ke cloud", {
+              id: uploadToastId,
+            })
+          } else {
+            toast.dismiss(uploadToastId)
+          }
+        } catch {
+          toast.dismiss(uploadToastId)
+        }
+      }
+      pendingImageFileRef.current = null
 
-    if (form.id) {
-      const existing = products.find((p) => p.id === form.id)
-      const updatedProduct: PosProduct = {
-        ...existing,
-        id: form.id,
-        name: form.name.trim(),
-        category: form.category,
-        sku: form.sku.trim(),
-        barcode: form.barcode.trim(),
-        price: computedPrice,
-        costPrice: form.costPrice > 0 ? form.costPrice : undefined,
-        stock: computedStock,
-        minStock: form.minStock,
-        image: form.image || undefined,
-        variants: hasVariants ? form.variants : undefined,
+      const hasVariants = form.variants.length > 0
+      const computedPrice = hasVariants
+        ? Math.min(...form.variants.map((v) => v.price || 0))
+        : form.price
+      const computedStock = hasVariants
+        ? form.variants.reduce((sum, v) => sum + (v.stock || 0), 0)
+        : form.stock
+
+      if (form.id) {
+        const existing = products.find((p) => p.id === form.id)
+        const updatedProduct: PosProduct = {
+          ...existing,
+          id: form.id,
+          name: form.name.trim(),
+          category: form.category,
+          sku: form.sku.trim(),
+          barcode: form.barcode.trim(),
+          price: computedPrice,
+          costPrice: form.costPrice > 0 ? form.costPrice : undefined,
+          stock: computedStock,
+          minStock: form.minStock,
+          image: finalImage,
+          variants: hasVariants ? form.variants : undefined,
+        }
+        setProducts((prev) =>
+          prev.map((p) => (p.id === form.id ? updatedProduct : p))
+        )
+        if (storeId) {
+          void saveProductWithSync({
+            storeId,
+            product: updatedProduct,
+            isNew: false,
+          }).then((res) => {
+            if (res.error) {
+              toast.info(`Disimpan lokal (antre sync): ${res.error}`)
+            }
+          })
+        }
+        toast.success(`Produk "${updatedProduct.name}" diperbarui`)
+      } else {
+        const newProduct: PosProduct = {
+          id: generateUuid(),
+          name: form.name.trim(),
+          category: form.category,
+          sku: form.sku.trim(),
+          barcode: form.barcode.trim(),
+          price: computedPrice,
+          costPrice: form.costPrice > 0 ? form.costPrice : undefined,
+          stock: computedStock,
+          minStock: form.minStock,
+          image: finalImage,
+          archived: false,
+          variants: hasVariants ? form.variants : undefined,
+        }
+        setProducts((prev) => [newProduct, ...prev])
+        if (storeId) {
+          void saveProductWithSync({
+            storeId,
+            product: newProduct,
+            isNew: true,
+          }).then((res) => {
+            if (res.error) {
+              toast.info(`Disimpan lokal (antre sync): ${res.error}`)
+            }
+          })
+        }
+        toast.success(`Produk "${newProduct.name}" ditambahkan ke katalog`)
       }
-      setProducts((prev) =>
-        prev.map((p) => (p.id === form.id ? updatedProduct : p))
-      )
-      if (storeId) {
-        void saveProductWithSync({
-          storeId,
-          product: updatedProduct,
-          isNew: false,
-        }).then((res) => {
-          if (res.error) {
-            toast.info(`Disimpan lokal (antre sync): ${res.error}`)
-          }
-        })
-      }
-      toast.success(`Produk "${updatedProduct.name}" diperbarui`)
-    } else {
-      const newProduct: PosProduct = {
-        id: generateUuid(),
-        name: form.name.trim(),
-        category: form.category,
-        sku: form.sku.trim(),
-        barcode: form.barcode.trim(),
-        price: computedPrice,
-        costPrice: form.costPrice > 0 ? form.costPrice : undefined,
-        stock: computedStock,
-        minStock: form.minStock,
-        image: form.image || undefined,
-        archived: false,
-        variants: hasVariants ? form.variants : undefined,
-      }
-      setProducts((prev) => [newProduct, ...prev])
-      if (storeId) {
-        void saveProductWithSync({
-          storeId,
-          product: newProduct,
-          isNew: true,
-        }).then((res) => {
-          if (res.error) {
-            toast.info(`Disimpan lokal (antre sync): ${res.error}`)
-          }
-        })
-      }
-      toast.success(`Produk "${newProduct.name}" ditambahkan ke katalog`)
+
+      setSubPage("list")
+    } finally {
+      setIsSavingProduct(false)
     }
-
-    setSubPage("list")
   }
 
   const toggleArchive = (product: PosProduct) => {
@@ -1152,7 +1235,17 @@ export function PosCatalogView({
             return (
               <div
                 key={product.id}
-                className="flex cursor-pointer items-center gap-3.5 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#B5E354]/80 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] dark:border-border dark:bg-card dark:hover:border-lime-500/40 dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
+                role="button"
+                tabIndex={0}
+                onClick={() => setPreviewProduct(product)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
+                    setPreviewProduct(product)
+                  }
+                }}
+                aria-label={`Lihat detail ${product.name}`}
+                className="flex cursor-pointer items-center gap-3.5 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#B5E354]/80 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] focus-visible:ring-2 focus-visible:ring-[#A3E60D] focus-visible:outline-none active:scale-[0.99] dark:border-border dark:bg-card dark:hover:border-lime-500/40 dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
               >
                 <div className="flex size-[58px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-[#F5F7F9] dark:bg-muted">
                   {product.image ? (
@@ -1173,20 +1266,31 @@ export function PosCatalogView({
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                      {product.category}
+                      {product.category === UNCATEGORIZED_CATEGORY
+                        ? "Tanpa Kategori"
+                        : product.category}
                     </span>
                     <span
                       className={cn(
                         "rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums",
-                        isOut
-                          ? "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400"
-                          : isLow
-                            ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
-                            : "bg-[#E7F8EE] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
+                        product.isInfiniteStock
+                          ? "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
+                          : isOut
+                            ? "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400"
+                            : isLow
+                              ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                              : "bg-[#E7F8EE] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
                       )}
                     >
-                      Stok: {product.stock}
+                      {product.isInfiniteStock
+                        ? "Stok: ∞"
+                        : `Stok: ${product.stock}`}
                     </span>
+                    {product.variants && product.variants.length > 0 && (
+                      <span className="rounded-full bg-purple-50 px-2 py-0.5 text-[10.5px] font-bold text-purple-700 dark:bg-purple-500/15 dark:text-purple-300">
+                        {product.variants.length} varian
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <span className="text-[14.5px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
@@ -1194,7 +1298,10 @@ export function PosCatalogView({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setBarcodeProduct(product)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setBarcodeProduct(product)
+                      }}
                       title="Lihat barcode produk"
                       className="inline-flex items-center gap-1 rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-neutral-600 transition-colors hover:bg-[#E7F8C8] hover:text-neutral-900 active:scale-95 dark:bg-muted dark:text-muted-foreground dark:hover:bg-lime-500/20"
                     >
@@ -1207,7 +1314,10 @@ export function PosCatalogView({
                 <div className="flex shrink-0 items-center gap-0.5">
                   <button
                     type="button"
-                    onClick={() => openEditForm(product)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      openEditForm(product)
+                    }}
                     aria-label={`Edit ${product.name}`}
                     title="Edit produk"
                     className="flex size-8 items-center justify-center rounded-xl text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
@@ -1216,7 +1326,10 @@ export function PosCatalogView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => toggleArchive(product)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggleArchive(product)
+                    }}
                     aria-label={
                       product.archived
                         ? `Aktifkan ${product.name}`
@@ -1240,7 +1353,10 @@ export function PosCatalogView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteProduct(product)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setConfirmDeleteProduct(product)
+                    }}
                     aria-label={`Hapus ${product.name}`}
                     title="Hapus permanen"
                     className="flex size-8 items-center justify-center rounded-xl text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
@@ -1328,7 +1444,7 @@ export function PosCatalogView({
 
       {/* Halaman Tambah / Edit Produk */}
       {subPage === "product-form" && (
-        <div className="flex flex-col gap-4 px-4 pb-6 lg:px-6">
+        <div className="flex flex-col gap-4 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0 lg:px-6">
           <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 md:bg-background/85 md:backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60">
             <div className="flex min-w-0 items-center gap-3">
               <button
@@ -1352,13 +1468,13 @@ export function PosCatalogView({
             </div>
             <button
               type="button"
-              disabled={!isFormDirty}
-              onClick={handleSaveProduct}
+              disabled={!isFormDirty || isSavingProduct}
+              onClick={() => void handleSaveProduct()}
               aria-label="Simpan produk"
               title="Simpan"
               className={cn(
                 "flex size-10 shrink-0 items-center justify-center rounded-full transition-all",
-                isFormDirty
+                isFormDirty && !isSavingProduct
                   ? "bg-[#A3E60D] text-neutral-950 shadow-[0_3px_10px_rgba(163,230,13,0.28)] hover:bg-[#95D60A] active:scale-95"
                   : "cursor-not-allowed bg-neutral-200 text-neutral-400 dark:bg-muted dark:text-muted-foreground"
               )}
@@ -1379,87 +1495,144 @@ export function PosCatalogView({
                 </h2>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3.5 rounded-[16px] border border-neutral-100 bg-[#F8FAF6] p-3 dark:border-border dark:bg-muted/40">
-                <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-white shadow-xs dark:bg-muted">
-                  {form.image ? (
-                    <CachedImage
-                      src={form.image}
-                      alt={form.name || "Preview produk"}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <PackageIcon className="size-6 text-neutral-400" />
-                  )}
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageUpload}
-                      className="hidden"
-                    />
-                    <Button
+              <div className="space-y-1.5">
+                <Label>Foto Produk</Label>
+                <div className="rounded-[18px] border border-dashed border-neutral-200/90 bg-[#F8FAF6] p-3.5 dark:border-border dark:bg-muted/30">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
+                  <div className="flex items-center gap-3.5">
+                    <button
                       type="button"
-                      size="sm"
-                      variant="outline"
-                      className="rounded-xl bg-white dark:bg-card"
                       onClick={() => {
                         void ensureAndroidPermission("storage").then((ok) => {
                           if (!ok) {
-                            toast.error("Izin akses media/penyimpanan belum diberikan.")
+                            toast.error(
+                              "Izin akses media/penyimpanan belum diberikan."
+                            )
+                            return
+                          }
+                          fileInputRef.current?.click()
+                        })
+                      }}
+                      title="Klik untuk upload foto produk"
+                      className="group relative flex size-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[16px] border border-neutral-200/80 bg-white shadow-xs transition-colors hover:border-[#A3E60D] sm:size-24 dark:border-border dark:bg-muted"
+                    >
+                      {form.image ? (
+                        <CachedImage
+                          src={form.image}
+                          alt={form.name || "Preview produk"}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center gap-1 text-neutral-400 transition-colors group-hover:text-[#6FA800]">
+                          <PackageIcon className="size-6 stroke-[1.75]" />
+                          <span className="text-[10px] font-semibold">
+                            Foto
+                          </span>
+                        </div>
+                      )}
+                    </button>
+
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <p className="text-[13px] font-bold text-neutral-800 dark:text-foreground">
+                        {form.image
+                          ? "Foto produk siap digunakan"
+                          : "Belum ada foto produk"}
+                      </p>
+                      <p className="text-[12px] leading-relaxed text-neutral-500 dark:text-muted-foreground">
+                        Format PNG, JPG, atau WEBP. Maksimal 2 MB.
+                      </p>
+                      {form.image && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pendingImageFileRef.current = null
+                            setForm((prev) => ({ ...prev, image: "" }))
+                          }}
+                          className="mt-0.5 inline-flex w-fit items-center gap-1 text-[12px] font-semibold text-red-500 transition-colors hover:text-red-600 active:scale-95"
+                        >
+                          <Trash2Icon className="size-3.5" />
+                          Hapus Foto
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 w-full rounded-[13px] bg-white px-4 text-[13.5px] font-bold shadow-2xs dark:bg-card"
+                      onClick={() => {
+                        void ensureAndroidPermission("storage").then((ok) => {
+                          if (!ok) {
+                            toast.error(
+                              "Izin akses media/penyimpanan belum diberikan."
+                            )
                             return
                           }
                           fileInputRef.current?.click()
                         })
                       }}
                     >
-                      <UploadIcon className="size-3.5" />
-                      Upload Foto
+                      <UploadIcon className="size-4 stroke-[2.2]" />
+                      {form.image ? "Ganti Foto" : "Upload Foto"}
                     </Button>
-                    {form.image && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="rounded-xl text-red-500 hover:bg-red-50 hover:text-red-600"
-                        onClick={() =>
-                          setForm((prev) => ({ ...prev, image: "" }))
-                        }
-                      >
-                        <XIcon className="size-3.5" />
-                        Hapus
-                      </Button>
-                    )}
+                    <Button
+                      type="button"
+                      className="h-11 w-full rounded-[13px] bg-[#A3E60D] px-4 text-[13.5px] font-bold text-neutral-950 shadow-[0_2px_8px_rgba(163,230,13,0.28)] hover:bg-[#95D60A]"
+                      onClick={() => setProductCameraOpen(true)}
+                    >
+                      <CameraIcon className="size-4 stroke-[2.2]" />
+                      Ambil Foto
+                    </Button>
                   </div>
-                  <Select
-                    value={
-                      PRODUCT_IMAGE_PRESETS.some((p) => p.path === form.image)
-                        ? form.image
-                        : ""
-                    }
-                    onValueChange={(val) => {
-                      if (val) setForm((prev) => ({ ...prev, image: val }))
-                    }}
-                  >
-                    <SelectTrigger className="h-8 rounded-xl bg-white text-xs dark:bg-card">
-                      <SelectValue placeholder="Atau pilih ikon preset..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PRODUCT_IMAGE_PRESETS.map((img) => (
-                        <SelectItem key={img.path} value={img.path}>
-                          {img.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+
+                  <div className="mt-3 space-y-1.5 border-t border-neutral-200/70 pt-3 dark:border-border/70">
+                    <span className="block text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+                      Atau pilih ikon preset
+                    </span>
+                    <Select
+                      value={
+                        PRODUCT_IMAGE_PRESETS.some((p) => p.path === form.image)
+                          ? form.image
+                          : ""
+                      }
+                      onValueChange={(val) => {
+                        if (val) {
+                          pendingImageFileRef.current = null
+                          setForm((prev) => ({ ...prev, image: val }))
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="w-full rounded-[12px] bg-white text-[13px] data-[size=default]:h-10 dark:bg-card">
+                        <SelectValue placeholder="Pilih ikon preset produk..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PRODUCT_IMAGE_PRESETS.map((img) => (
+                          <SelectItem key={img.path} value={img.path}>
+                            {img.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="prod-name">Nama Produk</Label>
+                  <Label htmlFor="prod-name">
+                    Nama Produk{" "}
+                    <span aria-hidden="true" className="text-red-500">
+                      *
+                    </span>
+                  </Label>
                   <Input
                     id="prod-name"
                     value={form.name}
@@ -1480,12 +1653,18 @@ export function PosCatalogView({
                     }}
                   >
                     <SelectTrigger className="w-full rounded-[14px] data-[size=default]:h-11">
-                      <SelectValue />
+                      <SelectValue>
+                        {form.category === UNCATEGORIZED_CATEGORY
+                          ? "Tanpa Kategori"
+                          : form.category}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {categories.map((cat) => (
                         <SelectItem key={cat} value={cat}>
-                          {cat}
+                          {cat === UNCATEGORIZED_CATEGORY
+                            ? "Tanpa Kategori"
+                            : cat}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1508,42 +1687,57 @@ export function PosCatalogView({
               <div className="grid grid-cols-2 gap-3.5">
                 <div className="col-span-2 space-y-1.5">
                   <Label htmlFor="prod-price">Harga Jual (Rp)</Label>
-                  <Input
-                    id="prod-price"
-                    type="number"
-                    min={0}
-                    disabled={form.variants.length > 0}
-                    value={
-                      form.variants.length > 0
-                        ? Math.min(...form.variants.map((v) => v.price || 0))
-                        : form.price
-                    }
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        price: Number(e.target.value) || 0,
-                      }))
-                    }
-                    className="h-11 rounded-[14px] text-base font-bold tabular-nums"
-                  />
+                  <div className="relative">
+                    <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-bold text-neutral-400">
+                      Rp
+                    </span>
+                    <Input
+                      id="prod-price"
+                      type="text"
+                      inputMode="numeric"
+                      disabled={form.variants.length > 0}
+                      placeholder="0"
+                      value={
+                        form.variants.length > 0
+                          ? formatPriceInput(
+                              Math.min(
+                                ...form.variants.map((v) => v.price || 0)
+                              )
+                            )
+                          : formatPriceInput(form.price)
+                      }
+                      onChange={(e) => {
+                        setForm((prev) => ({
+                          ...prev,
+                          price: parsePriceInput(e.target.value),
+                        }))
+                      }}
+                      className="h-11 rounded-[14px] pl-10 text-base font-bold tabular-nums"
+                    />
+                  </div>
                 </div>
 
                 <div className="col-span-2 space-y-1.5">
                   <Label htmlFor="prod-cost">Harga Modal / HPP (Rp)</Label>
-                  <Input
-                    id="prod-cost"
-                    type="number"
-                    min={0}
-                    value={form.costPrice || ""}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        costPrice: Number(e.target.value) || 0,
-                      }))
-                    }
-                    placeholder="Opsional"
-                    className="h-11 rounded-[14px] tabular-nums"
-                  />
+                  <div className="relative">
+                    <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-semibold text-neutral-400">
+                      Rp
+                    </span>
+                    <Input
+                      id="prod-cost"
+                      type="text"
+                      inputMode="numeric"
+                      value={formatPriceInput(form.costPrice)}
+                      onChange={(e) => {
+                        setForm((prev) => ({
+                          ...prev,
+                          costPrice: parsePriceInput(e.target.value),
+                        }))
+                      }}
+                      placeholder="Opsional"
+                      className="h-11 rounded-[14px] pl-10 tabular-nums"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -1551,21 +1745,27 @@ export function PosCatalogView({
                   <Input
                     id="prod-stock"
                     type="number"
+                    inputMode="numeric"
                     disabled={form.variants.length > 0}
+                    placeholder="0"
                     value={
                       form.variants.length > 0
                         ? form.variants.reduce(
                             (sum, v) => sum + (v.stock || 0),
                             0
-                          )
-                        : form.stock
+                          ) || ""
+                        : form.stock === 0
+                          ? ""
+                          : form.stock
                     }
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/^0+(?=\d)/, "")
+                      if (e.target.value !== raw) e.target.value = raw
                       setForm((prev) => ({
                         ...prev,
-                        stock: Number(e.target.value) || 0,
+                        stock: raw === "" ? 0 : Number(raw) || 0,
                       }))
-                    }
+                    }}
                     className="h-11 rounded-[14px] tabular-nums"
                   />
                 </div>
@@ -1575,14 +1775,19 @@ export function PosCatalogView({
                   <Input
                     id="prod-min-stock"
                     type="number"
+                    inputMode="numeric"
                     min={0}
-                    value={form.minStock}
-                    onChange={(e) =>
+                    placeholder="0"
+                    value={form.minStock === 0 ? "" : form.minStock}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/^0+(?=\d)/, "")
+                      if (e.target.value !== raw) e.target.value = raw
                       setForm((prev) => ({
                         ...prev,
-                        minStock: Number(e.target.value) || 0,
+                        minStock:
+                          raw === "" ? 0 : Math.max(0, Number(raw) || 0),
                       }))
-                    }
+                    }}
                     className="h-11 rounded-[14px] tabular-nums"
                   />
                 </div>
@@ -1596,7 +1801,7 @@ export function PosCatalogView({
               <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#F1F5F9] text-neutral-800 dark:bg-muted dark:text-foreground">
                 <ScanBarcodeIcon className="size-4.5 stroke-[2]" />
               </div>
-              <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+              <h2 className="text-[12px] font-bold tracking-[0.12em] text-neutral-700 uppercase dark:text-muted-foreground">
                 SKU &amp; Barcode
               </h2>
             </div>
@@ -1606,7 +1811,10 @@ export function PosCatalogView({
                 htmlFor="prod-sku-barcode"
                 className="text-[13px] font-semibold text-neutral-700 dark:text-muted-foreground"
               >
-                SKU / Barcode
+                SKU / Barcode{" "}
+                <span aria-hidden="true" className="text-red-500">
+                  *
+                </span>
               </Label>
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
@@ -1636,8 +1844,17 @@ export function PosCatalogView({
                       ...prev,
                       sku: generated,
                       barcode: generated,
+                      variants: prev.variants.map((v, i) => ({
+                        ...v,
+                        sku: `${generated}-V${i + 1}`,
+                        barcode: `${generated}${i + 1}`,
+                      })),
                     }))
-                    toast.success(`Kode baru dibuat: ${generated}`)
+                    toast.success(
+                      form.variants.length > 0
+                        ? `Kode baru dibuat: ${generated} (${form.variants.length} varian disesuaikan)`
+                        : `Kode baru dibuat: ${generated}`
+                    )
                   }}
                   className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#F1F5F9] text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
                 >
@@ -1725,10 +1942,10 @@ export function PosCatalogView({
                   <LayersIcon className="size-4 stroke-[2]" />
                 </div>
                 <div>
-                  <h2 className="text-[14px] font-bold text-neutral-950 dark:text-foreground">
+                  <h2 className="text-[12px] font-bold tracking-[0.12em] text-neutral-700 uppercase dark:text-muted-foreground">
                     Varian Produk
                   </h2>
-                  <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
+                  <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
                     Opsional (mis. Hot/Ice, Regular/Large)
                   </p>
                 </div>
@@ -1737,7 +1954,7 @@ export function PosCatalogView({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="rounded-xl"
+                className="h-9 shrink-0 rounded-[12px] px-3 text-[12.5px] font-semibold"
                 onClick={addVariantRow}
               >
                 <PlusIcon className="size-3.5" />
@@ -1750,76 +1967,89 @@ export function PosCatalogView({
                 {form.variants.map((variant) => (
                   <div
                     key={variant.id}
-                    className="grid grid-cols-12 gap-2.5 rounded-[16px] border border-neutral-100 bg-neutral-50/60 p-3 dark:border-border dark:bg-muted/30"
+                    className="space-y-2.5 rounded-[16px] border border-neutral-100 bg-neutral-50/60 p-3 dark:border-border dark:bg-muted/30"
                   >
-                    <div className="col-span-6 space-y-1">
-                      <Label className="text-[11px]">Nama Varian</Label>
-                      <Input
-                        value={variant.name}
-                        onChange={(e) =>
-                          updateVariantRow(variant.id, { name: e.target.value })
-                        }
-                        className="h-9 rounded-xl bg-white text-xs dark:bg-card"
-                      />
-                    </div>
-                    <div className="col-span-5 space-y-1">
-                      <Label className="text-[11px]">SKU Varian</Label>
-                      <Input
-                        value={variant.sku}
-                        onChange={(e) =>
-                          updateVariantRow(variant.id, { sku: e.target.value })
-                        }
-                        className="h-9 rounded-xl bg-white font-mono text-xs dark:bg-card"
-                      />
-                    </div>
-                    <div className="col-span-1 flex items-end justify-end">
+                    <div className="flex items-end gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <Label className="text-[11px]">Nama Varian</Label>
+                        <Input
+                          value={variant.name}
+                          onChange={(e) =>
+                            updateVariantRow(variant.id, {
+                              name: e.target.value,
+                            })
+                          }
+                          placeholder="Contoh: Large / Iced"
+                          className="h-9 rounded-xl bg-white text-xs dark:bg-card"
+                        />
+                      </div>
                       <button
                         type="button"
                         aria-label="Hapus varian"
+                        title="Hapus varian"
                         onClick={() => removeVariantRow(variant.id)}
-                        className="flex size-9 items-center justify-center rounded-xl text-[#EF4444] hover:bg-red-50 active:scale-95"
+                        className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-red-200/80 bg-white text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
                       >
                         <Trash2Icon className="size-4" />
                       </button>
                     </div>
-                    <div className="col-span-5 space-y-1">
-                      <Label className="text-[11px]">Barcode</Label>
-                      <Input
-                        value={variant.barcode}
-                        onChange={(e) =>
-                          updateVariantRow(variant.id, {
-                            barcode: e.target.value,
-                          })
-                        }
-                        className="h-9 rounded-xl bg-white font-mono text-xs dark:bg-card"
-                      />
-                    </div>
-                    <div className="col-span-4 space-y-1">
-                      <Label className="text-[11px]">Harga (Rp)</Label>
-                      <Input
-                        type="number"
-                        min={0}
-                        value={variant.price}
-                        onChange={(e) =>
-                          updateVariantRow(variant.id, {
-                            price: Number(e.target.value) || 0,
-                          })
-                        }
-                        className="h-9 rounded-xl bg-white text-xs tabular-nums dark:bg-card"
-                      />
-                    </div>
-                    <div className="col-span-3 space-y-1">
-                      <Label className="text-[11px]">Stok</Label>
-                      <Input
-                        type="number"
-                        value={variant.stock}
-                        onChange={(e) =>
-                          updateVariantRow(variant.id, {
-                            stock: Number(e.target.value) || 0,
-                          })
-                        }
-                        className="h-9 rounded-xl bg-white text-xs tabular-nums dark:bg-card"
-                      />
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      <div className="space-y-1">
+                        <Label className="text-[11px]">SKU Varian</Label>
+                        <Input
+                          value={variant.sku}
+                          onChange={(e) =>
+                            updateVariantRow(variant.id, {
+                              sku: e.target.value,
+                            })
+                          }
+                          className="h-9 rounded-xl bg-white font-mono text-xs dark:bg-card"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px]">Barcode</Label>
+                        <Input
+                          value={variant.barcode}
+                          onChange={(e) =>
+                            updateVariantRow(variant.id, {
+                              barcode: e.target.value,
+                            })
+                          }
+                          className="h-9 rounded-xl bg-white font-mono text-xs dark:bg-card"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px]">Harga (Rp)</Label>
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="0"
+                          value={formatPriceInput(variant.price)}
+                          onChange={(e) => {
+                            updateVariantRow(variant.id, {
+                              price: parsePriceInput(e.target.value),
+                            })
+                          }}
+                          className="h-9 rounded-xl bg-white text-xs tabular-nums dark:bg-card"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px]">Stok</Label>
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          placeholder="0"
+                          value={variant.stock === 0 ? "" : variant.stock}
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/^0+(?=\d)/, "")
+                            if (e.target.value !== raw) e.target.value = raw
+                            updateVariantRow(variant.id, {
+                              stock: raw === "" ? 0 : Number(raw) || 0,
+                            })
+                          }}
+                          className="h-9 rounded-xl bg-white text-xs tabular-nums dark:bg-card"
+                        />
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -1827,28 +2057,34 @@ export function PosCatalogView({
             )}
           </div>
 
-          <div className="flex gap-2.5 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleAttemptBack}
-              className="h-12 flex-1 rounded-[14px] font-bold"
-            >
-              Batal
-            </Button>
-            <Button
-              type="button"
-              disabled={!isFormDirty}
-              onClick={handleSaveProduct}
-              className={cn(
-                "h-12 flex-[2] rounded-[14px] font-bold",
-                isFormDirty
-                  ? "bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A]"
-                  : "cursor-not-allowed bg-neutral-200 text-neutral-400 hover:bg-neutral-200 dark:bg-muted dark:text-muted-foreground"
-              )}
-            >
-              {form.id ? "Simpan Perubahan" : "Simpan Produk"}
-            </Button>
+          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-100/90 bg-background px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.04)] md:sticky md:inset-x-auto md:bottom-0 md:-mx-4 md:-mb-6 md:bg-background/90 md:px-4 md:pb-4 md:backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/70 dark:shadow-[0_-4px_16px_rgba(0,0,0,0.2)]">
+            <div className="flex gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleAttemptBack}
+                className="h-12 flex-1 rounded-[14px] font-bold"
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                disabled={!isFormDirty || isSavingProduct}
+                onClick={() => void handleSaveProduct()}
+                className={cn(
+                  "h-12 flex-[2] rounded-[14px] font-bold",
+                  isFormDirty && !isSavingProduct
+                    ? "bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A]"
+                    : "cursor-not-allowed bg-neutral-200 text-neutral-400 hover:bg-neutral-200 dark:bg-muted dark:text-muted-foreground"
+                )}
+              >
+                {isSavingProduct
+                  ? "Menyimpan..."
+                  : form.id
+                    ? "Simpan Perubahan"
+                    : "Simpan Produk"}
+              </Button>
+            </div>
           </div>
         </div>
       )}
@@ -2328,6 +2564,7 @@ export function PosCatalogView({
             <Button
               type="button"
               onClick={() => {
+                pendingImageFileRef.current = null
                 setConfirmDiscardOpen(false)
                 setSubPage("list")
               }}
@@ -2483,6 +2720,350 @@ export function PosCatalogView({
         </DrawerContent>
       </Drawer>
 
+      {/* Drawer Preview Detail Produk */}
+      <Drawer
+        showSwipeHandle
+        open={previewProduct !== null}
+        onOpenChange={(open) => {
+          if (!open) setPreviewProduct(null)
+        }}
+      >
+        <DrawerContent className="max-h-[88svh] sm:mx-auto sm:max-w-lg sm:border-x">
+          {previewProduct && (() => {
+            const catVisual = getCategoryVisual(previewProduct.category)
+            const CatIcon = catVisual.Icon
+            const categoryLabel =
+              previewProduct.category === UNCATEGORIZED_CATEGORY
+                ? "Tanpa Kategori"
+                : previewProduct.category
+            const isOut =
+              !previewProduct.isInfiniteStock && previewProduct.stock <= 0
+            const isLow =
+              !previewProduct.isInfiniteStock &&
+              previewProduct.stock > 0 &&
+              previewProduct.stock <= previewProduct.minStock
+            const hasVariants =
+              Boolean(previewProduct.variants) &&
+              (previewProduct.variants?.length ?? 0) > 0
+            const profitMargin =
+              previewProduct.costPrice && previewProduct.costPrice > 0
+                ? previewProduct.price - previewProduct.costPrice
+                : null
+            const barcodeCode = previewProduct.sku || previewProduct.barcode
+
+            return (
+              <>
+                <DrawerHeader className="flex flex-row items-center justify-between border-b px-5 pt-3 pb-3">
+                  <div className="min-w-0 text-left">
+                    <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                      Detail Produk
+                    </DrawerTitle>
+                    <DrawerDescription className="text-[12px] text-neutral-500 dark:text-muted-foreground">
+                      Pratinjau informasi, harga, stok &amp; barcode
+                    </DrawerDescription>
+                  </div>
+                  <DrawerClose
+                    aria-label="Tutup"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+                  >
+                    <XIcon className="size-4" />
+                  </DrawerClose>
+                </DrawerHeader>
+
+                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+                  {/* Hero Produk */}
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[18px] border border-neutral-100 bg-[#F5F7F9] shadow-xs dark:border-border dark:bg-muted">
+                      {previewProduct.image ? (
+                        <CachedImage
+                          src={previewProduct.image}
+                          alt={previewProduct.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <BoxIcon className="size-9 text-neutral-400" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10.5px] font-bold",
+                            previewProduct.archived
+                              ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                              : "bg-[#E7F8EE] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
+                          )}
+                        >
+                          {previewProduct.archived ? "Diarsipkan" : "Aktif"}
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums",
+                            previewProduct.isInfiniteStock
+                              ? "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
+                              : isOut
+                                ? "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400"
+                                : isLow
+                                  ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                                  : "bg-neutral-100 text-neutral-700 dark:bg-muted dark:text-muted-foreground"
+                          )}
+                        >
+                          {previewProduct.isInfiniteStock
+                            ? "Stok Tak Terbatas"
+                            : isOut
+                              ? "Stok Habis"
+                              : isLow
+                                ? "Stok Menipis"
+                                : "Stok Aman"}
+                        </span>
+                      </div>
+                      <h3 className="text-[17px] leading-snug font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                        {previewProduct.name}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold",
+                            catVisual.bgClass,
+                            catVisual.iconClass
+                          )}
+                        >
+                          <CatIcon className="size-3" />
+                          {categoryLabel}
+                        </span>
+                        {previewProduct.preparationArea && (
+                          <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11.5px] font-semibold text-neutral-600 dark:bg-muted dark:text-muted-foreground">
+                            {previewProduct.preparationArea}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {previewProduct.description && (
+                    <div className="rounded-[14px] border border-neutral-100 bg-neutral-50/70 px-3.5 py-2.5 text-[13px] leading-relaxed text-neutral-600 dark:border-border dark:bg-muted/30 dark:text-muted-foreground">
+                      {previewProduct.description}
+                    </div>
+                  )}
+
+                  {/* Ringkasan Harga & Stok */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+                      <p className="text-[11px] font-semibold text-neutral-500 uppercase dark:text-muted-foreground">
+                        Harga Jual
+                      </p>
+                      <p className="mt-1 text-[16px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
+                        {hasVariants ? "Mulai " : ""}
+                        {formatRupiah(previewProduct.price)}
+                      </p>
+                    </div>
+                    <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+                      <p className="text-[11px] font-semibold text-neutral-500 uppercase dark:text-muted-foreground">
+                        Harga Modal (HPP)
+                      </p>
+                      <p className="mt-1 text-[15px] font-bold tracking-tight text-neutral-900 tabular-nums dark:text-foreground">
+                        {previewProduct.costPrice && previewProduct.costPrice > 0
+                          ? formatRupiah(previewProduct.costPrice)
+                          : "—"}
+                      </p>
+                      {profitMargin !== null && (
+                        <p
+                          className={cn(
+                            "mt-0.5 text-[11px] font-semibold tabular-nums",
+                            profitMargin >= 0
+                              ? "text-[#15803D] dark:text-emerald-400"
+                              : "text-red-600 dark:text-red-400"
+                          )}
+                        >
+                          Margin: {formatRupiah(profitMargin)}
+                        </p>
+                      )}
+                    </div>
+                    <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+                      <p className="text-[11px] font-semibold text-neutral-500 uppercase dark:text-muted-foreground">
+                        Stok Saat Ini
+                      </p>
+                      <p className="mt-1 text-[16px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
+                        {previewProduct.isInfiniteStock
+                          ? "∞"
+                          : previewProduct.stock}
+                      </p>
+                    </div>
+                    <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+                      <p className="text-[11px] font-semibold text-neutral-500 uppercase dark:text-muted-foreground">
+                        Stok Minimum
+                      </p>
+                      <p className="mt-1 text-[16px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
+                        {previewProduct.isInfiniteStock
+                          ? "—"
+                          : previewProduct.minStock}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Daftar Varian */}
+                  {hasVariants && previewProduct.variants && (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <LayersIcon className="size-4 text-purple-600 dark:text-purple-400" />
+                        <span className="text-[12px] font-bold tracking-[0.08em] text-neutral-700 uppercase dark:text-muted-foreground">
+                          Varian Produk ({previewProduct.variants.length})
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {previewProduct.variants.map((variant) => {
+                          const vOut = variant.stock <= 0
+                          const vLow =
+                            variant.stock > 0 &&
+                            variant.stock <= previewProduct.minStock
+                          return (
+                            <div
+                              key={variant.id}
+                              className="flex items-center justify-between gap-3 rounded-[14px] border border-neutral-100 bg-neutral-50/70 px-3.5 py-2.5 dark:border-border dark:bg-muted/30"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
+                                  {variant.name}
+                                </p>
+                                <p className="truncate font-mono text-[11px] text-neutral-500 dark:text-muted-foreground">
+                                  {variant.sku}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 flex-col items-end gap-0.5">
+                                <span className="text-[13.5px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
+                                  {formatRupiah(variant.price)}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
+                                    vOut
+                                      ? "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400"
+                                      : vLow
+                                        ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                                        : "bg-[#E7F8EE] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
+                                  )}
+                                >
+                                  Stok: {variant.stock}
+                                </span>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SKU & Barcode */}
+                  <div className="rounded-[18px] border border-neutral-100 bg-white p-3.5 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ScanBarcodeIcon className="size-4 text-neutral-600 dark:text-muted-foreground" />
+                        <span className="text-[12px] font-bold tracking-[0.08em] text-neutral-700 uppercase dark:text-muted-foreground">
+                          SKU &amp; Barcode
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(barcodeCode)
+                              toast.success(`SKU "${barcodeCode}" disalin`)
+                            } catch {
+                              toast.error("Gagal menyalin kode")
+                            }
+                          }}
+                          className="inline-flex h-7 items-center gap-1 rounded-lg bg-neutral-100 px-2.5 text-[11px] font-bold text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+                        >
+                          <CopyIcon className="size-3" />
+                          Salin
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBarcodeProduct(previewProduct)}
+                          className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#F2FBE0] px-2.5 text-[11px] font-bold text-[#4D7C0F] transition-colors hover:bg-[#E7F6C8] active:scale-95 dark:bg-lime-500/15 dark:text-lime-300"
+                        >
+                          <QrCodeIcon className="size-3" />
+                          Perbesar
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-col items-center rounded-[12px] border border-neutral-100 bg-white px-3 py-2.5 dark:border-border">
+                      <BarcodeSvg
+                        value={barcodeCode || "SKU-00000000"}
+                        height={52}
+                        className="h-[52px] w-full max-w-[280px]"
+                      />
+                      <span className="mt-1.5 font-mono text-[12px] font-bold tracking-[0.12em] text-neutral-700">
+                        {barcodeCode || "—"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <DrawerFooter className="flex-row gap-2 border-t px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const target = previewProduct
+                      setPreviewProduct(null)
+                      setConfirmDeleteProduct(target)
+                    }}
+                    aria-label={`Hapus ${previewProduct.name}`}
+                    title="Hapus permanen"
+                    className="size-11 shrink-0 rounded-[14px] border-red-200 p-0 text-[#EF4444] hover:bg-red-50 hover:text-red-600 dark:border-red-500/30 dark:hover:bg-red-500/10"
+                  >
+                    <Trash2Icon className="size-4.5 stroke-[2]" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      toggleArchive(previewProduct)
+                      setPreviewProduct((prev) =>
+                        prev ? { ...prev, archived: !prev.archived } : null
+                      )
+                    }}
+                    className={cn(
+                      "h-11 flex-1 rounded-[14px] font-bold",
+                      previewProduct.archived
+                        ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
+                        : "border-amber-200 text-amber-700 hover:bg-amber-50 dark:border-amber-500/30 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                    )}
+                  >
+                    {previewProduct.archived ? (
+                      <>
+                        <ArchiveRestoreIcon className="size-4 stroke-[2]" />
+                        Aktifkan
+                      </>
+                    ) : (
+                      <>
+                        <ArchiveIcon className="size-4 stroke-[2]" />
+                        Arsipkan
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      const target = previewProduct
+                      setPreviewProduct(null)
+                      openEditForm(target)
+                    }}
+                    className="h-11 flex-[1.4] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
+                  >
+                    <SquarePenIcon className="size-4 stroke-[2.2]" />
+                    Edit Produk
+                  </Button>
+                </DrawerFooter>
+              </>
+            )
+          })()}
+        </DrawerContent>
+      </Drawer>
+
       {/* Drawer Barcode Produk */}
       <Drawer
         showSwipeHandle
@@ -2576,6 +3157,15 @@ export function PosCatalogView({
           )}
         </DrawerContent>
       </Drawer>
+
+      <CameraCaptureSheet
+        open={productCameraOpen}
+        onOpenChange={setProductCameraOpen}
+        title="Foto Produk"
+        onCapture={(dataUrl) => {
+          void handleCapturedProductPhoto(dataUrl)
+        }}
+      />
 
       <BarcodeCameraSheet
         open={cameraMode !== null}
