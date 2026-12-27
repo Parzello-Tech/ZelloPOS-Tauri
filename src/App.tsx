@@ -595,6 +595,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
 
   const handleGlobalBackRef = useRef<() => boolean>(() => false);
   handleGlobalBackRef.current = () => {
+    const canExitApp = isAndroidNativeApp() || isTauriRuntime();
     // 1. Jika dialog konfirmasi keluar sedang terbuka, tutup saja
     if (exitConfirmOpen) {
       setExitConfirmOpen(false);
@@ -614,13 +615,19 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
         setAuthScreen("login");
         return true;
       }
-      setExitConfirmOpen(true);
-      return true;
+      if (canExitApp) {
+        setExitConfirmOpen(true);
+        return true;
+      }
+      return false;
     }
     // 5. Setup password atau Pilih Toko (root screen)
     if (needsPasswordSetup || !selectedStoreId) {
-      setExitConfirmOpen(true);
-      return true;
+      if (canExitApp) {
+        setExitConfirmOpen(true);
+        return true;
+      }
+      return false;
     }
     // 6. Kembali ke halaman sebelumnya di riwayat navigasi
     const stack = navHistoryRef.current;
@@ -635,18 +642,27 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
       setActiveMenu("dashboard");
       return true;
     }
-    // 8. Sudah di Dashboard (root) -> tampilkan konfirmasi keluar
-    setExitConfirmOpen(true);
-    return true;
+    // 8. Sudah di Dashboard (root) -> tampilkan konfirmasi keluar (khusus Android/Tauri)
+    if (canExitApp) {
+      setExitConfirmOpen(true);
+      return true;
+    }
+    return false;
   };
 
   useEffect(() => {
     // Daftarkan callback global untuk tombol Back native Android (MainActivity.kt)
     window.__zelloHandleBack = () => handleGlobalBackRef.current();
 
-    // Siapkan entry sentinel pada History API agar tombol back browser/WebView tidak langsung keluar
+    const canExitApp = isAndroidNativeApp() || isTauriRuntime();
+    const hasOAuthParams =
+      window.location.hash.includes("access_token=") ||
+      window.location.hash.includes("refresh_token=") ||
+      window.location.search.includes("code=");
+
+    // Siapkan entry sentinel pada History API agar tombol back native/WebView tidak langsung keluar
     try {
-      if (!window.history.state?.zelloGuard) {
+      if (canExitApp && !hasOAuthParams && !window.history.state?.zelloGuard) {
         window.history.replaceState({ zelloGuard: true, menu: "root" }, "");
         window.history.pushState({ zelloGuard: true, menu: "active" }, "");
       }
@@ -654,12 +670,18 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
       // Abaikan
     }
 
-    const onPopState = () => {
-      handleGlobalBackRef.current();
-      try {
-        window.history.pushState({ zelloGuard: true, menu: "active" }, "");
-      } catch {
-        // Abaikan
+    const onPopState = (event: PopStateEvent) => {
+      // Abaikan popstate yang dipicu oleh perubahan hash/state non-guard (mis. callback OAuth Supabase)
+      if (!event.state?.zelloGuard) {
+        return;
+      }
+      const handled = handleGlobalBackRef.current();
+      if (handled) {
+        try {
+          window.history.pushState({ zelloGuard: true, menu: "active" }, "");
+        } catch {
+          // Abaikan
+        }
       }
     };
 
