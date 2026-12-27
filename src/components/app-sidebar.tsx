@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useTheme } from "next-themes"
 import { toast } from "sonner"
 
 import {
@@ -38,12 +39,14 @@ import {
   LayoutGridIcon,
   LogOutIcon,
   MenuIcon,
+  MoonIcon,
   PrinterIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
   Settings2Icon,
   ShoppingCartIcon,
   StoreIcon,
+  SunIcon,
   UsersIcon,
 } from "lucide-react"
 
@@ -250,6 +253,12 @@ export function AppSidebar({
   onLogout?: () => void
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
+  const { resolvedTheme, setTheme } = useTheme()
+  const [themeMounted, setThemeMounted] = React.useState(false)
+  React.useEffect(() => {
+    setThemeMounted(true)
+  }, [])
+  const isDark = themeMounted ? resolvedTheme === "dark" : false
   const primaryOutlet = storeName?.trim() || "ZelloPOS"
   const activeSub = React.useMemo(() => {
     if (!storeId) return null
@@ -638,6 +647,62 @@ export function AppSidebar({
               </ul>
             </div>
           ))}
+
+          {/* Theme Mode Toggle (Terang / Gelap) */}
+          <div className="border-t border-neutral-100 pt-4 dark:border-border">
+            <div className="mb-2 flex items-center justify-between px-2">
+              <span className="text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
+                Tampilan
+              </span>
+              <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+                {isDark ? "Mode Gelap" : "Mode Terang"}
+              </span>
+            </div>
+            <div
+              role="group"
+              aria-label="Pilih tema tampilan"
+              className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#EEF1F4] p-1 dark:bg-muted"
+            >
+              <button
+                type="button"
+                aria-pressed={!isDark}
+                onClick={() => setTheme("light")}
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-[10px] px-3 py-2 text-[13px] font-bold transition-all active:scale-[0.98]",
+                  !isDark
+                    ? "bg-white text-neutral-950 shadow-xs"
+                    : "text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
+                )}
+              >
+                <SunIcon
+                  className={cn(
+                    "size-4 shrink-0 stroke-[2]",
+                    !isDark ? "text-[#78B700]" : "text-current"
+                  )}
+                />
+                <span>Terang</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={isDark}
+                onClick={() => setTheme("dark")}
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-[10px] px-3 py-2 text-[13px] font-bold transition-all active:scale-[0.98]",
+                  isDark
+                    ? "bg-[#131C26] text-[#9DE100] shadow-xs ring-1 ring-[#9DE100]/35"
+                    : "text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
+                )}
+              >
+                <MoonIcon
+                  className={cn(
+                    "size-4 shrink-0 stroke-[2]",
+                    isDark ? "text-[#9DE100]" : "text-current"
+                  )}
+                />
+                <span>Gelap</span>
+              </button>
+            </div>
+          </div>
         </div>
       </SidebarContent>
 

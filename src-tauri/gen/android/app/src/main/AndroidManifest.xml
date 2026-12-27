@@ -60,6 +60,10 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.parzello.pos" />
                 <data android:host="auth" />
+                
+                
+                
+                
             </intent-filter>
             <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
         </activity>
