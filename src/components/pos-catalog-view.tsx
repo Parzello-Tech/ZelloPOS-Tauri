@@ -885,14 +885,26 @@ export function PosCatalogView({
 
   const assignableProducts = React.useMemo(() => {
     const q = assignSearchQuery.trim().toLowerCase()
-    if (!q) return products
-    return products.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q)
-    )
-  }, [products, assignSearchQuery])
+    const filtered = !q
+      ? products
+      : products.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.sku.toLowerCase().includes(q) ||
+            p.category.toLowerCase().includes(q)
+        )
+    const assignedSet = new Set(assignedProductIds)
+    const selected: PosProduct[] = []
+    const unselected: PosProduct[] = []
+    for (const p of filtered) {
+      if (assignedSet.has(p.id)) {
+        selected.push(p)
+      } else {
+        unselected.push(p)
+      }
+    }
+    return [...selected, ...unselected]
+  }, [products, assignSearchQuery, assignedProductIds])
 
   const handleDeleteCategory = async (cat: string, usedCount: number) => {
     if (isSavingCategory) return
@@ -2388,7 +2400,46 @@ export function PosCatalogView({
                     <span className="text-[12px] font-semibold text-neutral-500 dark:text-muted-foreground">
                       Saran Kategori Cepat:
                     </span>
-                    <div className="flex flex-wrap gap-2">
+                    {/* Desktop: Dropdown */}
+                    <div className="hidden md:block">
+                      <Select
+                        value={
+                          QUICK_CATEGORY_SUGGESTIONS.find(
+                            (s) =>
+                              s.toLowerCase() ===
+                              editingCategoryValue.trim().toLowerCase()
+                          ) ?? ""
+                        }
+                        onValueChange={(val) => {
+                          if (val) setEditingCategoryValue(val)
+                        }}
+                      >
+                        <SelectTrigger className="w-full rounded-[14px] data-[size=default]:h-10">
+                          <SelectValue placeholder="Pilih saran kategori..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {QUICK_CATEGORY_SUGGESTIONS.map((suggestion) => {
+                            const chipVisual = getCategoryVisual(suggestion)
+                            const ChipIcon = chipVisual.Icon
+                            return (
+                              <SelectItem key={suggestion} value={suggestion}>
+                                <span className="inline-flex items-center gap-2">
+                                  <ChipIcon
+                                    className={cn(
+                                      "size-3.5",
+                                      chipVisual.iconClass
+                                    )}
+                                  />
+                                  {suggestion}
+                                </span>
+                              </SelectItem>
+                            )
+                          })}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {/* Mobile: Scrollable Horizontal Chips */}
+                    <div className="no-scrollbar -mx-5 flex items-center gap-2 overflow-x-auto px-5 pb-0.5 md:hidden">
                       {QUICK_CATEGORY_SUGGESTIONS.map((suggestion) => {
                         const chipVisual = getCategoryVisual(suggestion)
                         const ChipIcon = chipVisual.Icon
@@ -2401,7 +2452,7 @@ export function PosCatalogView({
                             type="button"
                             onClick={() => setEditingCategoryValue(suggestion)}
                             className={cn(
-                              "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-bold transition-all active:scale-95",
+                              "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-bold whitespace-nowrap transition-all active:scale-95",
                               isSelected
                                 ? "border-[#A3E60D] bg-[#F5FDE6] text-neutral-950 dark:border-lime-500/60 dark:bg-lime-500/15 dark:text-foreground"
                                 : "border-neutral-200/80 bg-neutral-50 text-neutral-800 hover:border-neutral-300 hover:bg-neutral-100 dark:border-border dark:bg-muted/50 dark:text-foreground dark:hover:bg-muted"
