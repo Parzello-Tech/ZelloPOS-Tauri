@@ -12,6 +12,7 @@
     "sql:allow-select",
     "deep-link:default",
     "dialog:default",
-    "dialog:allow-save"
+    "dialog:allow-save",
+    "thermal-printer:default"
   ]
 }

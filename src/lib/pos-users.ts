@@ -23,7 +23,6 @@ export type PermissionKey =
   | "large_discount"
   | "void_transaction"
   | "refund_transaction"
-  | "manual_drawer"
   | "manage_catalog_stock"
   | "view_profit_reports"
   | "manage_system"
@@ -61,11 +60,6 @@ export const PERMISSION_LIST: PermissionMeta[] = [
     description: "Proses retur barang dan pengembalian dana",
   },
   {
-    key: "manual_drawer",
-    label: "Buka Laci Kas Manual",
-    description: "Buka laci kas di luar transaksi tunai",
-  },
-  {
     key: "manage_catalog_stock",
     label: "Kelola Katalog & Stok",
     description: "Ubah produk, harga, restock, dan stock opname",
@@ -91,7 +85,6 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     large_discount: true,
     void_transaction: true,
     refund_transaction: true,
-    manual_drawer: true,
     manage_catalog_stock: true,
     view_profit_reports: true,
     manage_system: true,
@@ -102,7 +95,6 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     large_discount: false,
     void_transaction: false,
     refund_transaction: false,
-    manual_drawer: false,
     manage_catalog_stock: false,
     view_profit_reports: false,
     manage_system: false,
@@ -113,7 +105,6 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     large_discount: false,
     void_transaction: false,
     refund_transaction: false,
-    manual_drawer: false,
     manage_catalog_stock: false,
     view_profit_reports: false,
     manage_system: false,

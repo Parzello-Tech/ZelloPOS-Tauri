@@ -24,6 +24,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_thermal_printer::init())
         .setup(|_app| {
             #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
             {
@@ -36,7 +37,6 @@ pub fn run() {
             printer::list_system_printers,
             printer::print_escpos_lan,
             printer::print_raw_system,
-            printer::open_cash_drawer,
             db_ops::bulk_save_transactions,
             db_ops::export_transactions_csv,
             db_ops::backup_sqlite_db,

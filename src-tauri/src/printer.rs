@@ -19,14 +19,6 @@ fn build_escpos_bytes(text: &str, auto_cut: bool) -> Vec<u8> {
     buf
 }
 
-/// Build ESC/POS cash drawer kick pulse bytes.
-/// pin = 2 -> m = 0 (drawer pin 2), pin = 5 -> m = 1 (drawer pin 5).
-fn build_drawer_pulse_bytes(pin: u8) -> [u8; 5] {
-    let m = if pin == 5 { 0x01 } else { 0x00 };
-    // ESC p m t1 t2 (t1 = 50ms, t2 = 500ms)
-    [0x1B, 0x70, m, 0x19, 0xFA]
-}
-
 #[cfg(target_os = "windows")]
 mod win_raw_spooler {
     use std::ffi::OsStr;
@@ -247,20 +239,4 @@ pub fn print_raw_system(
 ) -> Result<(), String> {
     let payload = build_escpos_bytes(&text, auto_cut.unwrap_or(true));
     send_bytes_system(&printer_name, &payload)
-}
-
-/// Trigger ESC/POS Cash Drawer kick pulse via LAN TCP or USB/system raw printer.
-#[tauri::command]
-pub fn open_cash_drawer(
-    connection: String,
-    target: String,
-    port: Option<u16>,
-    pin: Option<u8>,
-) -> Result<(), String> {
-    let pulse = build_drawer_pulse_bytes(pin.unwrap_or(2));
-    match connection.to_uppercase().as_str() {
-        "LAN" => send_bytes_lan(&target, port.unwrap_or(9100), &pulse),
-        "USB" => send_bytes_system(&target, &pulse),
-        _ => Err("Koneksi laci kas ini belum didukung di native Rust.".to_string()),
-    }
 }

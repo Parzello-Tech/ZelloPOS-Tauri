@@ -132,7 +132,6 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
     capabilities: [
       "Koneksi printer thermal ESC/POS via Bluetooth, USB, atau LAN (TCP/IP)",
       "Atur header/footer struk dan uji cetak struk",
-      "Konfigurasi buka laci kas (Cash Drawer) otomatis atau manual",
       "Pengaturan dan uji pembacaan Barcode Scanner",
     ],
   },
@@ -144,7 +143,7 @@ export const POS_MENU_META: Record<PosMenuId, PosMenuMeta> = {
     capabilities: [
       "Manajemen pengguna untuk peran Kasir, Supervisor, dan Admin",
       "Pengaturan PIN cepat untuk login kasir dan otorisasi supervisor",
-      "Pembatasan akses void, refund, diskon besar, dan buka laci manual",
+      "Pembatasan akses void, refund, dan diskon besar",
     ],
   },
   pengaturan: {

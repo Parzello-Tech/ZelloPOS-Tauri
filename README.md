@@ -190,7 +190,6 @@ File: `src-tauri/src/lib.rs`
 ### Yang belum ada di layer Rust
 - Database lokal **SQLite** (`rusqlite` / `tauri-plugin-sql`).
 - Komunikasi **Bluetooth ESC/POS** & **USB direct raw**.
-- Perintah buka **Cash Drawer** otomatis/manual.
 - Background worker **Sync Queue** (deteksi jaringan + retry + exponential backoff).
 - Penyimpanan kredensial/token aman (OS keyring / secure storage).
 - Native **Google OAuth** deep-link callback handler.
@@ -238,7 +237,7 @@ Data wilayah Indonesia disimpan secara statis di [`src/lib/indonesia-wilayah.jso
 - ⬜ **Halaman Auth pelengkap**: Reset Password (tujuan link email), Verifikasi Email/OTP, Verifikasi 2FA, Layar Kunci / Input PIN Kasir, Callback OAuth.
 - ⬜ **Sinkronisasi Nyata (`sync_queue`)**: `idempotency_key`, deteksi online/offline, retry dengan *exponential backoff*, resolusi konflik.
 - ⬜ **Manajemen Shift Kasir**: buka shift (modal awal), petty cash (kas masuk/keluar non-transaksi), tutup shift & laporan selisih kas.
-- ⬜ **Hardware Lanjutan**: printer Bluetooth, USB raw ESC/POS, perintah buka Cash Drawer.
+- ⬜ **Hardware Lanjutan**: USB raw ESC/POS direct.
 - ⬜ **Integrasi Outlet ↔ Data Toko**: memisahkan katalog, stok, transaksi, dan pengaturan berdasarkan `selectedStoreId`.
 - ⬜ **Ekspor File Nyata** (CSV/Excel/PDF via Tauri fs/dialog) dan **Billing/Langganan** nyata (Google Play Billing di Android).
 - ⬜ **Pengujian & Stabilisasi**: unit test, integration test, optimasi bundle size (code splitting), dan rilis installer desktop/APK.

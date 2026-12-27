@@ -1,6 +1,16 @@
 import * as React from "react"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import { toast } from "sonner"
+import {
+  cut,
+  feed,
+  line,
+  list_thermal_printers,
+  print_thermal_printer,
+  text,
+  title,
+  type PrinterInfo,
+} from "tauri-plugin-thermal-printer"
 import { PageAppBar } from "@/components/page-app-bar"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -38,9 +48,44 @@ import {
   ReceiptTextIcon,
   RefreshCwIcon,
   SaveIcon,
+  Trash2Icon,
   UsbIcon,
   WifiIcon,
 } from "lucide-react"
+
+function validatePrinterSettings(
+  settings: PosHardwareSettings
+): string | null {
+  if (settings.printerConnection === "USB") {
+    if (!settings.printerNameOrPort.trim()) {
+      return "Pilih atau tambahkan perangkat printer USB terlebih dahulu."
+    }
+    return null
+  }
+  if (settings.printerConnection === "LAN") {
+    const ip = settings.printerIp.trim()
+    if (!ip) {
+      return "Masukkan alamat IP printer LAN terlebih dahulu."
+    }
+    const ipv4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/
+    const hostname = /^[a-zA-Z0-9.-]+$/
+    if (!ipv4.test(ip) && !hostname.test(ip)) {
+      return "Format alamat IP atau host printer LAN tidak valid."
+    }
+    if (
+      !Number.isInteger(settings.printerPort) ||
+      settings.printerPort < 1 ||
+      settings.printerPort > 65535
+    ) {
+      return "Port printer LAN harus berupa angka antara 1 sampai 65535."
+    }
+    return null
+  }
+  if (!settings.printerBluetoothAddr.trim()) {
+    return "Pilih atau masukkan nama/alamat printer Bluetooth terlebih dahulu."
+  }
+  return null
+}
 
 const CONNECTION_OPTIONS: {
   id: PrinterConnectionType
@@ -65,6 +110,9 @@ export function PosHardwareView({
 }) {
   const [draft, setDraft] = React.useState<PosHardwareSettings>(hardware)
   const [detectedPrinters, setDetectedPrinters] = React.useState<string[]>([])
+  const [detectedBtPrinters, setDetectedBtPrinters] = React.useState<
+    PrinterInfo[]
+  >([])
   const [customPrinters, setCustomPrinters] = React.useState<string[]>(() => {
     const saved = localDb.readStoreScopedJson<string[]>(
       "custom_printers",
@@ -85,6 +133,7 @@ export function PosHardwareView({
   const [addDeviceOpen, setAddDeviceOpen] = React.useState(false)
   const [newDeviceName, setNewDeviceName] = React.useState("")
   const [scanning, setScanning] = React.useState(false)
+  const [scanningBt, setScanningBt] = React.useState(false)
   const [printing, setPrinting] = React.useState(false)
 
   const printerOptions = React.useMemo(() => {
@@ -128,9 +177,45 @@ export function PosHardwareView({
     }
   }, [])
 
-  React.useEffect(() => {
-    detectPrinters(false)
-  }, [detectPrinters])
+  const detectBluetoothPrinters = React.useCallback(async () => {
+    if (!isTauri()) {
+      toast.info(
+        "Deteksi printer Bluetooth tersedia di aplikasi native Tauri."
+      )
+      return
+    }
+    const ok = await ensureAndroidPermission("bluetooth")
+    if (!ok) {
+      toast.error(
+        "Izin Bluetooth belum diberikan. Aktifkan untuk memindai printer Bluetooth."
+      )
+      return
+    }
+    setScanningBt(true)
+    try {
+      const list = await list_thermal_printers()
+      const btOnly = list.filter((p) =>
+        p.interface_type.toLowerCase().includes("bluetooth")
+      )
+      const result = btOnly.length > 0 ? btOnly : list
+      setDetectedBtPrinters(result)
+      if (result.length === 0) {
+        toast.info("Tidak ada printer Bluetooth terpasang ditemukan.")
+      } else {
+        toast.success(`${result.length} printer Bluetooth ditemukan`)
+      }
+    } catch (err) {
+      toast.error(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Gagal mendeteksi printer Bluetooth"
+      )
+    } finally {
+      setScanningBt(false)
+    }
+  }, [])
 
   const handleAddDevice = () => {
     const name = newDeviceName.trim()
@@ -152,6 +237,23 @@ export function PosHardwareView({
     toast.success(`Printer "${name}" ditambahkan`)
   }
 
+  const handleDeleteCustomDevice = (name: string) => {
+    const nextCustom = customPrinters.filter((p) => p !== name)
+    setCustomPrinters(nextCustom)
+    localDb.writeStoreScopedJson("custom_printers", "default", nextCustom)
+    try {
+      localStorage.removeItem("tauri-pos-custom-printers")
+    } catch {
+      // Abaikan error localStorage
+    }
+    setDraft((prev) =>
+      prev.printerNameOrPort === name
+        ? { ...prev, printerNameOrPort: "" }
+        : prev
+    )
+    toast.success(`Printer "${name}" dihapus`)
+  }
+
   const isDirty = React.useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(hardware),
     [draft, hardware]
@@ -169,13 +271,33 @@ export function PosHardwareView({
 
   const handleSave = () => {
     if (!isDirty) return
-    onSaveHardware(draft)
+    if (draft.printerEnabled) {
+      const errorMsg = validatePrinterSettings(draft)
+      if (errorMsg) {
+        toast.error(errorMsg)
+        return
+      }
+    }
+    const normalized: PosHardwareSettings = {
+      ...draft,
+      printerNameOrPort: draft.printerNameOrPort.trim(),
+      printerIp: draft.printerIp.trim(),
+      printerBluetoothAddr: draft.printerBluetoothAddr.trim(),
+    }
+    setDraft(normalized)
+    onSaveHardware(normalized)
     toast.success("Pengaturan printer disimpan")
   }
 
   const handleDetectPrinters = () => detectPrinters(true)
 
   const handleTestPrint = async () => {
+    const errorMsg = validatePrinterSettings(draft)
+    if (errorMsg) {
+      toast.error(errorMsg)
+      return
+    }
+
     const sampleReceipt = [
       "TES CETAK PRINTER",
       "ZELLOPOS",
@@ -196,24 +318,42 @@ export function PosHardwareView({
     try {
       if (draft.printerConnection === "LAN") {
         await invoke("print_escpos_lan", {
-          ip: draft.printerIp,
+          ip: draft.printerIp.trim(),
           port: draft.printerPort,
           autoCut: draft.autoCut,
           text: sampleReceipt,
         })
         toast.success(
-          `Uji cetak terkirim ke ${draft.printerIp}:${draft.printerPort}`
+          `Uji cetak terkirim ke ${draft.printerIp.trim()}:${draft.printerPort}`
         )
       } else if (draft.printerConnection === "USB") {
         await invoke("print_raw_system", {
-          printerName: draft.printerNameOrPort,
+          printerName: draft.printerNameOrPort.trim(),
           text: sampleReceipt,
           autoCut: draft.autoCut,
         })
-        toast.success(`Uji cetak terkirim ke ${draft.printerNameOrPort}`)
+        toast.success(`Uji cetak terkirim ke ${draft.printerNameOrPort.trim()}`)
       } else {
-        toast.info(
-          "Bluetooth SPP membutuhkan plugin native mobile (mis. tauri-plugin-thermal-printer)."
+        const sections = [
+          title("TES CETAK PRINTER", { align: "center" }),
+          text("ZELLOPOS", { align: "center", bold: true }),
+          line("-"),
+          text(`Koneksi: ${draft.printerConnection}`),
+          text(`Kertas : ${draft.paperWidth}`),
+          text(new Date().toLocaleString("id-ID")),
+          line("-"),
+          text("Printer siap digunakan.", { align: "center" }),
+          feed(2),
+          ...(draft.autoCut ? [cut("partial", 1)] : []),
+        ]
+        await print_thermal_printer({
+          printer: draft.printerBluetoothAddr.trim(),
+          paper_size: draft.paperWidth === "80mm" ? "Mm80" : "Mm58",
+          options: { code_page: 0 },
+          sections,
+        })
+        toast.success(
+          `Uji cetak Bluetooth terkirim ke ${draft.printerBluetoothAddr.trim()}`
         )
       }
     } catch (err) {
@@ -387,7 +527,7 @@ export function PosHardwareView({
               <SelectContent>
                 {printerOptions.length === 0 ? (
                   <SelectItem value="__empty__" disabled>
-                    Belum ada printer terdeteksi
+                    Klik &quot;Deteksi&quot; untuk memindai printer
                   </SelectItem>
                 ) : (
                   printerOptions.map((name) => (
@@ -408,6 +548,51 @@ export function PosHardwareView({
               <PlusIcon className="size-4 stroke-[2.2]" />
               Add Device
             </Button>
+
+            {customPrinters.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <p className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+                  Perangkat Manual
+                </p>
+                <div className="space-y-1.5">
+                  {customPrinters.map((name) => {
+                    const isSelected = draft.printerNameOrPort === name
+                    return (
+                      <div
+                        key={name}
+                        className={cn(
+                          "flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2 text-[12.5px]",
+                          isSelected
+                            ? "border-[#B5E354] bg-[#F2FBE0]/70 font-bold text-neutral-950 dark:border-lime-500/40 dark:bg-lime-500/10 dark:text-lime-200"
+                            : "border-neutral-200/80 bg-neutral-50/60 font-medium text-neutral-700 dark:border-border dark:bg-muted/40 dark:text-foreground"
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              printerNameOrPort: name,
+                            }))
+                          }
+                          className="min-w-0 flex-1 truncate text-left"
+                        >
+                          {name}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCustomDevice(name)}
+                          aria-label={`Hapus printer ${name}`}
+                          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                        >
+                          <Trash2Icon className="size-3.5" />
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -443,8 +628,49 @@ export function PosHardwareView({
         )}
 
         {draft.printerConnection === "Bluetooth" && (
-          <div className="space-y-1.5">
-            <Label htmlFor="printer-bt">Alamat Perangkat</Label>
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="printer-bt">Alamat / Nama Perangkat</Label>
+              <button
+                type="button"
+                disabled={scanningBt}
+                onClick={() => void detectBluetoothPrinters()}
+                className="inline-flex items-center gap-1 text-[12px] font-bold text-[#6FA800] hover:underline disabled:opacity-50 dark:text-lime-400"
+              >
+                {scanningBt ? (
+                  <Loader2Icon className="size-3.5 animate-spin" />
+                ) : (
+                  <RefreshCwIcon className="size-3.5" />
+                )}
+                <span>Deteksi</span>
+              </button>
+            </div>
+
+            {detectedBtPrinters.length > 0 && (
+              <Select
+                value={draft.printerBluetoothAddr}
+                onValueChange={(val) => {
+                  if (val) {
+                    setDraft((prev) => ({
+                      ...prev,
+                      printerBluetoothAddr: val,
+                    }))
+                  }
+                }}
+              >
+                <SelectTrigger className="w-full rounded-[14px] px-3.5 text-sm font-semibold data-[size=default]:h-11">
+                  <SelectValue placeholder="Pilih printer Bluetooth..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {detectedBtPrinters.map((p) => (
+                    <SelectItem key={p.identifier} value={p.identifier}>
+                      {p.name || p.identifier}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
             <Input
               id="printer-bt"
               value={draft.printerBluetoothAddr}
@@ -454,10 +680,11 @@ export function PosHardwareView({
                   printerBluetoothAddr: e.target.value,
                 }))
               }
+              placeholder="Contoh: 00:11:22:33:44:55 atau nama printer"
               className="h-11 rounded-[14px] font-mono"
             />
             <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-              Bluetooth SPP aktif lewat plugin Android (`tauri-plugin-thermal-printer`).
+              Terhubung ke plugin native `tauri-plugin-thermal-printer` (Bluetooth SPP).
             </p>
           </div>
         )}
@@ -535,7 +762,7 @@ export function PosHardwareView({
           type="button"
           variant="outline"
           disabled={!draft.printerEnabled || printing}
-          onClick={handleTestPrint}
+          onClick={() => void handleTestPrint()}
           className="h-12 rounded-[14px] font-bold"
         >
           {printing ? (
@@ -545,42 +772,6 @@ export function PosHardwareView({
           )}
           Uji Cetak
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!draft.drawerEnabled || !isTauri()}
-          onClick={() => {
-            const target =
-              draft.printerConnection === "LAN"
-                ? draft.printerIp
-                : draft.printerNameOrPort
-            if (!target) {
-              toast.error("Pilih printer/IP tujuan terlebih dahulu.")
-              return
-            }
-            void invoke("open_cash_drawer", {
-              connection: draft.printerConnection,
-              target,
-              port: draft.printerPort,
-              pin: draft.drawerPin === "pin5" ? 5 : 2,
-            })
-              .then(() => toast.success("Sinyal buka laci kas (ESC p) dikirim"))
-              .catch((err) =>
-                toast.error(
-                  typeof err === "string"
-                    ? err
-                    : err instanceof Error
-                      ? err.message
-                      : "Gagal membuka laci kas"
-                )
-              )
-          }}
-          className="h-12 rounded-[14px] font-bold"
-        >
-          Buka Laci Kas
-        </Button>
-      </div>
-      <div className="pt-1">
         <Button
           type="button"
           disabled={!isDirty}
