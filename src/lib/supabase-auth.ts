@@ -55,9 +55,13 @@ export async function signUpWithEmail(
 }
 
 export const OAUTH_DEEP_LINK_REDIRECT = "com.parzello.pos://auth/callback"
+export const WEB_APP_REDIRECT_URL =
+  (import.meta.env.VITE_APP_URL as string | undefined)
+    ?.trim()
+    .replace(/\/+$/, "") || "https://zellopos.vercel.app"
 
 export function getOAuthRedirectUrl(): string {
-  return isTauriRuntime() ? OAUTH_DEEP_LINK_REDIRECT : window.location.origin
+  return isTauriRuntime() ? OAUTH_DEEP_LINK_REDIRECT : `${WEB_APP_REDIRECT_URL}/`
 }
 
 export async function signInWithGoogle() {
