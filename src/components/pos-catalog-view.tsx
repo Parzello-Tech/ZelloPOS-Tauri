@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
+import { registerBackHandler } from "@/lib/back-handler"
 import { generateUuid } from "@/lib/local-db"
 import {
   archiveProductWithSync,
@@ -275,6 +276,63 @@ export function PosCatalogView({
     "search" | "form-barcode" | null
   >(null)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+
+  React.useEffect(() => {
+    return registerBackHandler(() => {
+      if (cameraMode) {
+        setCameraMode(null)
+        return true
+      }
+      if (barcodeProduct) {
+        setBarcodeProduct(null)
+        return true
+      }
+      if (confirmDeleteProduct) {
+        setConfirmDeleteProduct(null)
+        return true
+      }
+      if (confirmDeleteCategory) {
+        setConfirmDeleteCategory(null)
+        return true
+      }
+      if (confirmDiscardOpen) {
+        setConfirmDiscardOpen(false)
+        return true
+      }
+      if (categoryDrawerMode) {
+        setCategoryDrawerMode(null)
+        return true
+      }
+      if (subPage === "product-form") {
+        if (JSON.stringify(form) !== initialFormSnapshot) {
+          setConfirmDiscardOpen(true)
+        } else {
+          setSubPage("list")
+        }
+        return true
+      }
+      if (subPage === "categories") {
+        if (onCategoriesBack) {
+          onCategoriesBack()
+        } else {
+          setSubPage("list")
+        }
+        return true
+      }
+      return false
+    })
+  }, [
+    cameraMode,
+    barcodeProduct,
+    confirmDeleteProduct,
+    confirmDeleteCategory,
+    confirmDiscardOpen,
+    categoryDrawerMode,
+    subPage,
+    form,
+    initialFormSnapshot,
+    onCategoriesBack,
+  ])
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]

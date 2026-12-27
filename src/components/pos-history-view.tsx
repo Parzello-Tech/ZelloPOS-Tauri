@@ -183,6 +183,7 @@ import {
   type AnalyticsRangeKey,
   type PosReportSummary,
 } from "@/lib/analytics-service"
+import { registerBackHandler } from "@/lib/back-handler"
 import { localDb } from "@/lib/local-db-store"
 import { type PosUser } from "@/lib/pos-users"
 import { adjustProductStockWithSync } from "@/lib/stock-service"
@@ -198,7 +199,7 @@ export function PosHistoryView({
   setProducts,
   users = [],
   storeId = "default",
-  storeName = "Tauri POS",
+  storeName = "ZelloPOS",
   storeLogoUrl,
   receiptSettings = DEFAULT_RECEIPT_SETTINGS,
   hardware,
@@ -560,6 +561,20 @@ export function PosHistoryView({
   }, [selectedTx, onDetailModeChange])
 
   React.useEffect(() => {
+    return registerBackHandler(() => {
+      if (receiptOpen) {
+        setReceiptOpen(false)
+        return true
+      }
+      if (selectedTx) {
+        setSelectedTx(null)
+        return true
+      }
+      return false
+    })
+  }, [receiptOpen, selectedTx])
+
+  React.useEffect(() => {
     return () => {
       onDetailModeChange?.(false)
     }
@@ -759,7 +774,7 @@ export function PosHistoryView({
         ? siteBase.startsWith("http")
           ? siteBase
           : `https://${siteBase}`
-        : `TAURIPOS:${selectedTx.uuid}:${selectedTx.amount}`
+        : `ZELLOPOS:${selectedTx.uuid}:${selectedTx.amount}`
     const receiptText = [
       displayStore,
       receiptSettings.showAddress ? receiptSettings.storeAddress : "",
@@ -783,7 +798,7 @@ export function PosHistoryView({
       receiptSettings.freeSection.trim(),
       receiptSettings.website.trim(),
       receiptSettings.showFooterMessage ? receiptSettings.footerMessage : "",
-      receiptSettings.showWatermark ? "Powered by TauriPOS" : "",
+      receiptSettings.showWatermark ? "Powered by ZelloPOS" : "",
     ]
       .filter(Boolean)
       .join("\n")
@@ -933,7 +948,7 @@ export function PosHistoryView({
       if (receiptSettings.showWatermark) {
         ctx.fillStyle = "#737373"
         ctx.font = "700 16px system-ui, -apple-system, sans-serif"
-        ctx.fillText("Powered by TauriPOS", width / 2, y)
+        ctx.fillText("Powered by ZelloPOS", width / 2, y)
       }
 
       const blob = await new Promise<Blob>((resolve, reject) => {
@@ -1206,7 +1221,7 @@ export function PosHistoryView({
               )}
             {receiptSettings.showWatermark && (
               <p className="text-[11px] font-bold text-neutral-600 dark:text-muted-foreground">
-                Powered by TauriPOS
+                Powered by ZelloPOS
               </p>
             )}
           </div>

@@ -177,7 +177,7 @@ export function PosHardwareView({
   const handleTestPrint = async () => {
     const sampleReceipt = [
       "TES CETAK PRINTER",
-      "TAURI POS",
+      "ZELLOPOS",
       "------------------------",
       `Koneksi: ${draft.printerConnection}`,
       `Kertas : ${draft.paperWidth}`,

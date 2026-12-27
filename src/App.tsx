@@ -16,6 +16,7 @@ import { PullToRefresh } from "@/components/pull-to-refresh";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -23,6 +24,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
+import {
+  dispatchSubPageBack,
+  exitNativeApp,
+  isAndroidNativeApp,
+  tryCloseOpenOverlay,
+} from "@/lib/back-handler";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -374,6 +389,8 @@ export function App() {
     setAuthEmail("");
     setNeedsPasswordSetup(false);
     setAuthScreen("login");
+    navHistoryRef.current = [];
+    setActiveMenu("dashboard");
     try {
       localStorage.removeItem("tauri-pos-authenticated");
       localStorage.removeItem("tauri-pos-selected-store-id");
@@ -501,19 +518,30 @@ export function App() {
     };
   }, []);
   const navHistoryRef = useRef<PosMenuId[]>([]);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [isTxDetailOpen, setIsTxDetailOpen] = useState(false);
   const [historyViewState, setHistoryViewState] = useState<{
     txId: string | null;
     receiptOpen: boolean;
   }>({ txId: null, receiptOpen: false });
 
+  const pushBrowserHistory = (menu: PosMenuId) => {
+    try {
+      window.history.pushState({ zelloGuard: true, menu }, "");
+    } catch {
+      // Abaikan jika WebView membatasi history API
+    }
+  };
+
   const navigateTo = (nextId: PosMenuId) => {
     if (nextId === activeMenu) return;
-    navHistoryRef.current = [...navHistoryRef.current.slice(-19), activeMenu];
+    navHistoryRef.current = [...navHistoryRef.current.slice(-29), activeMenu];
+    pushBrowserHistory(nextId);
     setActiveMenu(nextId);
   };
 
   const goBack = () => {
+    if (dispatchSubPageBack()) return;
     const stack = navHistoryRef.current;
     if (stack.length === 0) {
       setActiveMenu("dashboard");
@@ -522,6 +550,101 @@ export function App() {
     const target = stack[stack.length - 1];
     navHistoryRef.current = stack.slice(0, -1);
     setActiveMenu(target === activeMenu ? "dashboard" : target);
+  };
+
+  const handleGlobalBackRef = useRef<() => boolean>(() => false);
+  handleGlobalBackRef.current = () => {
+    // 1. Jika dialog konfirmasi keluar sedang terbuka, tutup saja
+    if (exitConfirmOpen) {
+      setExitConfirmOpen(false);
+      return true;
+    }
+    // 2. Tutup dialog / drawer / sheet / menu yang sedang terbuka
+    if (tryCloseOpenOverlay()) {
+      return true;
+    }
+    // 3. Tutup sub-halaman aktif (Struk -> Detail -> List, Form Produk -> Katalog, dll.)
+    if (dispatchSubPageBack()) {
+      return true;
+    }
+    // 4. Alur Auth
+    if (!isAuthenticated) {
+      if (authScreen !== "login") {
+        setAuthScreen("login");
+        return true;
+      }
+      setExitConfirmOpen(true);
+      return true;
+    }
+    // 5. Setup password atau Pilih Toko (root screen)
+    if (needsPasswordSetup || !selectedStoreId) {
+      setExitConfirmOpen(true);
+      return true;
+    }
+    // 6. Kembali ke halaman sebelumnya di riwayat navigasi
+    const stack = navHistoryRef.current;
+    if (stack.length > 0) {
+      const target = stack[stack.length - 1];
+      navHistoryRef.current = stack.slice(0, -1);
+      setActiveMenu(target === activeMenu ? "dashboard" : target);
+      return true;
+    }
+    // 7. Jika bukan Dashboard, kembali ke Dashboard dulu
+    if (activeMenu !== "dashboard") {
+      setActiveMenu("dashboard");
+      return true;
+    }
+    // 8. Sudah di Dashboard (root) -> tampilkan konfirmasi keluar
+    setExitConfirmOpen(true);
+    return true;
+  };
+
+  useEffect(() => {
+    // Daftarkan callback global untuk tombol Back native Android (MainActivity.kt)
+    window.__zelloHandleBack = () => handleGlobalBackRef.current();
+
+    // Siapkan entry sentinel pada History API agar tombol back browser/WebView tidak langsung keluar
+    try {
+      if (!window.history.state?.zelloGuard) {
+        window.history.replaceState({ zelloGuard: true, menu: "root" }, "");
+        window.history.pushState({ zelloGuard: true, menu: "active" }, "");
+      }
+    } catch {
+      // Abaikan
+    }
+
+    const onPopState = () => {
+      handleGlobalBackRef.current();
+      try {
+        window.history.pushState({ zelloGuard: true, menu: "active" }, "");
+      } catch {
+        // Abaikan
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      if (window.__zelloHandleBack) {
+        delete window.__zelloHandleBack;
+      }
+    };
+  }, []);
+
+  const handleConfirmExit = () => {
+    setExitConfirmOpen(false);
+    if (exitNativeApp()) return;
+    if (isTauriRuntime()) {
+      void import("@tauri-apps/api/window")
+        .then(({ getCurrentWindow }) => getCurrentWindow().close())
+        .catch(() => {
+          window.close();
+        });
+      return;
+    }
+    if (!isAndroidNativeApp()) {
+      window.close();
+    }
   };
   const [catalogInitialSubPage, setCatalogInitialSubPage] = useState<
     "list" | "categories"
@@ -1248,6 +1371,36 @@ export function App() {
       <Toaster position="top-right" />
     </TooltipProvider>
       )}
+      <Drawer open={exitConfirmOpen} onOpenChange={setExitConfirmOpen}>
+        <DrawerContent>
+          <DrawerHeader className="text-left">
+            <DrawerTitle className="text-[18px] font-extrabold tracking-tight">
+              Keluar dari ZelloPOS?
+            </DrawerTitle>
+            <DrawerDescription className="text-[13.5px] leading-relaxed">
+              Apakah Anda yakin ingin keluar dari aplikasi? Data transaksi yang
+              belum tersinkron tetap tersimpan aman di perangkat.
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerFooter className="grid grid-cols-2 gap-2.5 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setExitConfirmOpen(false)}
+              className="h-11 rounded-[14px] font-bold"
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirmExit}
+              className="h-11 rounded-[14px] bg-red-600 font-bold text-white hover:bg-red-700"
+            >
+              Keluar
+            </Button>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
     </ThemeProvider>
   );
 }

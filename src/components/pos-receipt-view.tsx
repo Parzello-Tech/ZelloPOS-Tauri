@@ -282,7 +282,7 @@ export function PosReceiptView({
     if (site) {
       return site.startsWith("http") ? site : `https://${site}`
     }
-    return `TAURIPOS:${(settings.receiptPrefix.trim() || "INV")}PREVIEW`
+    return `ZELLOPOS:${(settings.receiptPrefix.trim() || "INV")}PREVIEW`
   }, [settings.website, settings.receiptPrefix])
   const [draft, setDraft] = React.useState<PosReceiptSettings>(settings)
   const [mobileTab, setMobileTab] = React.useState<"editor" | "preview">(
@@ -430,7 +430,7 @@ export function PosReceiptView({
       draft.freeSection.trim(),
       draft.website.trim(),
       draft.showFooterMessage ? draft.footerMessage : "",
-      draft.showWatermark ? "Powered by TauriPOS" : "",
+      draft.showWatermark ? "Powered by ZelloPOS" : "",
     ]
       .filter(Boolean)
       .join("\n")
@@ -786,8 +786,8 @@ export function PosReceiptView({
                 }
                 setDraft((p) => ({ ...p, showWatermark }))
               }}
-              label="Tampilkan Watermark TauriPOS"
-              description='Tulisan "Powered by TauriPOS" di bawah struk.'
+              label="Tampilkan Watermark ZelloPOS"
+              description='Tulisan "Powered by ZelloPOS" di bawah struk.'
               badge={
                 isPaidPlan ? (
                   <span className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
@@ -1087,7 +1087,7 @@ export function PosReceiptView({
                 )}
                 {draft.showWatermark && (
                   <p className="text-[10px] text-neutral-400">
-                    Powered by TauriPOS
+                    Powered by ZelloPOS
                   </p>
                 )}
               </div>

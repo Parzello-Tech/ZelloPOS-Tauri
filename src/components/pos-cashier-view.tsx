@@ -671,7 +671,7 @@ export function PosCashierView({
     const hwNotes: string[] = []
     if (autoPrint && hardware?.printerEnabled && isTauri()) {
       const receiptText = [
-        storeSettings.storeName || "Tauri POS",
+        storeSettings.storeName || "ZelloPOS",
         storeSettings.address || "",
         storeSettings.phone ? `Telp: ${storeSettings.phone}` : "",
         "------------------------",

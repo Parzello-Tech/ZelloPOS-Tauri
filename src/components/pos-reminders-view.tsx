@@ -96,13 +96,13 @@ export function PosRemindersView({
       "Notification" in window
     ) {
       if (Notification.permission === "granted") {
-        new Notification("Tauri POS — Notifikasi Uji", {
+        new Notification("ZelloPOS — Notifikasi Uji", {
           body: `Pengingat stok rendah (ambang ≤ ${draft.lowStockThreshold}) & laporan harian aktif.`,
         })
       } else if (Notification.permission === "default") {
         void Notification.requestPermission().then((perm) => {
           if (perm === "granted") {
-            new Notification("Tauri POS — Notifikasi Uji", {
+            new Notification("ZelloPOS — Notifikasi Uji", {
               body: `Pengingat stok rendah (ambang ≤ ${draft.lowStockThreshold}) & laporan harian aktif.`,
             })
           }

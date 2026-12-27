@@ -250,7 +250,7 @@ export function AppSidebar({
   onLogout?: () => void
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
-  const primaryOutlet = storeName?.trim() || "Tauri POS"
+  const primaryOutlet = storeName?.trim() || "ZelloPOS"
   const activeSub = React.useMemo(() => {
     if (!storeId) return null
     return localDb.readStoreScopedJson<{

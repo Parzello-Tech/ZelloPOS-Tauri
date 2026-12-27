@@ -87,7 +87,7 @@ export function PosMenuView({
   onSwitchStore?: (outlet: PosOutletItem) => void
   onLogout?: () => void
 }) {
-  const primaryOutlet = storeName?.trim() || "Tauri POS"
+  const primaryOutlet = storeName?.trim() || "ZelloPOS"
   const [storedOutlets, setStoredOutlets] = React.useState<PosOutletItem[]>(() => {
     try {
       const saved = localStorage.getItem("tauri-pos-outlets")
@@ -435,7 +435,7 @@ export function PosMenuView({
         </button>
 
         <p className="text-center text-[12px] font-bold tracking-tight text-neutral-900 dark:text-muted-foreground">
-          Tauri POS &bull; Versi 0.1.0
+          ZelloPOS &bull; Versi 0.1.0
         </p>
       </div>
     </div>
