@@ -1,4 +1,5 @@
 import * as React from "react"
+import { invoke, isTauri } from "@tauri-apps/api/core"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 import { PageAppBar } from "@/components/page-app-bar"
@@ -468,6 +469,61 @@ export function PosReportsView({
     window.print()
   }
 
+  const handleNativeExportCsv = async () => {
+    if (!isTauri()) {
+      handleExportActiveCsv()
+      return
+    }
+    const toastId = toast.loading("Mengekspor transaksi dari SQLite...")
+    try {
+      const res = await invoke<{ path: string; rows: number }>(
+        "export_transactions_csv",
+        {
+          storeId,
+          dateFrom: null,
+          dateTo: null,
+          outputPath: null,
+        }
+      )
+      toast.success(
+        `${res.rows.toLocaleString("id-ID")} transaksi diekspor ke ${res.path}`,
+        { id: toastId }
+      )
+    } catch (err) {
+      toast.error(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Gagal ekspor CSV native",
+        { id: toastId }
+      )
+    }
+  }
+
+  const handleNativeBackupDb = async () => {
+    if (!isTauri()) {
+      toast.info("Backup database SQLite hanya tersedia di aplikasi native.")
+      return
+    }
+    const toastId = toast.loading("Membuat backup database SQLite...")
+    try {
+      const path = await invoke<string>("backup_sqlite_db", {
+        outputPath: null,
+      })
+      toast.success(`Backup database disimpan ke ${path}`, { id: toastId })
+    } catch (err) {
+      toast.error(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Gagal backup database",
+        { id: toastId }
+      )
+    }
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pb-8 lg:px-6">
       <PageAppBar
@@ -544,6 +600,24 @@ export function PosReportsView({
             <FileSpreadsheetIcon className="size-3.5 text-[#6FA800]" />
             <span>Ekspor CSV</span>
           </button>
+          {isTauri() && (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleNativeExportCsv()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+              >
+                <span>Ekspor Raw DB</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleNativeBackupDb()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+              >
+                <span>Backup DB</span>
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={handlePrintPdf}

@@ -704,6 +704,7 @@ export function PosCashierView({
             ? invoke("print_raw_system", {
                 printerName: hardware.printerNameOrPort,
                 text: receiptText,
+                autoCut: hardware.autoCut,
               })
             : null
 
@@ -719,11 +720,29 @@ export function PosCashierView({
 
     if (
       autoDrawer &&
+      hardware?.drawerEnabled &&
+      isTauri() &&
       (paymentMode === "tunai" ||
         (paymentMode === "split" &&
           splitLines.some((s) => s.method === "Tunai" && s.amount > 0)))
     ) {
-      hwNotes.push("Laci kas (butuh plugin ESC p)")
+      const target =
+        hardware.printerConnection === "LAN"
+          ? hardware.printerIp
+          : hardware.printerNameOrPort
+      if (target) {
+        hwNotes.push("Membuka laci kas")
+        void invoke("open_cash_drawer", {
+          connection: hardware.printerConnection,
+          target,
+          port: hardware.printerPort,
+          pin: hardware.drawerPin === "pin5" ? 5 : 2,
+        }).catch((err) => {
+          toast.error(
+            `Gagal membuka laci kas: ${typeof err === "string" ? err : err instanceof Error ? err.message : "Error drawer"}`
+          )
+        })
+      }
     }
 
     clearCart()

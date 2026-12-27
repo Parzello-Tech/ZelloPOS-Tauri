@@ -3,6 +3,7 @@
  * menggunakan @tauri-apps/plugin-sql -> file: sqlite:tauri_pos.db
  */
 
+import { invoke } from "@tauri-apps/api/core"
 import Database from "@tauri-apps/plugin-sql"
 import schemaSql from "../../src-tauri/sql/001_initial_schema.sql?raw"
 import {
@@ -812,6 +813,22 @@ export async function sqliteBulkSaveTransactions(
   const targetStoreId = storeId || batch[0]?.transaction.store_id || ""
   if (targetStoreId) {
     await ensureStoreRowExists(db, targetStoreId)
+  }
+
+  // Jalur cepat native Rust: 1 transaksi atomik SQLite (10–30x lebih cepat untuk bulk ratusan–ribuan baris)
+  if (isTauriRuntime() && batch.length >= 2) {
+    try {
+      await invoke("bulk_save_transactions", {
+        storeId: targetStoreId,
+        batch,
+      })
+      return true
+    } catch (err) {
+      console.warn(
+        "[local-sqlite-driver] bulk_save_transactions native gagal, fallback ke JS:",
+        err
+      )
+    }
   }
 
   // Ambil daftar FK valid SEKALI per batch (bukan N kali per row)

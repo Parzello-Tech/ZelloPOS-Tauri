@@ -208,6 +208,7 @@ export function PosHardwareView({
         await invoke("print_raw_system", {
           printerName: draft.printerNameOrPort,
           text: sampleReceipt,
+          autoCut: draft.autoCut,
         })
         toast.success(`Uji cetak terkirim ke ${draft.printerNameOrPort}`)
       } else {
@@ -546,10 +547,46 @@ export function PosHardwareView({
         </Button>
         <Button
           type="button"
+          variant="outline"
+          disabled={!draft.drawerEnabled || !isTauri()}
+          onClick={() => {
+            const target =
+              draft.printerConnection === "LAN"
+                ? draft.printerIp
+                : draft.printerNameOrPort
+            if (!target) {
+              toast.error("Pilih printer/IP tujuan terlebih dahulu.")
+              return
+            }
+            void invoke("open_cash_drawer", {
+              connection: draft.printerConnection,
+              target,
+              port: draft.printerPort,
+              pin: draft.drawerPin === "pin5" ? 5 : 2,
+            })
+              .then(() => toast.success("Sinyal buka laci kas (ESC p) dikirim"))
+              .catch((err) =>
+                toast.error(
+                  typeof err === "string"
+                    ? err
+                    : err instanceof Error
+                      ? err.message
+                      : "Gagal membuka laci kas"
+                )
+              )
+          }}
+          className="h-12 rounded-[14px] font-bold"
+        >
+          Buka Laci Kas
+        </Button>
+      </div>
+      <div className="pt-1">
+        <Button
+          type="button"
           disabled={!isDirty}
           onClick={handleSave}
           className={cn(
-            "h-12 rounded-[14px] font-bold",
+            "h-12 w-full rounded-[14px] font-bold",
             isDirty
               ? "bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A]"
               : "cursor-not-allowed bg-neutral-200 text-neutral-400 hover:bg-neutral-200 dark:bg-muted dark:text-muted-foreground"
