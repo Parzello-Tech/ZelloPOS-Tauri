@@ -1,26 +1,41 @@
 import * as React from "react"
+import { CachedImage } from "@/components/cached-image"
 import { Input } from "@/components/ui/input"
+import { Drawer, DrawerClose, DrawerContent } from "@/components/ui/drawer"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer"
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { ensureAndroidPermission } from "@/lib/android-permissions"
+import { isAndroidNativeApp } from "@/lib/back-handler"
+import { formatRupiah } from "@/lib/pos-catalog"
+import { cn } from "@/lib/utils"
 import {
   AlertTriangleIcon,
+  ArrowLeftRightIcon,
+  CheckIcon,
+  FlashlightIcon,
+  MinusIcon,
+  PackageIcon,
+  PlusIcon,
   ScanBarcodeIcon,
-  SwitchCameraIcon,
   XIcon,
 } from "lucide-react"
+import { toast } from "sonner"
+
+export interface BarcodeSessionItem {
+  key: string
+  name: string
+  subtitle?: string
+  image?: string
+  unitPrice: number
+  qty: number
+}
 
 interface DetectedBarcode {
   rawValue?: string
@@ -44,10 +59,18 @@ export function BarcodeCameraSheet({
   open,
   onOpenChange,
   onDetected,
+  title = "Scan SKU / Barcode",
+  showSessionPanel = false,
+  sessionItems = [],
+  onUpdateSessionQty,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onDetected: (code: string) => void
+  title?: string
+  showSessionPanel?: boolean
+  sessionItems?: BarcodeSessionItem[]
+  onUpdateSessionQty?: (key: string, delta: number) => void
 }) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
   const streamRef = React.useRef<MediaStream | null>(null)
@@ -59,12 +82,19 @@ export function BarcodeCameraSheet({
 
   const [cameras, setCameras] = React.useState<MediaDeviceInfo[]>([])
   const [selectedDeviceId, setSelectedDeviceId] = React.useState<string>("")
-  const [activeDeviceId, setActiveDeviceId] = React.useState<string>("")
   const [cameraError, setCameraError] = React.useState<string | null>(null)
   const [isDetectorSupported, setIsDetectorSupported] = React.useState(true)
   const [lastCode, setLastCode] = React.useState<string | null>(null)
   const [manualCode, setManualCode] = React.useState("")
   const [cameraRetryTick, setCameraRetryTick] = React.useState(0)
+  const [torchOn, setTorchOn] = React.useState(false)
+  const isAndroid = React.useMemo(
+    () =>
+      isAndroidNativeApp() ||
+      (typeof navigator !== "undefined" &&
+        /android/i.test(navigator.userAgent)),
+    []
+  )
 
   React.useEffect(() => {
     onDetectedRef.current = onDetected
@@ -78,30 +108,66 @@ export function BarcodeCameraSheet({
     if (videoRef.current) {
       videoRef.current.srcObject = null
     }
+    setTorchOn(false)
   }, [])
 
-  const triggerCode = React.useCallback(
-    (code: string) => {
-      const trimmed = code.trim()
-      if (!trimmed) return
-      const now = Date.now()
-      if (
-        lastScanRef.current.code === trimmed &&
-        now - lastScanRef.current.time < 1500
-      ) {
+  const handleToggleTorch = React.useCallback(async () => {
+    const track = streamRef.current?.getVideoTracks?.()[0]
+    if (!track) {
+      toast.info("Kamera belum aktif")
+      return
+    }
+    try {
+      const capabilities = track.getCapabilities?.() as
+        | (MediaTrackCapabilities & { torch?: boolean })
+        | undefined
+      if (capabilities && !capabilities.torch) {
+        toast.info("Lampu flash tidak didukung di perangkat ini")
         return
       }
-      lastScanRef.current = { code: trimmed, time: now }
-      setLastCode(trimmed)
-      onDetectedRef.current(trimmed)
-    },
-    []
-  )
+      const next = !torchOn
+      await track.applyConstraints({
+        advanced: [{ torch: next } as MediaTrackConstraintSet],
+      })
+      setTorchOn(next)
+    } catch {
+      toast.info("Lampu flash tidak tersedia di kamera ini")
+    }
+  }, [torchOn])
+
+  const handleSwitchCamera = React.useCallback(() => {
+    if (cameras.length < 2) {
+      toast.info("Hanya 1 kamera tersedia")
+      return
+    }
+    const currentIdx = cameras.findIndex(
+      (c) => c.deviceId === selectedDeviceId
+    )
+    const nextIdx = (currentIdx + 1) % cameras.length
+    setSelectedDeviceId(cameras[nextIdx].deviceId)
+  }, [cameras, selectedDeviceId])
+
+  const triggerCode = React.useCallback((code: string) => {
+    const trimmed = code.trim()
+    if (!trimmed) return
+    const now = Date.now()
+    if (
+      lastScanRef.current.code === trimmed &&
+      now - lastScanRef.current.time < 1500
+    ) {
+      return
+    }
+    lastScanRef.current = { code: trimmed, time: now }
+    setLastCode(trimmed)
+    onDetectedRef.current(trimmed)
+  }, [])
 
   React.useEffect(() => {
     if (!open) {
       stopCamera()
       setCameraError(null)
+      setLastCode(null)
+      setManualCode("")
       return
     }
 
@@ -147,14 +213,16 @@ export function BarcodeCameraSheet({
         const devices = await navigator.mediaDevices.enumerateDevices()
         const videoDevices = devices.filter((d) => d.kind === "videoinput")
         setCameras(videoDevices)
-        if (currentTrackDeviceId) {
-          setActiveDeviceId(currentTrackDeviceId)
-        } else if (videoDevices.length > 0) {
-          const rearCam =
-            videoDevices.find((d) =>
-              /back|rear|environment|belakang/i.test(d.label)
-            ) ?? videoDevices[videoDevices.length - 1]
-          setActiveDeviceId(rearCam.deviceId)
+        if (!selectedDeviceId) {
+          if (currentTrackDeviceId) {
+            setSelectedDeviceId(currentTrackDeviceId)
+          } else if (videoDevices.length > 0) {
+            const rearCam =
+              videoDevices.find((d) =>
+                /back|rear|environment|belakang/i.test(d.label)
+              ) ?? videoDevices[videoDevices.length - 1]
+            setSelectedDeviceId(rearCam.deviceId)
+          }
         }
 
         const Detector = window.BarcodeDetector
@@ -208,113 +276,301 @@ export function BarcodeCameraSheet({
     }
   }, [open, selectedDeviceId, stopCamera, triggerCode, cameraRetryTick])
 
+  const totalQty = React.useMemo(
+    () => sessionItems.reduce((sum, item) => sum + item.qty, 0),
+    [sessionItems]
+  )
+  const totalAmount = React.useMemo(
+    () => sessionItems.reduce((sum, item) => sum + item.unitPrice * item.qty, 0),
+    [sessionItems]
+  )
+
   return (
-    <Drawer showSwipeHandle open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
-        <DrawerHeader className="flex flex-row items-center justify-between px-4 pt-3 pb-2">
-          <DrawerTitle className="flex items-center gap-2 text-[17px] font-extrabold tracking-tight">
-            <ScanBarcodeIcon className="size-5 text-[#8CD600]" />
-            <span>Scan Barcode</span>
-          </DrawerTitle>
-          <DrawerClose
-            aria-label="Tutup"
-            className="flex size-8 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
-          >
-            <XIcon className="size-4" />
-          </DrawerClose>
-        </DrawerHeader>
-
-        <div className="space-y-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          {/* Viewport Kamera */}
-          <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[22px] bg-neutral-950">
-            {cameraError ? (
-              <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-xs text-white/80">
-                <AlertTriangleIcon className="size-7 text-amber-400" />
-                <p>{cameraError}</p>
-                <button
-                  type="button"
-                  onClick={() => setCameraRetryTick((n) => n + 1)}
-                  className="rounded-full bg-[#A3E60D] px-4 py-2 text-[12px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
-                >
-                  Izinkan Kamera
-                </button>
-              </div>
-            ) : (
-              <>
-                <video
-                  ref={videoRef}
-                  muted
-                  playsInline
-                  className="h-full w-full object-cover"
-                />
-                {/* Bingkai Scan Minimalis */}
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="relative h-32 w-56 rounded-2xl border-2 border-[#A3E60D]/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]">
-                    <span className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 bg-[#A3E60D]/80 shadow-[0_0_8px_#A3E60D]" />
-                  </div>
+    <Drawer showSwipeHandle={false} open={open} onOpenChange={onOpenChange}>
+      <DrawerContent className="flex h-[88dvh] max-h-[88dvh] flex-col overflow-hidden rounded-t-[28px] border-0 bg-[#0D100F] p-0 sm:mx-auto sm:max-w-md sm:border-x sm:border-border/40">
+        {/* Camera Viewport Section */}
+        <div className="relative min-h-[46%] flex-1 w-full overflow-hidden bg-[#0D100F]">
+          {cameraError ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-6 pb-8 text-center text-xs text-white/80">
+              <AlertTriangleIcon className="size-8 text-amber-400" />
+              <p className="max-w-[260px] leading-relaxed">{cameraError}</p>
+              <button
+                type="button"
+                onClick={() => setCameraRetryTick((n) => n + 1)}
+                className="rounded-full bg-[#A3E60D] px-5 py-2.5 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
+              >
+                Izinkan Kamera
+              </button>
+            </div>
+          ) : (
+            <>
+              <video
+                ref={videoRef}
+                muted
+                playsInline
+                className="h-full w-full object-cover"
+              />
+              {/* Viewfinder Cutout + Lime Corner Brackets + Animated Scan Line */}
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-5">
+                <div className="relative h-44 w-[72%] max-w-[290px] shadow-[0_0_0_9999px_rgba(0,0,0,0.48)]">
+                  {/* Top-Left Corner */}
+                  <span className="absolute top-0 left-0 h-7 w-7 border-t-[4px] border-l-[4px] border-[#9DE100]" />
+                  {/* Top-Right Corner */}
+                  <span className="absolute top-0 right-0 h-7 w-7 border-t-[4px] border-r-[4px] border-[#9DE100]" />
+                  {/* Bottom-Left Corner */}
+                  <span className="absolute bottom-0 left-0 h-7 w-7 border-b-[4px] border-l-[4px] border-[#9DE100]" />
+                  {/* Bottom-Right Corner */}
+                  <span className="absolute right-0 bottom-0 h-7 w-7 border-r-[4px] border-b-[4px] border-[#9DE100]" />
+                  {/* Glowing Horizontal Laser Line */}
+                  <span className="animate-barcode-scan-line absolute inset-x-2 h-[3px] rounded-full bg-[#9DE100] shadow-[0_0_12px_2px_rgba(157,225,0,0.85)]" />
                 </div>
-                {lastCode && (
-                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 font-mono text-[11px] font-semibold text-[#B8F226] backdrop-blur-sm">
-                    {lastCode}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {!isDetectorSupported && !cameraError && (
-            <p className="text-center text-[11.5px] text-amber-600 dark:text-amber-400">
-              Auto-scan tidak didukung — ketik kode di bawah.
-            </p>
+              </div>
+              {!isDetectorSupported && (
+                <div className="absolute bottom-9 left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-[11px] font-medium text-amber-300 backdrop-blur-sm">
+                  Auto-scan tidak didukung di browser ini
+                </div>
+              )}
+            </>
           )}
 
-          {cameras.length > 1 && (
-            <Select
-              value={selectedDeviceId || activeDeviceId}
-              onValueChange={(val) => {
-                if (val) setSelectedDeviceId(val)
-              }}
-            >
-              <SelectTrigger className="h-10 rounded-full px-3.5 text-xs">
-                <SwitchCameraIcon className="mr-1.5 size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="Pilih kamera" />
-              </SelectTrigger>
-              <SelectContent>
-                {cameras.map((cam, idx) => (
-                  <SelectItem key={cam.deviceId} value={cam.deviceId}>
-                    {cam.label || `Kamera ${idx + 1}`}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
-          {/* Input Manual Ringkas */}
-          <div className="flex items-center gap-2">
-            <Input
-              value={manualCode}
-              onChange={(e) => setManualCode(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  triggerCode(manualCode)
-                  setManualCode("")
-                }
-              }}
-              placeholder="Ketik barcode..."
-              className="h-11 flex-1 rounded-full px-4 font-mono text-sm"
-            />
+          {/* Overlaid Header Controls */}
+          <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 pt-4 pb-3 bg-gradient-to-b from-black/70 via-black/35 to-transparent">
             <button
               type="button"
-              onClick={() => {
-                triggerCode(manualCode)
-                setManualCode("")
-              }}
-              aria-label="Proses kode"
-              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
+              onClick={handleToggleTorch}
+              aria-label={torchOn ? "Matikan senter" : "Nyalakan senter"}
+              className={cn(
+                "flex size-10 items-center justify-center rounded-full transition-colors active:scale-95",
+                torchOn
+                  ? "bg-[#9DE100] text-neutral-950"
+                  : "text-white hover:bg-white/15"
+              )}
             >
-              <ScanBarcodeIcon className="size-5 stroke-[2]" />
+              <FlashlightIcon className="size-5 stroke-[2]" />
             </button>
+
+            <h2 className="text-[16.5px] font-bold tracking-tight text-white">
+              {title}
+            </h2>
+
+            <div className="flex items-center gap-1">
+              {isAndroid ? (
+                <button
+                  type="button"
+                  onClick={handleSwitchCamera}
+                  aria-label="Ganti kamera"
+                  className="flex size-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 active:scale-95"
+                >
+                  <ArrowLeftRightIcon className="size-5 stroke-[2]" />
+                </button>
+              ) : (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label="Pilih kamera"
+                    className="flex size-10 items-center justify-center rounded-full text-white outline-none transition-colors hover:bg-white/15 active:scale-95"
+                  >
+                    <ArrowLeftRightIcon className="size-5 stroke-[2]" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    sideOffset={8}
+                    className="w-60 rounded-2xl border border-neutral-100 p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.2)] dark:border-border"
+                  >
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-bold tracking-[0.1em] text-neutral-400 uppercase dark:text-muted-foreground">
+                        Pilih Kamera
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {cameras.length === 0 ? (
+                        <DropdownMenuItem disabled className="rounded-xl px-2.5 py-2 text-xs">
+                          Kamera belum terdeteksi
+                        </DropdownMenuItem>
+                      ) : (
+                        cameras.map((cam, idx) => {
+                          const isSelected = cam.deviceId === selectedDeviceId
+                          return (
+                            <DropdownMenuItem
+                              key={cam.deviceId || idx}
+                              onClick={() => setSelectedDeviceId(cam.deviceId)}
+                              className={cn(
+                                "flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium",
+                                isSelected &&
+                                  "bg-[#F2F9E4] font-bold text-neutral-950 focus:bg-[#ECF7D7] dark:bg-primary/15 dark:text-foreground"
+                              )}
+                            >
+                              <span className="truncate">
+                                {cam.label || `Kamera ${idx + 1}`}
+                              </span>
+                              {isSelected && (
+                                <CheckIcon className="size-4 shrink-0 stroke-[2.5] text-[#6FA800] dark:text-lime-400" />
+                              )}
+                            </DropdownMenuItem>
+                          )
+                        })
+                      )}
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <DrawerClose
+                aria-label="Tutup"
+                className="flex size-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 active:scale-95"
+              >
+                <XIcon className="size-5 stroke-[2.2]" />
+              </DrawerClose>
+            </div>
           </div>
+        </div>
+
+        {/* Bottom White Sheet Panel */}
+        <div className="relative z-10 -mt-6 flex max-h-[48%] min-h-[260px] flex-col rounded-t-[28px] bg-white dark:bg-card">
+          {/* Drag Handle Pill */}
+          <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-neutral-200 dark:bg-muted-foreground/30" />
+
+          {showSessionPanel ? (
+            <>
+              {/* Header: Sesi Scan Ini */}
+              <div className="flex shrink-0 items-center justify-between px-5 pt-3.5 pb-2.5">
+                <h3 className="text-[15.5px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
+                  Sesi Scan Ini
+                </h3>
+                <span className="text-[13.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                  {totalQty} Item
+                </span>
+              </div>
+
+              {/* Scrollable Scanned Items List or Empty State */}
+              <div className="flex-1 overflow-y-auto px-5 py-2">
+                {sessionItems.length === 0 ? (
+                  <div className="flex h-full min-h-[120px] flex-col items-center justify-center gap-2.5 text-center">
+                    <ScanBarcodeIcon className="size-9 stroke-[1.6] text-neutral-400/70 dark:text-muted-foreground/50" />
+                    <p className="text-[13.5px] font-medium text-neutral-400 dark:text-muted-foreground">
+                      Arahkan kamera ke barcode produk
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="space-y-2 pb-2">
+                    {sessionItems.map((item) => (
+                      <li
+                        key={item.key}
+                        className="flex items-center gap-3 rounded-2xl border border-neutral-100 bg-neutral-50/80 p-2.5 dark:border-border dark:bg-muted/40"
+                      >
+                        {item.image ? (
+                          <CachedImage
+                            src={item.image}
+                            alt={item.name}
+                            className="size-11 shrink-0 rounded-xl border border-neutral-100 object-cover dark:border-border"
+                          />
+                        ) : (
+                          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white text-neutral-400 shadow-2xs dark:bg-muted dark:text-muted-foreground">
+                            <PackageIcon className="size-5 stroke-[1.8]" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13.5px] font-bold leading-tight text-neutral-950 dark:text-foreground">
+                            {item.name}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                            {item.subtitle
+                              ? `${item.subtitle} • ${formatRupiah(item.unitPrice)}`
+                              : formatRupiah(item.unitPrice)}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="text-[12.5px] font-extrabold text-neutral-950 dark:text-foreground">
+                            {formatRupiah(item.unitPrice * item.qty)}
+                          </span>
+                          {onUpdateSessionQty ? (
+                            <div className="flex items-center gap-1.5 rounded-full bg-white p-0.5 ring-1 ring-neutral-200 dark:bg-card dark:ring-border">
+                              <button
+                                type="button"
+                                onClick={() => onUpdateSessionQty(item.key, -1)}
+                                aria-label="Kurangi jumlah"
+                                className="flex size-6 items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100 active:scale-90 dark:text-foreground dark:hover:bg-muted"
+                              >
+                                <MinusIcon className="size-3.5 stroke-[2.2]" />
+                              </button>
+                              <span className="min-w-[18px] text-center text-[12px] font-bold text-neutral-950 dark:text-foreground">
+                                {item.qty}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => onUpdateSessionQty(item.key, 1)}
+                                aria-label="Tambah jumlah"
+                                className="flex size-6 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A] active:scale-90"
+                              >
+                                <PlusIcon className="size-3.5 stroke-[2.4]" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="rounded-full bg-[#EEF9CE] px-2 py-0.5 text-[11px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
+                              x{item.qty}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Footer: Total Sesi + Selesai Button */}
+              <div className="flex shrink-0 items-center justify-between border-t border-neutral-100 bg-white px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] dark:border-border dark:bg-card">
+                <div>
+                  <p className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                    Total Sesi
+                  </p>
+                  <p className="text-[19px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                    {formatRupiah(totalAmount)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenChange(false)}
+                  className="rounded-[14px] bg-[#A3E60D] px-6 py-3 text-[15px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.98]"
+                >
+                  Selesai
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-1 flex-col justify-between px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+              <div className="flex flex-col items-center justify-center gap-2 py-4 text-center">
+                <ScanBarcodeIcon className="size-9 stroke-[1.6] text-neutral-400/70 dark:text-muted-foreground/50" />
+                <p className="text-[13.5px] font-medium text-neutral-400 dark:text-muted-foreground">
+                  {lastCode
+                    ? `Terdeteksi: ${lastCode}`
+                    : "Arahkan kamera ke barcode produk"}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Input
+                  value={manualCode}
+                  onChange={(e) => setManualCode(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      triggerCode(manualCode)
+                      setManualCode("")
+                    }
+                  }}
+                  placeholder="Ketik SKU / barcode manual..."
+                  className="h-11 flex-1 rounded-full px-4 font-mono text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerCode(manualCode)
+                    setManualCode("")
+                  }}
+                  aria-label="Proses kode"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
+                >
+                  <ScanBarcodeIcon className="size-5 stroke-[2]" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </DrawerContent>
     </Drawer>

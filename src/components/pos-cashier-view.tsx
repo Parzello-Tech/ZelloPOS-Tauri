@@ -1,7 +1,10 @@
 import * as React from "react"
 import { toast } from "sonner"
 import { CachedImage } from "@/components/cached-image"
-import { BarcodeCameraSheet } from "@/components/barcode-camera-sheet"
+import {
+  BarcodeCameraSheet,
+  type BarcodeSessionItem,
+} from "@/components/barcode-camera-sheet"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -159,6 +162,15 @@ export function PosCashierView({
   // Checkout / Payment sheet
   const [checkoutOpen, setCheckoutOpen] = React.useState(false)
   const [cameraScannerOpen, setCameraScannerOpen] = React.useState(false)
+  const [scanSessionItems, setScanSessionItems] = React.useState<
+    BarcodeSessionItem[]
+  >([])
+
+  React.useEffect(() => {
+    if (cameraScannerOpen) {
+      setScanSessionItems([])
+    }
+  }, [cameraScannerOpen])
   const [expandCartItems, setExpandCartItems] = React.useState(false)
   const [currentPage, setCurrentPage] = React.useState(1)
   const [pageSize, setPageSize] = React.useState(12)
@@ -363,6 +375,34 @@ export function PosCashierView({
     [addToCart]
   )
 
+  const recordScanSessionItem = React.useCallback(
+    (product: PosProduct, variant?: PosProductVariant) => {
+      const key = variant ? `${product.id}:${variant.id}` : product.id
+      const unitPrice = variant ? variant.price : product.price
+      setScanSessionItems((prev) => {
+        const existing = prev.find((item) => item.key === key)
+        if (existing) {
+          return [
+            { ...existing, qty: existing.qty + 1 },
+            ...prev.filter((item) => item.key !== key),
+          ]
+        }
+        return [
+          {
+            key,
+            name: product.name,
+            subtitle: variant?.name ?? (product.sku || undefined),
+            image: product.image,
+            unitPrice,
+            qty: 1,
+          },
+          ...prev,
+        ]
+      })
+    },
+    []
+  )
+
   const processScannedCode = React.useCallback(
     (rawCode: string): boolean => {
       const q = rawCode.trim().toLowerCase()
@@ -374,6 +414,9 @@ export function PosCashierView({
           product.sku.toLowerCase() === q
         ) {
           handleProductClick(product)
+          if (!product.variants || product.variants.length === 0) {
+            recordScanSessionItem(product)
+          }
           toast.success(`Scan berhasil: ${product.name}`)
           return true
         }
@@ -382,6 +425,7 @@ export function PosCashierView({
         )
         if (matchedVariant) {
           addToCart(product, matchedVariant)
+          recordScanSessionItem(product, matchedVariant)
           toast.success(
             `Scan berhasil: ${product.name} (${matchedVariant.name})`
           )
@@ -392,7 +436,7 @@ export function PosCashierView({
       toast.error(`Barcode / SKU "${rawCode}" tidak ditemukan`)
       return false
     },
-    [products, addToCart, handleProductClick]
+    [products, addToCart, handleProductClick, recordScanSessionItem]
   )
 
   useBarcodeScanner({
@@ -1944,6 +1988,21 @@ export function PosCashierView({
         open={cameraScannerOpen}
         onOpenChange={setCameraScannerOpen}
         onDetected={processScannedCode}
+        title="Scan SKU / Barcode"
+        showSessionPanel
+        sessionItems={scanSessionItems}
+        onUpdateSessionQty={(key, delta) => {
+          updateCartQty(key, delta)
+          setScanSessionItems((prev) =>
+            prev
+              .map((item) => {
+                if (item.key !== key) return item
+                const nextQty = item.qty + delta
+                return nextQty > 0 ? { ...item, qty: nextQty } : null
+              })
+              .filter((item): item is BarcodeSessionItem => item !== null)
+          )
+        }}
       />
     </div>
   )
