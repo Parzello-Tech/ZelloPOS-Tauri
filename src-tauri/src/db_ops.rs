@@ -431,3 +431,62 @@ pub async fn backup_sqlite_db(
     pool.close().await;
     Ok(dest_str)
 }
+
+/// Menyimpan konten teks (mis. CSV UTF-8 BOM) ke path pilihan pengguna atau folder Downloads.
+#[tauri::command]
+pub async fn save_text_file(
+    app: AppHandle,
+    filename: String,
+    content: String,
+    output_path: Option<String>,
+    with_bom: Option<bool>,
+) -> Result<String, String> {
+    use tokio::io::AsyncWriteExt;
+
+    let target_path = match output_path {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
+        _ => {
+            let dir = app
+                .path()
+                .download_dir()
+                .or_else(|_| app.path().app_data_dir())
+                .map_err(|e| format!("Gagal menemukan folder tujuan: {e}"))?;
+            std::fs::create_dir_all(&dir).ok();
+            let safe_name = filename
+                .trim()
+                .replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-");
+            let final_name = if safe_name.is_empty() {
+                "laporan.csv".to_string()
+            } else {
+                safe_name
+            };
+            dir.join(final_name)
+        }
+    };
+
+    if let Some(parent) = target_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).ok();
+        }
+    }
+
+    let mut file = tokio::fs::File::create(&target_path)
+        .await
+        .map_err(|e| format!("Gagal membuat file: {e}"))?;
+
+    if with_bom.unwrap_or(false) {
+        file.write_all(b"\xEF\xBB\xBF")
+            .await
+            .map_err(|e| format!("Gagal menulis BOM UTF-8: {e}"))?;
+    }
+
+    file.write_all(content.as_bytes())
+        .await
+        .map_err(|e| format!("Gagal menulis isi file: {e}"))?;
+
+    file.flush()
+        .await
+        .map_err(|e| format!("Gagal menutup file: {e}"))?;
+
+    Ok(target_path.to_string_lossy().to_string())
+}

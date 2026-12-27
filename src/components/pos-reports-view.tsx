@@ -1,5 +1,7 @@
 import * as React from "react"
 import { invoke, isTauri } from "@tauri-apps/api/core"
+import { save } from "@tauri-apps/plugin-dialog"
+import { revealItemInDir } from "@tauri-apps/plugin-opener"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 import { PageAppBar } from "@/components/page-app-bar"
@@ -26,12 +28,18 @@ import {
 } from "@/lib/pos-catalog"
 import { cn } from "@/lib/utils"
 import {
+  BanknoteIcon,
+  CreditCardIcon,
   DownloadIcon,
   FileSpreadsheetIcon,
   Loader2Icon,
   PrinterIcon,
+  QrCodeIcon,
+  ReceiptTextIcon,
   RefreshCwIcon,
+  ShoppingCartIcon,
   TrendingUpIcon,
+  WalletIcon,
 } from "lucide-react"
 import {
   fetchPosReportSummary,
@@ -59,26 +67,61 @@ interface TopProductRow {
   category: string
   qtySold: number
   revenue: number
+  estimatedCost: number
   estimatedProfit: number
 }
 
 const chartConfig = {
   cash: {
     label: "Tunai",
-    color: "var(--primary)",
+    color: "#93D900",
   },
   nonCash: {
     label: "Non-Tunai",
-    color: "var(--chart-2)",
+    color: "#14B8A6",
   },
 } satisfies ChartConfig
 
-function downloadCsvFile(filename: string, headers: string[], rows: (string | number)[][]) {
+function PaymentMethodTile({ method }: { method: string }) {
+  const lower = method.toLowerCase()
+  if (lower.includes("qris")) {
+    return (
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-400">
+        <QrCodeIcon className="size-4 stroke-[2.1]" />
+      </div>
+    )
+  }
+  if (lower.includes("tunai") || lower.includes("cash")) {
+    return (
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-[#F2FBE0] text-[#5B8A00] dark:bg-lime-500/15 dark:text-lime-400">
+        <BanknoteIcon className="size-4 stroke-[2.1]" />
+      </div>
+    )
+  }
+  if (lower.includes("transfer") || lower.includes("kartu") || lower.includes("debit") || lower.includes("kredit")) {
+    return (
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
+        <CreditCardIcon className="size-4 stroke-[2.1]" />
+      </div>
+    )
+  }
+  return (
+    <div className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-neutral-100 text-neutral-600 dark:bg-muted dark:text-muted-foreground">
+      <WalletIcon className="size-4 stroke-[2.1]" />
+    </div>
+  )
+}
+
+function buildCsvContent(headers: string[], rows: (string | number)[][]) {
   const escape = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
-  const csv = [
+  return [
     headers.map(escape).join(","),
     ...rows.map((r) => r.map(escape).join(",")),
   ].join("\n")
+}
+
+function downloadCsvFile(filename: string, headers: string[], rows: (string | number)[][]) {
+  const csv = buildCsvContent(headers, rows)
   // Tambahkan UTF-8 BOM agar Excel langsung membaca karakter dengan benar
   const blob = new Blob([`\uFEFF${csv}`], {
     type: "text/csv;charset=utf-8;",
@@ -89,6 +132,63 @@ function downloadCsvFile(filename: string, headers: string[], rows: (string | nu
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+}
+
+function getPeriodDateRange(period: ReportPeriod): {
+  dateFrom: string | null
+  dateTo: string | null
+} {
+  if (period === "all") return { dateFrom: null, dateTo: null }
+  const now = new Date()
+  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const from =
+    period === "today"
+      ? startOfDay
+      : period === "7d"
+        ? new Date(startOfDay.getTime() - 6 * 86400000)
+        : new Date(startOfDay.getTime() - 29 * 86400000)
+  return {
+    dateFrom: from.toISOString(),
+    dateTo: now.toISOString(),
+  }
+}
+
+async function pickSavePath(
+  defaultFilename: string,
+  filterName: string,
+  extensions: string[]
+): Promise<{ supported: boolean; path: string | null }> {
+  if (!isTauri()) return { supported: false, path: null }
+  try {
+    const selected = await save({
+      defaultPath: defaultFilename,
+      filters: [{ name: filterName, extensions }],
+    })
+    return { supported: true, path: selected }
+  } catch {
+    return { supported: false, path: null }
+  }
+}
+
+function showSavedFileToast(
+  message: string,
+  savedPath: string,
+  toastId?: string | number
+) {
+  toast.success(message, {
+    id: toastId,
+    description: savedPath,
+    action: isTauri()
+      ? {
+          label: "Buka Lokasi",
+          onClick: () => {
+            void revealItemInDir(savedPath).catch(() => {
+              toast.error("Tidak dapat membuka folder tujuan.")
+            })
+          },
+        }
+      : undefined,
+  })
 }
 
 import { localDb } from "@/lib/local-db-store"
@@ -280,6 +380,7 @@ export function PosReportsView({
         transactions,
         totalDiscount,
         totalTax,
+        totalCost: rpcSummary.total_cost,
         estimatedProfit: grossProfit,
         marginPct,
         hasCostData: rpcSummary.has_cost_data,
@@ -313,6 +414,7 @@ export function PosReportsView({
       transactions,
       totalDiscount,
       totalTax,
+      totalCost,
       estimatedProfit: grossProfit,
       marginPct,
       hasCostData,
@@ -324,12 +426,14 @@ export function PosReportsView({
     if (rpcSummary) {
       return rpcSummary.top_products.map((item) => {
         const prod = item.product_id ? productById.get(item.product_id) : undefined
+        const estimatedCost = Math.max(0, item.revenue - item.profit)
         return {
           sku: item.sku || prod?.sku || "-",
           name: item.name,
           category: prod?.category || "Umum",
           qtySold: item.quantity,
           revenue: item.revenue,
+          estimatedCost,
           estimatedProfit: item.profit,
         }
       })
@@ -346,6 +450,7 @@ export function PosReportsView({
           category: prod?.category || "Umum",
           qtySold: 0,
           revenue: 0,
+          estimatedCost: 0,
           estimatedProfit: 0,
         }
         const sub = Number(item.subtotal || 0)
@@ -354,6 +459,7 @@ export function PosReportsView({
         const cost = unitCost * Number(item.quantity || 0)
         existing.qtySold += Number(item.quantity || 0)
         existing.revenue += sub
+        existing.estimatedCost += cost
         existing.estimatedProfit += sub - cost
         map.set(key, existing)
       }
@@ -391,10 +497,47 @@ export function PosReportsView({
     }))
   }, [filteredRecords, rpcSummary])
 
-  const handleExportActiveCsv = () => {
+  const saveCsvExport = async (
+    filename: string,
+    headers: string[],
+    rows: (string | number)[][],
+    successLabel: string
+  ) => {
+    if (!isTauri()) {
+      downloadCsvFile(filename, headers, rows)
+      toast.success(successLabel)
+      return
+    }
+
+    const picked = await pickSavePath(filename, "CSV / Excel", ["csv"])
+    if (picked.supported && !picked.path) return
+
+    const toastId = toast.loading("Menyimpan file CSV...")
+    try {
+      const content = buildCsvContent(headers, rows)
+      const savedPath = await invoke<string>("save_text_file", {
+        filename,
+        content,
+        outputPath: picked.path,
+        withBom: true,
+      })
+      showSavedFileToast(successLabel, savedPath, toastId)
+    } catch (err) {
+      toast.error(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Gagal menyimpan file CSV",
+        { id: toastId }
+      )
+    }
+  }
+
+  const handleExportActiveCsv = async () => {
     const dateStamp = new Date().toISOString().slice(0, 10)
     if (activeTab === "harian") {
-      downloadCsvFile(
+      await saveCsvExport(
         `laporan-harian-${dateStamp}.csv`,
         [
           "Tanggal",
@@ -413,30 +556,39 @@ export function PosReportsView({
           r.discount,
           r.tax,
           r.netTotal,
-        ])
+        ]),
+        "Laporan rekap berhasil disimpan"
       )
-      toast.success("Laporan rekap harian berhasil diekspor (CSV / Excel)")
       return
     }
 
     if (activeTab === "produk") {
-      downloadCsvFile(
+      await saveCsvExport(
         `laporan-produk-terlaris-${dateStamp}.csv`,
-        ["SKU", "Nama Produk", "Kategori", "Qty Terjual", "Omzet", "Est. Laba"],
+        [
+          "SKU",
+          "Nama Produk",
+          "Kategori",
+          "Qty Terjual",
+          "Omzet",
+          "Est. HPP",
+          "Est. Laba",
+        ],
         topProducts.map((p) => [
           p.sku,
           p.name,
           p.category,
           p.qtySold,
           p.revenue,
+          p.estimatedCost,
           p.estimatedProfit,
-        ])
+        ]),
+        "Laporan produk terlaris berhasil disimpan"
       )
-      toast.success("Laporan produk terlaris berhasil diekspor (CSV / Excel)")
       return
     }
 
-    downloadCsvFile(
+    await saveCsvExport(
       `laporan-mutasi-stok-${dateStamp}.csv`,
       [
         "Waktu",
@@ -449,45 +601,51 @@ export function PosReportsView({
         "Stok Akhir",
         "Catatan",
       ],
-          filteredStockMovements.map((m) => [
-            m.timestamp,
-            m.productName,
-            m.variantName ?? "",
-            m.sku,
-            m.type,
-            m.delta,
-            m.beforeStock,
-            m.afterStock,
-            m.note,
-          ])
+      filteredStockMovements.map((m) => [
+        m.timestamp,
+        m.productName,
+        m.variantName ?? "",
+        m.sku,
+        m.type,
+        m.delta,
+        m.beforeStock,
+        m.afterStock,
+        m.note,
+      ]),
+      "Laporan mutasi stok berhasil disimpan"
     )
-    toast.success("Laporan mutasi stok berhasil diekspor (CSV / Excel)")
   }
 
   const handlePrintPdf = () => {
-    toast.info("Membuka dialog cetak / simpan PDF laporan...")
     window.print()
   }
 
   const handleNativeExportCsv = async () => {
     if (!isTauri()) {
-      handleExportActiveCsv()
+      await handleExportActiveCsv()
       return
     }
+    const dateStamp = new Date().toISOString().slice(0, 10)
+    const defaultName = `zellopos-transaksi-${period}-${dateStamp}.csv`
+    const picked = await pickSavePath(defaultName, "CSV / Excel", ["csv"])
+    if (picked.supported && !picked.path) return
+
+    const { dateFrom, dateTo } = getPeriodDateRange(period)
     const toastId = toast.loading("Mengekspor transaksi dari SQLite...")
     try {
       const res = await invoke<{ path: string; rows: number }>(
         "export_transactions_csv",
         {
           storeId,
-          dateFrom: null,
-          dateTo: null,
-          outputPath: null,
+          dateFrom,
+          dateTo,
+          outputPath: picked.path,
         }
       )
-      toast.success(
-        `${res.rows.toLocaleString("id-ID")} transaksi diekspor ke ${res.path}`,
-        { id: toastId }
+      showSavedFileToast(
+        `${res.rows.toLocaleString("id-ID")} transaksi berhasil diekspor`,
+        res.path,
+        toastId
       )
     } catch (err) {
       toast.error(
@@ -506,12 +664,20 @@ export function PosReportsView({
       toast.info("Backup database SQLite hanya tersedia di aplikasi native.")
       return
     }
+    const dateStamp = new Date().toISOString().slice(0, 10)
+    const picked = await pickSavePath(
+      `zellopos-backup-${dateStamp}.db`,
+      "SQLite Database",
+      ["db", "sqlite"]
+    )
+    if (picked.supported && !picked.path) return
+
     const toastId = toast.loading("Membuat backup database SQLite...")
     try {
       const path = await invoke<string>("backup_sqlite_db", {
-        outputPath: null,
+        outputPath: picked.path,
       })
-      toast.success(`Backup database disimpan ke ${path}`, { id: toastId })
+      showSavedFileToast("Backup database berhasil disimpan", path, toastId)
     } catch (err) {
       toast.error(
         typeof err === "string"
@@ -526,51 +692,76 @@ export function PosReportsView({
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pb-8 lg:px-6">
-      <PageAppBar
-        title="Laba & HPP Toko"
-        centerTitle
-        backIcon="arrow"
-        onBack={onBack}
-        backAriaLabel="Kembali"
-      />
+      <div className="print:hidden">
+        <PageAppBar
+          title="Laba & HPP Toko"
+          centerTitle
+          backIcon="arrow"
+          onBack={onBack}
+          backAriaLabel="Kembali"
+        />
+      </div>
 
-      {/* Toolbar Periode & Ekspor */}
+      {/* Header khusus saat Cetak / PDF */}
+      <div className="hidden border-b border-neutral-300 pb-3 print:block">
+        <h1 className="text-xl font-extrabold text-neutral-950">
+          Laporan Laba &amp; HPP Toko
+        </h1>
+        <p className="mt-1 text-xs text-neutral-600">
+          Periode: {periodLabel} • Dicetak pada{" "}
+          {new Date().toLocaleString("id-ID", {
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}
+        </p>
+      </div>
+
+      {/* Alert Transaksi Belum Sinkron */}
       {rpcSummary && pendingTxSyncCount > 0 && (
-        <div className="rounded-[14px] border border-amber-200 bg-amber-50 px-3.5 py-2 text-[12px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+        <div className="rounded-[16px] border border-amber-200/80 bg-amber-50 px-3.5 py-2.5 text-[12px] font-semibold text-amber-800 print:hidden dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
           {pendingTxSyncCount} transaksi lokal belum tersinkron ke cloud — angka Cloud RPC akan diperbarui setelah sinkronisasi selesai.
         </div>
       )}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-          {[
-            { id: "all", label: "Semua" },
-            { id: "today", label: "Hari Ini" },
-            { id: "7d", label: "7 Hari" },
-            { id: "30d", label: "30 Hari" },
-          ].map((opt) => {
-            const isActive = period === opt.id
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPeriod(opt.id as ReportPeriod)}
-                className={cn(
-                  "h-9 rounded-full px-4 text-[12.5px] font-semibold transition-all active:scale-95",
-                  isActive
-                    ? "bg-neutral-950 text-white dark:bg-foreground dark:text-background"
-                    : "border border-neutral-200/80 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
-                )}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Segmented Period Filter */}
+      <div
+        role="tablist"
+        aria-label="Filter periode laporan"
+        className="grid grid-cols-4 gap-1 rounded-[18px] bg-[#F2F9E4] p-1.5 print:hidden dark:bg-muted/70"
+      >
+        {[
+          { id: "all", label: "Semua" },
+          { id: "today", label: "Hari Ini" },
+          { id: "7d", label: "7 Hari" },
+          { id: "30d", label: "30 Hari" },
+        ].map((opt) => {
+          const isActive = period === opt.id
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setPeriod(opt.id as ReportPeriod)}
+              className={cn(
+                "h-10 rounded-[13px] px-1 text-[13px] transition-all duration-200 active:scale-[0.98]",
+                isActive
+                  ? "bg-white font-bold text-neutral-950 shadow-[0_2px_10px_rgba(0,0,0,0.06)] dark:bg-card dark:text-foreground"
+                  : "font-medium text-[#66705B] hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
+              )}
+            >
+              <span className="truncate">{opt.label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Status Sumber Data & Aksi Ekspor */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 print:hidden">
+        <div className="flex items-center gap-2">
           <span
             className={cn(
-              "inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold",
+              "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px] font-bold",
               rpcSummary
                 ? "bg-[#F2FBE0] text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300"
                 : "bg-neutral-100 text-neutral-600 dark:bg-muted dark:text-muted-foreground"
@@ -586,16 +777,19 @@ export function PosReportsView({
             disabled={rpcLoading}
             onClick={() => void loadRpcSummary(true)}
             aria-label="Segarkan ringkasan server"
-            className="inline-flex size-9 items-center justify-center rounded-[12px] border border-neutral-200/80 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 disabled:opacity-50 dark:border-border dark:bg-card dark:text-foreground"
+            className="flex size-8 items-center justify-center rounded-full border border-neutral-200/80 bg-white text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-900 active:scale-95 disabled:opacity-50 dark:border-border dark:bg-card dark:text-muted-foreground dark:hover:bg-muted"
           >
             <RefreshCwIcon
               className={cn("size-3.5", rpcLoading && "animate-spin")}
             />
           </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleExportActiveCsv}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+            onClick={() => void handleExportActiveCsv()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[14px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted"
           >
             <FileSpreadsheetIcon className="size-3.5 text-[#6FA800]" />
             <span>Ekspor CSV</span>
@@ -605,14 +799,14 @@ export function PosReportsView({
               <button
                 type="button"
                 onClick={() => void handleNativeExportCsv()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[14px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted"
               >
                 <span>Ekspor Raw DB</span>
               </button>
               <button
                 type="button"
                 onClick={() => void handleNativeBackupDb()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[14px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted"
               >
                 <span>Backup DB</span>
               </button>
@@ -621,7 +815,7 @@ export function PosReportsView({
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[12px] bg-[#A3E60D] px-3.5 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[14px] bg-[#9DE100] px-3.5 text-[12.5px] font-bold text-[#0E141B] transition-colors hover:bg-[#93D300] active:scale-95"
           >
             <PrinterIcon className="size-3.5 stroke-[2.2]" />
             <span>Cetak / PDF</span>
@@ -630,193 +824,230 @@ export function PosReportsView({
       </div>
 
       {/* KPI Laporan */}
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <div className="rounded-[18px] border border-neutral-100 bg-white p-4 transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <div className="flex min-h-[132px] flex-col justify-between rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_3px_14px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[12px] font-medium leading-snug text-neutral-700 dark:text-muted-foreground">
               Omzet Bersih
             </span>
-            <span className="h-1 w-5 rounded-full bg-[#9DE100]" />
+            <WalletIcon className="size-[18px] shrink-0 text-[#8FD100]" />
           </div>
-          <p className="mt-1.5 truncate text-[19px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
-            {formatRupiah(kpi.netSales)}
-          </p>
-          <p className="mt-1 truncate text-[11px] text-neutral-500 dark:text-muted-foreground">
-            Rata-rata {formatRupiah(kpi.avgBasket)} / struk
-          </p>
+          <div className="mt-4">
+            <p className="truncate text-[19px] font-extrabold leading-none tracking-tight text-[#8FD100] tabular-nums sm:text-[21px]">
+              {formatRupiah(kpi.netSales)}
+            </p>
+            <p className="mt-2 truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
+              Rata-rata {formatRupiah(kpi.avgBasket)} / struk
+            </p>
+          </div>
         </div>
 
-        <div className="rounded-[18px] border border-neutral-100 bg-white p-4 transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+        <div className="flex min-h-[132px] flex-col justify-between rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_3px_14px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[12px] font-medium leading-snug text-neutral-700 dark:text-muted-foreground">
               Transaksi
             </span>
-            <span className="h-1 w-5 rounded-full bg-[#3B82F6]" />
+            <ShoppingCartIcon className="size-[18px] shrink-0 text-neutral-500 dark:text-muted-foreground" />
           </div>
-          <p className="mt-1.5 text-[19px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
-            {kpi.transactions.toLocaleString("id-ID")} Struk
-          </p>
-          <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-            <TrendingUpIcon className="size-3" />
-            <span>{periodLabel}</span>
-          </p>
+          <div className="mt-4">
+            <p className="truncate text-[19px] font-extrabold leading-none tracking-tight text-neutral-950 tabular-nums sm:text-[21px] dark:text-foreground">
+              {kpi.transactions.toLocaleString("id-ID")} Struk
+            </p>
+            <p className="mt-2 truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
+              Periode {periodLabel}
+            </p>
+          </div>
         </div>
 
-        <div className="rounded-[18px] border border-neutral-100 bg-white p-4 transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+        <div className="flex min-h-[132px] flex-col justify-between rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_3px_14px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[12px] font-medium leading-snug text-neutral-700 dark:text-muted-foreground">
               Laba Kotor
             </span>
-            <span className="h-1 w-5 rounded-full bg-[#10B981]" />
+            <TrendingUpIcon className="size-[18px] shrink-0 text-[#14B8A6]" />
           </div>
-          <p className="mt-1.5 truncate text-[19px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
-            {formatRupiah(kpi.estimatedProfit)}
-          </p>
-          <p className="mt-1 text-[11px] text-neutral-500 dark:text-muted-foreground">
-            {kpi.hasCostData
-              ? `Margin kotor aktual ${kpi.marginPct}%`
-              : "Lengkapi HPP produk untuk laba akurat"}
-          </p>
+          <div className="mt-4">
+            <p className="truncate text-[19px] font-extrabold leading-none tracking-tight text-emerald-600 tabular-nums sm:text-[21px] dark:text-emerald-400">
+              {formatRupiah(kpi.estimatedProfit)}
+            </p>
+            <p className="mt-2 truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
+              {kpi.hasCostData
+                ? `HPP ${formatRupiah(kpi.totalCost)} • Margin ${kpi.marginPct}%`
+                : "Lengkapi HPP produk untuk laba akurat"}
+            </p>
+          </div>
         </div>
 
-        <div className="rounded-[18px] border border-neutral-100 bg-white p-4 transition-all duration-150 hover:border-[#B5E354]/80 dark:border-border dark:bg-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+        <div className="flex min-h-[132px] flex-col justify-between rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_3px_14px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[12px] font-medium leading-snug text-neutral-700 dark:text-muted-foreground">
               Pajak &amp; Diskon
             </span>
-            <span className="h-1 w-5 rounded-full bg-[#F59E0B]" />
+            <ReceiptTextIcon className="size-[18px] shrink-0 text-[#EA6B00]" />
           </div>
-          <p className="mt-1.5 truncate text-[19px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
-            {formatRupiah(kpi.totalTax)}
-          </p>
-          <p className="mt-1 truncate text-[11px] text-neutral-500 dark:text-muted-foreground">
-            Diskon: {formatRupiah(kpi.totalDiscount)}
-          </p>
+          <div className="mt-4">
+            <p className="truncate text-[19px] font-extrabold leading-none tracking-tight text-neutral-950 tabular-nums sm:text-[21px] dark:text-foreground">
+              {formatRupiah(kpi.totalTax)}
+            </p>
+            <p className="mt-2 truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
+              Diskon: {formatRupiah(kpi.totalDiscount)}
+            </p>
+          </div>
         </div>
       </div>
 
       {/* Grafik & Rincian Metode Pembayaran */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="rounded-[22px] border border-neutral-100 bg-white p-5 lg:col-span-7 dark:border-border dark:bg-card">
-          <div className="mb-4">
-            <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Tunai vs Non-Tunai
-            </h2>
-            <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
-              {usingMonthlyBuckets
-                ? "Perbandingan omzet bulanan berdasarkan metode pembayaran"
-                : usingHourlyBuckets
-                  ? "Perbandingan omzet per jam berdasarkan metode pembayaran"
-                  : "Perbandingan omzet harian berdasarkan metode pembayaran"}
-            </p>
+        <div className="rounded-[24px] border border-neutral-100 bg-white p-5 shadow-[0_3px_14px_rgba(0,0,0,0.025)] lg:col-span-7 dark:border-border dark:bg-card">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[17px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
+                Tunai vs Non-Tunai
+              </h2>
+              <p className="mt-0.5 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                {usingMonthlyBuckets
+                  ? "Perbandingan omzet bulanan berdasarkan metode pembayaran"
+                  : usingHourlyBuckets
+                    ? "Perbandingan omzet per jam berdasarkan metode pembayaran"
+                    : "Perbandingan omzet harian berdasarkan metode pembayaran"}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-3 pt-0.5 text-[11px] font-semibold text-neutral-600 dark:text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2.5 rounded-full bg-[#93D900]" />
+                Tunai
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2.5 rounded-full bg-[#14B8A6]" />
+                Non-Tunai
+              </span>
+            </div>
           </div>
-          <ChartContainer config={chartConfig} className="h-[230px] w-full">
-            <BarChart data={[...recapRows].reverse()}>
-              <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.4} />
-              <XAxis
-                dataKey="date"
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 11 }}
-                tickFormatter={(val) =>
-                  rpcSummary
-                    ? formatReportBucketLabel(String(val), rpcSummary.bucket)
-                    : new Date(val).toLocaleDateString("id-ID", {
-                        day: "numeric",
-                        month: "short",
-                      })
-                }
-              />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                width={48}
-                tick={{ fontSize: 11 }}
-                tickFormatter={(v) => `${Math.round(Number(v) / 1000000)}jt`}
-              />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    formatter={(value, name) => (
-                      <div className="flex w-full items-center justify-between gap-4">
-                        <span className="text-muted-foreground">
-                          {name === "cash" ? "Tunai" : "Non-Tunai"}
-                        </span>
-                        <span className="font-mono font-medium tabular-nums">
-                          {formatRupiah(Number(value))}
-                        </span>
-                      </div>
-                    )}
-                  />
-                }
-              />
-              <Bar
-                dataKey="cash"
-                fill="var(--color-cash)"
-                radius={[6, 6, 0, 0]}
-              />
-              <Bar
-                dataKey="nonCash"
-                fill="var(--color-nonCash)"
-                radius={[6, 6, 0, 0]}
-              />
-            </BarChart>
-          </ChartContainer>
+          {recapRows.length === 0 ? (
+            <div className="flex h-[230px] items-center justify-center rounded-[16px] border border-dashed border-neutral-200 bg-neutral-50/50 text-[12.5px] font-medium text-neutral-500 dark:border-border dark:bg-muted/30 dark:text-muted-foreground">
+              Belum ada data grafik pada periode ini
+            </div>
+          ) : (
+            <ChartContainer config={chartConfig} className="h-[230px] w-full">
+              <BarChart data={[...recapRows].reverse()}>
+                <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.4} />
+                <XAxis
+                  dataKey="date"
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 11, fill: "#737373" }}
+                  tickFormatter={(val) =>
+                    rpcSummary
+                      ? formatReportBucketLabel(String(val), rpcSummary.bucket)
+                      : new Date(val).toLocaleDateString("id-ID", {
+                          day: "numeric",
+                          month: "short",
+                        })
+                  }
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  width={48}
+                  tick={{ fontSize: 11, fill: "#737373" }}
+                  tickFormatter={(v) => `${Math.round(Number(v) / 1000000)}jt`}
+                />
+                <ChartTooltip
+                  content={
+                    <ChartTooltipContent
+                      formatter={(value, name) => (
+                        <div className="flex w-full items-center justify-between gap-4">
+                          <span className="text-muted-foreground">
+                            {name === "cash" ? "Tunai" : "Non-Tunai"}
+                          </span>
+                          <span className="font-mono font-medium tabular-nums">
+                            {formatRupiah(Number(value))}
+                          </span>
+                        </div>
+                      )}
+                    />
+                  }
+                />
+                <Bar
+                  dataKey="cash"
+                  fill="var(--color-cash)"
+                  radius={[6, 6, 0, 0]}
+                />
+                <Bar
+                  dataKey="nonCash"
+                  fill="var(--color-nonCash)"
+                  radius={[6, 6, 0, 0]}
+                />
+              </BarChart>
+            </ChartContainer>
+          )}
         </div>
 
-        <div className="rounded-[22px] border border-neutral-100 bg-white p-5 lg:col-span-5 dark:border-border dark:bg-card">
-          <div className="mb-4">
-            <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Metode Pembayaran
-            </h2>
-            <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
-              Rincian pemasukan pada periode terpilih
-            </p>
+        <div className="rounded-[24px] border border-neutral-100 bg-white p-5 shadow-[0_3px_14px_rgba(0,0,0,0.025)] lg:col-span-5 dark:border-border dark:bg-card">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[17px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
+                Metode Pembayaran
+              </h2>
+              <p className="mt-0.5 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                Rincian pemasukan pada periode terpilih
+              </p>
+            </div>
+            <WalletIcon className="mt-0.5 size-5 shrink-0 text-[#93D900] stroke-[2]" />
           </div>
           <div className="space-y-2.5">
-            {paymentSummary.map((item) => (
-              <div
-                key={item.method}
-                className="flex items-center justify-between rounded-[14px] border border-neutral-100 bg-neutral-50/60 px-3.5 py-2.5 dark:border-border dark:bg-muted/40"
-              >
-                <div>
-                  <p className="text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
-                    {item.method}
-                  </p>
-                  <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-                    {item.count.toLocaleString("id-ID")} transaksi
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[13.5px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
-                    {formatRupiah(item.amount)}
-                  </p>
-                  <span className="inline-block rounded-full bg-[#F2FBE0] px-2 py-0.5 text-[10px] font-bold text-[#3F6212] tabular-nums dark:bg-lime-500/20 dark:text-lime-300">
-                    {item.share}
-                  </span>
-                </div>
+            {paymentSummary.length === 0 ? (
+              <div className="rounded-[16px] border border-dashed border-neutral-200 bg-neutral-50/50 px-4 py-8 text-center text-[12.5px] font-medium text-neutral-500 dark:border-border dark:bg-muted/30 dark:text-muted-foreground">
+                Belum ada transaksi pada periode ini
               </div>
-            ))}
+            ) : (
+              paymentSummary.map((item) => (
+                <div
+                  key={item.method}
+                  className="flex items-center justify-between gap-3 rounded-[16px] border border-neutral-100 bg-neutral-50/70 px-3.5 py-3 dark:border-border dark:bg-muted/40"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <PaymentMethodTile method={item.method} />
+                    <div className="min-w-0">
+                      <p className="truncate text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
+                        {item.method}
+                      </p>
+                      <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
+                        {item.count.toLocaleString("id-ID")} transaksi
+                      </p>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-[13.5px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
+                      {formatRupiah(item.amount)}
+                    </p>
+                    <span className="mt-0.5 inline-block rounded-full bg-[#F2FBE0] px-2 py-0.5 text-[10px] font-bold text-[#3F6212] tabular-nums dark:bg-lime-500/20 dark:text-lime-300">
+                      {item.share}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>
 
       {/* Detail Rekap & Ekspor */}
-      <div className="space-y-4 rounded-[22px] border border-neutral-100 bg-white p-5 dark:border-border dark:bg-card">
-        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+      <div className="space-y-4 rounded-[24px] border border-neutral-100 bg-white p-5 shadow-[0_3px_14px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
+        <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+            <h2 className="text-[17px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
               Detail Rekap &amp; Ekspor
             </h2>
-            <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
+            <p className="mt-0.5 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
               {products.filter((p) => !p.archived).length} produk aktif dalam
               rekap laporan
             </p>
           </div>
           <button
             type="button"
-            onClick={handleExportActiveCsv}
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[12px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+            onClick={() => void handleExportActiveCsv()}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[14px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-95 print:hidden dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted"
           >
             <DownloadIcon className="size-3.5" />
             <span>Ekspor Tab Ini</span>
@@ -843,7 +1074,7 @@ export function PosReportsView({
                       : "Rekap Harian",
                 },
                 { id: "produk", label: "Produk Terlaris" },
-                { id: "stok", label: `Mutasi Stok (${filteredStockMovements.length})` },
+                { id: "stok", label: `Mutasi (${filteredStockMovements.length})` },
               ] as const
             ).map((tab) => {
               const isActive = activeTab === tab.id
@@ -861,7 +1092,7 @@ export function PosReportsView({
                       : "font-medium text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground"
                   )}
                 >
-                  {tab.label}
+                  <span className="truncate">{tab.label}</span>
                 </button>
               )
             })}
@@ -888,37 +1119,48 @@ export function PosReportsView({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {recapRows.map((row) => (
-                    <TableRow key={row.date}>
-                      <TableCell className="font-medium tabular-nums whitespace-nowrap">
-                        {rpcSummary
-                          ? formatReportBucketDate(row.date, rpcSummary.bucket)
-                          : new Date(row.date).toLocaleDateString("id-ID", {
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                            })}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {row.transactions.toLocaleString("id-ID")}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums whitespace-nowrap">
-                        {formatRupiah(row.cash)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums whitespace-nowrap">
-                        {formatRupiah(row.nonCash)}
-                      </TableCell>
-                      <TableCell className="text-right text-muted-foreground tabular-nums whitespace-nowrap">
-                        -{formatRupiah(row.discount)}
-                      </TableCell>
-                      <TableCell className="text-right text-muted-foreground tabular-nums whitespace-nowrap">
-                        {formatRupiah(row.tax)}
-                      </TableCell>
-                      <TableCell className="text-right font-bold tabular-nums whitespace-nowrap">
-                        {formatRupiah(row.netTotal)}
+                  {recapRows.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={7}
+                        className="py-10 text-center text-[12.5px] font-medium text-muted-foreground"
+                      >
+                        Belum ada data rekap pada periode ini.
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ) : (
+                    recapRows.map((row) => (
+                      <TableRow key={row.date}>
+                        <TableCell className="font-medium tabular-nums whitespace-nowrap">
+                          {rpcSummary
+                            ? formatReportBucketDate(row.date, rpcSummary.bucket)
+                            : new Date(row.date).toLocaleDateString("id-ID", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {row.transactions.toLocaleString("id-ID")}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums whitespace-nowrap">
+                          {formatRupiah(row.cash)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums whitespace-nowrap">
+                          {formatRupiah(row.nonCash)}
+                        </TableCell>
+                        <TableCell className="text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                          -{formatRupiah(row.discount)}
+                        </TableCell>
+                        <TableCell className="text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                          {formatRupiah(row.tax)}
+                        </TableCell>
+                        <TableCell className="text-right font-bold tabular-nums whitespace-nowrap">
+                          {formatRupiah(row.netTotal)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
                 </TableBody>
               </Table>
             </div>
@@ -934,34 +1176,49 @@ export function PosReportsView({
                     <TableHead>Kategori</TableHead>
                     <TableHead className="text-right">Qty</TableHead>
                     <TableHead className="text-right">Omzet</TableHead>
+                    <TableHead className="text-right">HPP</TableHead>
                     <TableHead className="text-right">Est. Laba</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {topProducts.map((p, idx) => (
-                    <TableRow key={`${p.sku}-${p.name}-${idx}`}>
-                      <TableCell className="font-mono text-xs whitespace-nowrap">
-                        {p.sku}
-                      </TableCell>
-                      <TableCell className="font-medium whitespace-nowrap">
-                        {p.name}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="secondary" className="rounded-full">
-                          {p.category}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {p.qtySold}
-                      </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
-                        {formatRupiah(p.revenue)}
-                      </TableCell>
-                      <TableCell className="text-right font-bold text-emerald-600 tabular-nums whitespace-nowrap dark:text-emerald-400">
-                        {formatRupiah(p.estimatedProfit)}
+                  {topProducts.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={7}
+                        className="py-10 text-center text-[12.5px] font-medium text-muted-foreground"
+                      >
+                        Belum ada data produk terjual pada periode ini.
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ) : (
+                    topProducts.map((p, idx) => (
+                      <TableRow key={`${p.sku}-${p.name}-${idx}`}>
+                        <TableCell className="font-mono text-xs whitespace-nowrap">
+                          {p.sku}
+                        </TableCell>
+                        <TableCell className="font-medium whitespace-nowrap">
+                          {p.name}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="secondary" className="rounded-full">
+                            {p.category}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {p.qtySold}
+                        </TableCell>
+                        <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
+                          {formatRupiah(p.revenue)}
+                        </TableCell>
+                        <TableCell className="text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                          {formatRupiah(p.estimatedCost)}
+                        </TableCell>
+                        <TableCell className="text-right font-bold text-emerald-600 tabular-nums whitespace-nowrap dark:text-emerald-400">
+                          {formatRupiah(p.estimatedProfit)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
                 </TableBody>
               </Table>
             </div>
@@ -982,34 +1239,54 @@ export function PosReportsView({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredStockMovements.map((m) => (
-                    <TableRow key={m.id}>
-                      <TableCell className="text-muted-foreground tabular-nums whitespace-nowrap">
-                        {m.timestamp}
-                      </TableCell>
-                      <TableCell className="font-medium whitespace-nowrap">
-                        {m.productName}
-                        {m.variantName ? ` (${m.variantName})` : ""}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs whitespace-nowrap">
-                        {m.sku}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="rounded-full">
-                          {m.type}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-bold tabular-nums">
-                        {m.delta > 0 ? `+${m.delta}` : m.delta}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {m.afterStock}
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                        {m.note}
+                  {filteredStockMovements.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={7}
+                        className="py-10 text-center text-[12.5px] font-medium text-muted-foreground"
+                      >
+                        Belum ada mutasi stok pada periode ini.
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ) : (
+                    filteredStockMovements.map((m) => (
+                      <TableRow key={m.id}>
+                        <TableCell className="text-muted-foreground tabular-nums whitespace-nowrap">
+                          {m.timestamp}
+                        </TableCell>
+                        <TableCell className="font-medium whitespace-nowrap">
+                          {m.productName}
+                          {m.variantName ? ` (${m.variantName})` : ""}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs whitespace-nowrap">
+                          {m.sku}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="rounded-full">
+                            {m.type}
+                          </Badge>
+                        </TableCell>
+                        <TableCell
+                          className={cn(
+                            "text-right font-bold tabular-nums",
+                            m.delta > 0
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : m.delta < 0
+                                ? "text-rose-600 dark:text-rose-400"
+                                : ""
+                          )}
+                        >
+                          {m.delta > 0 ? `+${m.delta}` : m.delta}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {m.afterStock}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                          {m.note}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
                 </TableBody>
               </Table>
             </div>

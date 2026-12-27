@@ -23,6 +23,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|_app| {
             #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
             {
@@ -39,6 +40,7 @@ pub fn run() {
             db_ops::bulk_save_transactions,
             db_ops::export_transactions_csv,
             db_ops::backup_sqlite_db,
+            db_ops::save_text_file,
             image_cache::get_cached_image_path,
             image_cache::write_cached_image,
             image_cache::clear_image_disk_cache,
