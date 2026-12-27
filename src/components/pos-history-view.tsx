@@ -207,6 +207,7 @@ export function PosHistoryView({
   onOpenPrinter,
   onOpenReceipt,
   onDetailModeChange,
+  isActive = true,
   initialTxId = null,
   initialReceiptOpen = false,
   onViewStateChange,
@@ -223,10 +224,12 @@ export function PosHistoryView({
   onOpenPrinter?: () => void
   onOpenReceipt?: () => void
   onDetailModeChange?: (isDetail: boolean) => void
+  isActive?: boolean
   initialTxId?: string | null
   initialReceiptOpen?: boolean
   onViewStateChange?: (txId: string | null, receiptOpen: boolean) => void
 }) {
+  const [localTxLimit, setLocalTxLimit] = React.useState(300)
   const [dbTransactions, setDbTransactions] = React.useState<
     TransactionRecord[]
   >([])
@@ -281,7 +284,9 @@ export function PosHistoryView({
   }, [users])
 
   const loadLocalTransactions = React.useCallback(async () => {
-    const rows = await localDb.listTransactionsWithItems(storeId)
+    const rows = await localDb.listTransactionsWithItems(storeId, {
+      limit: localTxLimit,
+    })
     const mapped: TransactionRecord[] = rows.map(({ transaction, items }) => {
       const createdAtIso = transaction.created_at ?? new Date().toISOString()
       const dt = new Date(createdAtIso)
@@ -333,11 +338,12 @@ export function PosHistoryView({
       }
     })
     setDbTransactions(mapped)
-  }, [storeId, userNameById])
+  }, [storeId, userNameById, localTxLimit])
 
   React.useEffect(() => {
+    if (!isActive) return
     void loadLocalTransactions()
-  }, [loadLocalTransactions])
+  }, [loadLocalTransactions, isActive])
 
   const handleBulkLoad = async (mode: "500" | "3m" | "all") => {
     if (loadingOlder || dbTransactions.length === 0) return
@@ -380,6 +386,7 @@ export function PosHistoryView({
         },
       })
 
+      setLocalTxLimit((prev) => Math.max(prev, res.pulledTotal + prev))
       await loadLocalTransactions()
       setHasMoreOlder(res.hasMore)
 
@@ -557,10 +564,12 @@ export function PosHistoryView({
   }, [detectedPrinters, hardware?.printerNameOrPort])
 
   React.useEffect(() => {
+    if (!isActive) return
     onDetailModeChange?.(Boolean(selectedTx))
-  }, [selectedTx, onDetailModeChange])
+  }, [selectedTx, onDetailModeChange, isActive])
 
   React.useEffect(() => {
+    if (!isActive) return
     return registerBackHandler(() => {
       if (receiptOpen) {
         setReceiptOpen(false)
@@ -572,7 +581,7 @@ export function PosHistoryView({
       }
       return false
     })
-  }, [receiptOpen, selectedTx])
+  }, [receiptOpen, selectedTx, isActive])
 
   React.useEffect(() => {
     return () => {
@@ -1519,7 +1528,7 @@ export function PosHistoryView({
         </div>
 
         {/* Sticky Bottom Action Bar */}
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-100 bg-white/95 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-md lg:static lg:border-t-0 lg:bg-transparent lg:p-0 dark:border-border dark:bg-card/95">
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-100 bg-white px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:bg-white/95 md:backdrop-blur-md lg:static lg:border-t-0 lg:bg-transparent lg:p-0 dark:border-border dark:bg-card md:dark:bg-card/95">
             <div className="mx-auto grid max-w-2xl grid-cols-[1fr_1fr_1.5fr] gap-2.5">
             <Button
               type="button"

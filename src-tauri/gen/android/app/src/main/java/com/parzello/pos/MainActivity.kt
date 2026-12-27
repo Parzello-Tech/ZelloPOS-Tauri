@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -199,6 +200,14 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     appWebView = webView
+    webView.overScrollMode = View.OVER_SCROLL_NEVER
+    webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+    webView.settings.apply {
+      setSupportZoom(false)
+      builtInZoomControls = false
+      displayZoomControls = false
+      textZoom = 100
+    }
     webView.addJavascriptInterface(ZelloBridge(), "ZelloAndroid")
     // Minta izin yang diperlukan sekali saat aplikasi dibuka
     if (!startupPermissionsRequested) {

@@ -559,15 +559,23 @@ class LocalDbStore implements LocalPosRepository {
     }
   }
 
-  async listTransactions(storeId: UUID): Promise<Transaction[]> {
-    const sqlRows = await sqliteListTransactions(storeId).catch((err) => {
+  async listTransactions(
+    storeId: UUID,
+    options?: { limit?: number; offset?: number }
+  ): Promise<Transaction[]> {
+    const sqlRows = await sqliteListTransactions(storeId, options).catch((err) => {
       console.error("[localDb] listTransactions SQLite error:", err)
       return null
     })
     if (sqlRows !== null) return sqlRows
-    return readTable<Transaction>("transactions")
+    const sorted = readTable<Transaction>("transactions")
       .filter((t) => t.store_id === storeId)
       .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""))
+    if (typeof options?.limit === "number" && options.limit > 0) {
+      const start = Math.max(0, options.offset ?? 0)
+      return sorted.slice(start, start + options.limit)
+    }
+    return sorted
   }
 
   async listTransactionItems(transactionId: UUID): Promise<TransactionItem[]> {
@@ -582,14 +590,15 @@ class LocalDbStore implements LocalPosRepository {
   }
 
   async listTransactionsWithItems(
-    storeId: UUID
+    storeId: UUID,
+    options?: { limit?: number; offset?: number }
   ): Promise<{ transaction: Transaction; items: TransactionItem[] }[]> {
-    const sqlRows = await sqliteListTransactionsWithItems(storeId).catch((err) => {
+    const sqlRows = await sqliteListTransactionsWithItems(storeId, options).catch((err) => {
       console.error("[localDb] listTransactionsWithItems SQLite error:", err)
       return null
     })
     if (sqlRows !== null) return sqlRows
-    const txs = await this.listTransactions(storeId)
+    const txs = await this.listTransactions(storeId, options)
     const allItems = readTable<TransactionItem>("transaction_items")
     return txs.map((transaction) => ({
       transaction,

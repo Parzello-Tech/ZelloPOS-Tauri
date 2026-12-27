@@ -59,6 +59,7 @@ export function BarcodeCameraSheet({
 
   const [cameras, setCameras] = React.useState<MediaDeviceInfo[]>([])
   const [selectedDeviceId, setSelectedDeviceId] = React.useState<string>("")
+  const [activeDeviceId, setActiveDeviceId] = React.useState<string>("")
   const [cameraError, setCameraError] = React.useState<string | null>(null)
   const [isDetectorSupported, setIsDetectorSupported] = React.useState(true)
   const [lastCode, setLastCode] = React.useState<string | null>(null)
@@ -126,7 +127,7 @@ export function BarcodeCameraSheet({
         const constraints: MediaStreamConstraints = {
           video: selectedDeviceId
             ? { deviceId: { exact: selectedDeviceId } }
-            : { facingMode: "environment" },
+            : { facingMode: { ideal: "environment" } },
           audio: false,
         }
         const stream = await navigator.mediaDevices.getUserMedia(constraints)
@@ -141,11 +142,19 @@ export function BarcodeCameraSheet({
           await videoRef.current.play()
         }
 
+        const currentTrackDeviceId =
+          stream.getVideoTracks()[0]?.getSettings?.().deviceId ?? ""
         const devices = await navigator.mediaDevices.enumerateDevices()
         const videoDevices = devices.filter((d) => d.kind === "videoinput")
         setCameras(videoDevices)
-        if (!selectedDeviceId && videoDevices.length > 0) {
-          setSelectedDeviceId(videoDevices[0].deviceId)
+        if (currentTrackDeviceId) {
+          setActiveDeviceId(currentTrackDeviceId)
+        } else if (videoDevices.length > 0) {
+          const rearCam =
+            videoDevices.find((d) =>
+              /back|rear|environment|belakang/i.test(d.label)
+            ) ?? videoDevices[videoDevices.length - 1]
+          setActiveDeviceId(rearCam.deviceId)
         }
 
         const Detector = window.BarcodeDetector
@@ -261,7 +270,7 @@ export function BarcodeCameraSheet({
 
           {cameras.length > 1 && (
             <Select
-              value={selectedDeviceId}
+              value={selectedDeviceId || activeDeviceId}
               onValueChange={(val) => {
                 if (val) setSelectedDeviceId(val)
               }}

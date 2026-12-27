@@ -33,7 +33,7 @@ export function SiteHeader({
   const isMainTab = MAIN_BOTTOM_BAR_IDS.includes(activeId)
 
   return (
-    <header className="sticky top-0 z-30 shrink-0 bg-background/90 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md transition-[width,height] ease-linear supports-[backdrop-filter]:bg-background/80">
+    <header className="sticky top-0 z-30 shrink-0 bg-background pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 transition-[width,height] ease-linear md:bg-background/85 md:backdrop-blur-md">
       <div className="flex w-full items-center justify-between gap-3 px-4 lg:px-6">
         {isMainTab ? (
           <button

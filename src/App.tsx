@@ -333,6 +333,7 @@ export function App() {
     setSelectedStoreId(outlet.id);
     setActiveStoreRole(outlet.role);
     setActiveMenu("dashboard");
+    setVisitedRootTabs(["dashboard"]);
     navHistoryRef.current = [];
     setIsTxDetailOpen(false);
     setHistoryViewState({ txId: null, receiptOpen: false });
@@ -391,6 +392,7 @@ export function App() {
     setAuthScreen("login");
     navHistoryRef.current = [];
     setActiveMenu("dashboard");
+    setVisitedRootTabs(["dashboard"]);
     try {
       localStorage.removeItem("tauri-pos-authenticated");
       localStorage.removeItem("tauri-pos-selected-store-id");
@@ -517,13 +519,27 @@ export function App() {
       unlisten?.();
     };
   }, []);
+const ROOT_TAB_IDS = new Set<PosMenuId>([
+  "dashboard",
+  "kasir",
+  "transaksi",
+  "menu",
+]);
+
   const navHistoryRef = useRef<PosMenuId[]>([]);
+  const [visitedRootTabs, setVisitedRootTabs] = useState<PosMenuId[]>([
+    "dashboard",
+  ]);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [isTxDetailOpen, setIsTxDetailOpen] = useState(false);
   const [historyViewState, setHistoryViewState] = useState<{
     txId: string | null;
     receiptOpen: boolean;
   }>({ txId: null, receiptOpen: false });
+
+  const isRootTab = ROOT_TAB_IDS.has(activeMenu);
+  const showFloatingBottomNav =
+    isRootTab && !(activeMenu === "transaksi" && isTxDetailOpen);
 
   const pushBrowserHistory = (menu: PosMenuId) => {
     try {
@@ -535,6 +551,25 @@ export function App() {
 
   const navigateTo = (nextId: PosMenuId) => {
     if (nextId === activeMenu) return;
+
+    // Pola Flutter BottomNavigationBar:
+    // - Berpindah ke salah satu dari 4 tab utama (Home/Kasir/Riwayat/Menu) mereset stack child.
+    // - Membuka halaman child (di luar 4 tab utama) mem-push route ke stack riwayat.
+    if (ROOT_TAB_IDS.has(nextId)) {
+      navHistoryRef.current = [];
+      setVisitedRootTabs((prev) =>
+        prev.includes(nextId) ? prev : [...prev, nextId]
+      );
+      if (nextId !== "transaksi") {
+        setIsTxDetailOpen(false);
+      }
+      if (activeMenu !== nextId) {
+        pushBrowserHistory(nextId);
+      }
+      setActiveMenu(nextId);
+      return;
+    }
+
     navHistoryRef.current = [...navHistoryRef.current.slice(-29), activeMenu];
     pushBrowserHistory(nextId);
     setActiveMenu(nextId);
@@ -543,13 +578,15 @@ export function App() {
   const goBack = () => {
     if (dispatchSubPageBack()) return;
     const stack = navHistoryRef.current;
-    if (stack.length === 0) {
-      setActiveMenu("dashboard");
+    if (stack.length > 0) {
+      const target = stack[stack.length - 1];
+      navHistoryRef.current = stack.slice(0, -1);
+      setActiveMenu(target === activeMenu ? "dashboard" : target);
       return;
     }
-    const target = stack[stack.length - 1];
-    navHistoryRef.current = stack.slice(0, -1);
-    setActiveMenu(target === activeMenu ? "dashboard" : target);
+    if (activeMenu !== "dashboard") {
+      setActiveMenu("dashboard");
+    }
   };
 
   const handleGlobalBackRef = useRef<() => boolean>(() => false);
@@ -1119,96 +1156,121 @@ export function App() {
             <div className="@container/main flex flex-1 flex-col gap-2">
               <div
                 className={
-                  activeMenu === "dashboard" ||
-                  activeMenu === "kasir" ||
-                  activeMenu === "menu" ||
-                  (activeMenu === "transaksi" && !isTxDetailOpen)
-                    ? "flex flex-col gap-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6"
-                    : "flex flex-col gap-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:pb-6"
+                  showFloatingBottomNav
+                    ? activeMenu === "dashboard" ||
+                      activeMenu === "kasir" ||
+                      activeMenu === "menu" ||
+                      (activeMenu === "transaksi" && !isTxDetailOpen)
+                      ? "flex flex-col gap-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:py-6"
+                      : "flex flex-col gap-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] md:gap-6 md:pb-6"
+                    : "flex flex-col gap-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:gap-6 md:pb-6"
                 }
               >
                 <Suspense fallback={<ViewFallback />}>
-                {activeMenu === "dashboard" ? (
-                  <PosDashboardView
-                    key={`dash-${activeStoreKey}-${syncRevision}`}
-                    products={products}
-                    storeId={activeStoreKey}
-                    onNavigate={navigateTo}
-                    onOpenProducts={openCatalogList}
-                    onOpenCategories={() => openCatalogCategories(true)}
-                  />
-                ) : activeMenu === "kasir" ? (
-                  <PosCashierView
-                    products={products}
-                    setProducts={setProducts}
-                    categories={categories}
-                    storeId={activeStoreKey}
-                    storeSettings={storeSettings}
-                    hardware={hardwareSettings}
-                    currentUserId={currentUserId}
-                    onStockSale={(movements) => {
-                      setStockMovements((prev) => [...movements, ...prev]);
-                      for (const m of movements) {
-                        void localDb.recordStockHistoryLocalOnly({
-                          id: m.id,
-                          store_id: activeStoreKey,
-                          product_id: m.productId || null,
-                          product_name: m.productName,
-                          change_type: mapUiStockTypeToDb(m.type),
-                          quantity_change: m.delta,
-                          old_stock: m.beforeStock,
-                          new_stock: m.afterStock,
-                          reference_id: null,
-                          cashier_id: currentUserId,
-                          created_at: m.timestamp,
+                {/* Flutter IndexedStack keep-alive untuk 4 tab utama (perpindahan tab instan 0 ms) */}
+                {visitedRootTabs.includes("dashboard") && (
+                  <div className={activeMenu === "dashboard" ? "block" : "hidden"}>
+                    <PosDashboardView
+                      key={`dash-${activeStoreKey}-${syncRevision}`}
+                      products={products}
+                      storeId={activeStoreKey}
+                      onNavigate={navigateTo}
+                      onOpenProducts={openCatalogList}
+                      onOpenCategories={() => openCatalogCategories(true)}
+                    />
+                  </div>
+                )}
+                {visitedRootTabs.includes("kasir") && (
+                  <div className={activeMenu === "kasir" ? "block" : "hidden"}>
+                    <PosCashierView
+                      products={products}
+                      setProducts={setProducts}
+                      categories={categories}
+                      storeId={activeStoreKey}
+                      storeSettings={storeSettings}
+                      hardware={hardwareSettings}
+                      currentUserId={currentUserId}
+                      onStockSale={(movements) => {
+                        setStockMovements((prev) => [...movements, ...prev]);
+                        for (const m of movements) {
+                          void localDb.recordStockHistoryLocalOnly({
+                            id: m.id,
+                            store_id: activeStoreKey,
+                            product_id: m.productId || null,
+                            product_name: m.productName,
+                            change_type: mapUiStockTypeToDb(m.type),
+                            quantity_change: m.delta,
+                            old_stock: m.beforeStock,
+                            new_stock: m.afterStock,
+                            reference_id: null,
+                            cashier_id: currentUserId,
+                            created_at: m.timestamp,
+                          });
+                        }
+                      }}
+                      onTransactionSaved={(tx, items) => {
+                        void localDb.saveTransactionAtomic(tx, items).then(() => {
+                          void reloadSyncQueue();
                         });
+                        // Perbarui stok produk terbaru di SQLite tanpa enqueue ulang (sudah dipotong di RPC)
+                        for (const item of items) {
+                          if (!item.product_id) continue;
+                          const existing = products.find((p) => p.id === item.product_id);
+                          if (!existing || existing.isInfiniteStock) continue;
+                          const nextStock = existing.stock - item.quantity;
+                          void localDb.upsertPulledProduct(
+                            mapUiProductToDb(
+                              { ...existing, stock: nextStock },
+                              activeStoreKey
+                            ) as never
+                          );
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+                {visitedRootTabs.includes("transaksi") && (
+                  <div className={activeMenu === "transaksi" ? "block" : "hidden"}>
+                    <PosHistoryView
+                      key={`hist-${activeStoreKey}-${syncRevision}`}
+                      isActive={activeMenu === "transaksi"}
+                      products={products}
+                      setProducts={setProducts}
+                      users={users}
+                      storeId={activeStoreKey}
+                      storeName={storeSettings.storeName}
+                      storeLogoUrl={activeStoreLogoUrl}
+                      receiptSettings={receiptSettings}
+                      hardware={hardwareSettings}
+                      onSaveHardware={handleSaveHardwareSettings}
+                      onOpenPrinter={() => navigateTo("perangkat")}
+                      onOpenReceipt={() => navigateTo("struk")}
+                      onDetailModeChange={setIsTxDetailOpen}
+                      initialTxId={historyViewState.txId}
+                      initialReceiptOpen={historyViewState.receiptOpen}
+                      onViewStateChange={(txId, receiptOpen) =>
+                        setHistoryViewState((prev) =>
+                          prev.txId === txId && prev.receiptOpen === receiptOpen
+                            ? prev
+                            : { txId, receiptOpen }
+                        )
                       }
-                    }}
-                    onTransactionSaved={(tx, items) => {
-                      void localDb.saveTransactionAtomic(tx, items).then(() => {
-                        void reloadSyncQueue();
-                      });
-                      // Perbarui stok produk terbaru di SQLite tanpa enqueue ulang (sudah dipotong di RPC)
-                      for (const item of items) {
-                        if (!item.product_id) continue;
-                        const existing = products.find((p) => p.id === item.product_id);
-                        if (!existing || existing.isInfiniteStock) continue;
-                        const nextStock = existing.stock - item.quantity;
-                        void localDb.upsertPulledProduct(
-                          mapUiProductToDb(
-                            { ...existing, stock: nextStock },
-                            activeStoreKey
-                          ) as never
-                        );
-                      }
-                    }}
-                  />
-                ) : activeMenu === "transaksi" ? (
-                  <PosHistoryView
-                    key={`hist-${activeStoreKey}-${syncRevision}`}
-                    products={products}
-                    setProducts={setProducts}
-                    users={users}
-                    storeId={activeStoreKey}
-                    storeName={storeSettings.storeName}
-                    storeLogoUrl={activeStoreLogoUrl}
-                    receiptSettings={receiptSettings}
-                    hardware={hardwareSettings}
-                    onSaveHardware={handleSaveHardwareSettings}
-                    onOpenPrinter={() => navigateTo("perangkat")}
-                    onOpenReceipt={() => navigateTo("struk")}
-                    onDetailModeChange={setIsTxDetailOpen}
-                    initialTxId={historyViewState.txId}
-                    initialReceiptOpen={historyViewState.receiptOpen}
-                    onViewStateChange={(txId, receiptOpen) =>
-                      setHistoryViewState((prev) =>
-                        prev.txId === txId && prev.receiptOpen === receiptOpen
-                          ? prev
-                          : { txId, receiptOpen }
-                      )
-                    }
-                  />
-                ) : activeMenu === "katalog" ? (
+                    />
+                  </div>
+                )}
+                {visitedRootTabs.includes("menu") && (
+                  <div className={activeMenu === "menu" ? "block" : "hidden"}>
+                    <PosMenuView
+                      storeName={storeSettings.storeName}
+                      storeLogoUrl={activeStoreLogoUrl}
+                      onNavigate={navigateTo}
+                      onSwitchStore={handleSelectStore}
+                      onLogout={handleLogout}
+                    />
+                  </div>
+                )}
+
+                {activeMenu === "katalog" ? (
                   <PosCatalogView
                     storeId={selectedStoreId}
                     products={products}
@@ -1307,14 +1369,6 @@ export function App() {
                     onBack={goBack}
                     onAccountDeleted={handleLogout}
                   />
-                ) : activeMenu === "menu" ? (
-                  <PosMenuView
-                    storeName={storeSettings.storeName}
-                    storeLogoUrl={activeStoreLogoUrl}
-                    onNavigate={navigateTo}
-                    onSwitchStore={handleSelectStore}
-                    onLogout={handleLogout}
-                  />
                 ) : activeMenu === "notifikasi" ? (
                   <PosNotificationsView
                     products={products}
@@ -1355,16 +1409,16 @@ export function App() {
                     }}
                     onBack={goBack}
                   />
-                ) : (
+                ) : !ROOT_TAB_IDS.has(activeMenu) ? (
                   <PosModulePlaceholder menuId={activeMenu} />
-                )}
+                ) : null}
                 </Suspense>
               </div>
             </div>
           </div>
           </PullToRefresh>
         </SidebarInset>
-        {!(activeMenu === "transaksi" && isTxDetailOpen) && (
+        {showFloatingBottomNav && (
           <MobileBottomNav activeId={activeMenu} onSelect={navigateTo} />
         )}
       </SidebarProvider>

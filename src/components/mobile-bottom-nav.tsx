@@ -24,7 +24,7 @@ export function MobileBottomNav({
   activeId: PosMenuId
   onSelect: (id: PosMenuId) => void
 }) {
-  const isMenuActive = !MAIN_NAV_ITEMS.some((item) => item.id === activeId)
+  const isMenuActive = activeId === "menu"
 
   return (
     <nav

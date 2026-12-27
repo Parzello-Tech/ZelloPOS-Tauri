@@ -972,14 +972,23 @@ function mapTransactionItemRow(r: Record<string, unknown>): TransactionItem {
 }
 
 export async function sqliteListTransactions(
-  storeId: UUID
+  storeId: UUID,
+  options?: { limit?: number; offset?: number }
 ): Promise<Transaction[] | null> {
   const db = await getSqliteDb()
   if (!db) return null
-  const rows = await db.select<Record<string, unknown>[]>(
-    `SELECT * FROM transactions WHERE store_id = $1 ORDER BY created_at DESC`,
-    [storeId]
-  )
+  const limit = options?.limit
+  const offset = options?.offset ?? 0
+  const rows =
+    typeof limit === "number" && limit > 0
+      ? await db.select<Record<string, unknown>[]>(
+          `SELECT * FROM transactions WHERE store_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+          [storeId, limit, Math.max(0, offset)]
+        )
+      : await db.select<Record<string, unknown>[]>(
+          `SELECT * FROM transactions WHERE store_id = $1 ORDER BY created_at DESC`,
+          [storeId]
+        )
   return rows.map(mapTransactionRow)
 }
 
@@ -996,22 +1005,44 @@ export async function sqliteListTransactionItems(
 }
 
 export async function sqliteListTransactionsWithItems(
-  storeId: UUID
+  storeId: UUID,
+  options?: { limit?: number; offset?: number }
 ): Promise<{ transaction: Transaction; items: TransactionItem[] }[] | null> {
   const db = await getSqliteDb()
   if (!db) return null
-  const txRows = await db.select<Record<string, unknown>[]>(
-    `SELECT * FROM transactions WHERE store_id = $1 ORDER BY created_at DESC`,
-    [storeId]
-  )
+  const limit = options?.limit
+  const offset = options?.offset ?? 0
+  const txRows =
+    typeof limit === "number" && limit > 0
+      ? await db.select<Record<string, unknown>[]>(
+          `SELECT * FROM transactions WHERE store_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+          [storeId, limit, Math.max(0, offset)]
+        )
+      : await db.select<Record<string, unknown>[]>(
+          `SELECT * FROM transactions WHERE store_id = $1 ORDER BY created_at DESC`,
+          [storeId]
+        )
   if (txRows.length === 0) return []
-  const itemRows = await db.select<Record<string, unknown>[]>(
-    `SELECT ti.*
-     FROM transaction_items ti
-     INNER JOIN transactions t ON t.id = ti.transaction_id
-     WHERE t.store_id = $1`,
-    [storeId]
-  )
+  const itemRows =
+    typeof limit === "number" && limit > 0
+      ? await db.select<Record<string, unknown>[]>(
+          `SELECT ti.*
+           FROM transaction_items ti
+           INNER JOIN (
+             SELECT id FROM transactions
+             WHERE store_id = $1
+             ORDER BY created_at DESC
+             LIMIT $2 OFFSET $3
+           ) t ON t.id = ti.transaction_id`,
+          [storeId, limit, Math.max(0, offset)]
+        )
+      : await db.select<Record<string, unknown>[]>(
+          `SELECT ti.*
+           FROM transaction_items ti
+           INNER JOIN transactions t ON t.id = ti.transaction_id
+           WHERE t.store_id = $1`,
+          [storeId]
+        )
   const itemsByTx = new Map<string, TransactionItem[]>()
   for (const raw of itemRows) {
     const item = mapTransactionItemRow(raw)

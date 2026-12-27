@@ -872,7 +872,7 @@ export function PosCatalogView({
       {subPage === "list" && (
     <div className="flex flex-col gap-3.5 px-4 lg:px-6">
       {/* Header Katalog Produk */}
-      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
+      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 md:bg-background/85 md:backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60">
         <div className="flex min-w-0 items-center gap-3">
           {onBack && (
             <button
@@ -1329,7 +1329,7 @@ export function PosCatalogView({
       {/* Halaman Tambah / Edit Produk */}
       {subPage === "product-form" && (
         <div className="flex flex-col gap-4 px-4 pb-6 lg:px-6">
-          <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
+          <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 md:bg-background/85 md:backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
@@ -1877,7 +1877,7 @@ export function PosCatalogView({
 
         return (
         <div className="flex flex-col gap-4 px-4 pb-6 lg:px-6">
-          <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background/90 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 lg:-mx-6 lg:px-6 dark:border-border/60">
+          <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 bg-background px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 md:bg-background/85 md:backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"

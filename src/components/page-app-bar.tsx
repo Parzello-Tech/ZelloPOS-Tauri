@@ -28,10 +28,10 @@ export function PageAppBar({
   return (
     <header
       className={cn(
-        "sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60",
+        "sticky top-0 z-20 -mx-4 flex items-center justify-between gap-3 border-b border-neutral-100/80 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 md:backdrop-blur-md lg:-mx-6 lg:px-6 dark:border-border/60",
         variant === "tinted"
-          ? "bg-[#F7FCEE]/95 supports-[backdrop-filter]:bg-[#F7FCEE]/90 dark:bg-background/90"
-          : "bg-background/95 supports-[backdrop-filter]:bg-background/85",
+          ? "bg-[#F7FCEE] md:bg-[#F7FCEE]/90 dark:bg-background md:dark:bg-background/90"
+          : "bg-background md:bg-background/85",
         className
       )}
     >

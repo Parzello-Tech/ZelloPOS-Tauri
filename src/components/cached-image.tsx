@@ -21,6 +21,7 @@ export function CachedImage({
       src={cachedSrc}
       alt={alt}
       loading={loading}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={onError}
       className={className}
