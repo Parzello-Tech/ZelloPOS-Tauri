@@ -113,6 +113,41 @@ function applyRounding(value: number, mode: PosStoreSettings["roundingMode"]): n
   return Math.round(value / step) * step
 }
 
+function formatThousandsInput(value: number): string {
+  if (!value || value <= 0) return ""
+  return Math.floor(value).toLocaleString("id-ID")
+}
+
+function parseThousandsInput(raw: string): number {
+  const digits = raw.replace(/\D/g, "")
+  return digits ? Number(digits) : 0
+}
+
+function getCashPresets(total: number): number[] {
+  const base = Math.max(0, Math.round(total))
+  const candidates = new Set<number>([base])
+  const steps =
+    base >= 100000
+      ? [50000, 100000]
+      : base >= 50000
+        ? [10000, 50000, 100000]
+        : [5000, 10000, 20000, 50000, 100000]
+  for (const step of steps) {
+    const rounded = Math.ceil((base + 1) / step) * step
+    if (rounded > base) candidates.add(rounded)
+  }
+  const commonBills = [
+    10000, 20000, 50000, 100000, 150000, 200000, 250000, 300000, 500000,
+    1000000,
+  ]
+  for (const bill of commonBills) {
+    if (bill > base) candidates.add(bill)
+  }
+  return Array.from(candidates)
+    .sort((a, b) => a - b)
+    .slice(0, 4)
+}
+
 export function PosCashierView({
   products,
   setProducts,
@@ -1547,14 +1582,20 @@ export function PosCashierView({
                           </SelectContent>
                         </Select>
                         <Input
-                          type="number"
-                          min={0}
-                          value={item.discountValue || ""}
+                          type="text"
+                          inputMode="numeric"
+                          value={
+                            item.discountType === "nominal"
+                              ? formatThousandsInput(item.discountValue)
+                              : item.discountValue || ""
+                          }
                           onChange={(e) =>
                             updateItemDiscount(
                               item.key,
                               item.discountType,
-                              Number(e.target.value) || 0
+                              item.discountType === "nominal"
+                                ? parseThousandsInput(e.target.value)
+                                : Math.max(0, Number(e.target.value.replace(/[^\d.]/g, "")) || 0)
                             )
                           }
                           placeholder="0"
@@ -1626,12 +1667,21 @@ export function PosCashierView({
                     </SelectContent>
                   </Select>
                   <Input
-                    type="number"
-                    min={0}
-                    value={globalDiscountValue || ""}
+                    type="text"
+                    inputMode="numeric"
+                    value={
+                      globalDiscountType === "nominal"
+                        ? formatThousandsInput(globalDiscountValue)
+                        : globalDiscountValue || ""
+                    }
                     onChange={(e) =>
                       setGlobalDiscountValue(
-                        Math.max(0, Number(e.target.value) || 0)
+                        globalDiscountType === "nominal"
+                          ? parseThousandsInput(e.target.value)
+                          : Math.max(
+                              0,
+                              Number(e.target.value.replace(/[^\d.]/g, "")) || 0
+                            )
                       )
                     }
                     placeholder="0"
@@ -2005,12 +2055,11 @@ export function PosCashierView({
                     </span>
                     <Input
                       id="cash-input"
-                      type="number"
-                      min={0}
+                      type="text"
                       inputMode="numeric"
-                      value={cashReceived || ""}
+                      value={formatThousandsInput(cashReceived)}
                       onChange={(e) =>
-                        setCashReceived(Number(e.target.value) || 0)
+                        setCashReceived(parseThousandsInput(e.target.value))
                       }
                       placeholder="0"
                       className="h-14 rounded-[16px] border-neutral-200 bg-neutral-50/70 pl-12 pr-4 text-[22px] font-extrabold tracking-tight tabular-nums focus-visible:border-[#9DE100] focus-visible:ring-[#9DE100]/30 dark:border-border dark:bg-muted/40"
@@ -2019,7 +2068,7 @@ export function PosCashierView({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  {[grandTotal, 50000, 100000, 200000].map((preset, idx) => {
+                  {getCashPresets(grandTotal).map((preset, idx) => {
                     const isSelected = cashReceived === preset
                     return (
                       <button
@@ -2588,15 +2637,23 @@ export function PosCashierView({
                       </SelectContent>
                     </Select>
                     <Input
-                      type="number"
-                      min={0}
+                      type="text"
                       inputMode="numeric"
-                      value={item.discountValue || ""}
+                      value={
+                        item.discountType === "nominal"
+                          ? formatThousandsInput(item.discountValue)
+                          : item.discountValue || ""
+                      }
                       onChange={(e) =>
                         updateItemDiscount(
                           item.key,
                           item.discountType,
-                          Number(e.target.value) || 0
+                          item.discountType === "nominal"
+                            ? parseThousandsInput(e.target.value)
+                            : Math.max(
+                                0,
+                                Number(e.target.value.replace(/[^\d.]/g, "")) || 0
+                              )
                         )
                       }
                       placeholder="0"
@@ -2633,13 +2690,21 @@ export function PosCashierView({
                     </SelectContent>
                   </Select>
                   <Input
-                    type="number"
-                    min={0}
+                    type="text"
                     inputMode="numeric"
-                    value={globalDiscountValue || ""}
+                    value={
+                      globalDiscountType === "nominal"
+                        ? formatThousandsInput(globalDiscountValue)
+                        : globalDiscountValue || ""
+                    }
                     onChange={(e) =>
                       setGlobalDiscountValue(
-                        Math.max(0, Number(e.target.value) || 0)
+                        globalDiscountType === "nominal"
+                          ? parseThousandsInput(e.target.value)
+                          : Math.max(
+                              0,
+                              Number(e.target.value.replace(/[^\d.]/g, "")) || 0
+                            )
                       )
                     }
                     placeholder="0"
