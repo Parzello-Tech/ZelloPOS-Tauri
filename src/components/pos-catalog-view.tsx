@@ -1490,7 +1490,7 @@ export function PosCatalogView({
         onClick={openCreateForm}
         aria-label="Tambah produk baru"
         title="Tambah Produk"
-        className="fixed right-5 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-all hover:scale-105 hover:bg-[#95D60A] active:scale-95 md:right-8 md:bottom-8"
+        className="fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-all hover:scale-105 hover:bg-[#95D60A] active:scale-95 md:right-8 md:bottom-8"
       >
         <PlusIcon className="size-7 stroke-[2.3]" />
       </button>
@@ -2354,7 +2354,7 @@ export function PosCatalogView({
             onClick={openCreateCategoryDrawer}
             aria-label="Tambah kategori baru"
             title="Tambah Kategori"
-            className="fixed right-5 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-all hover:scale-105 hover:bg-[#95D60A] active:scale-95 md:right-8 md:bottom-8"
+            className="fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-all hover:scale-105 hover:bg-[#95D60A] active:scale-95 md:right-8 md:bottom-8"
           >
             <PlusIcon className="size-7 stroke-[2.3]" />
           </button>

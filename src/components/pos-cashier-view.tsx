@@ -123,6 +123,14 @@ function parseThousandsInput(raw: string): number {
   return digits ? Number(digits) : 0
 }
 
+function isExplicitDrawerClose(reason?: string): boolean {
+  return (
+    reason === "close-press" ||
+    reason === "imperative-action" ||
+    reason === "none"
+  )
+}
+
 function getCashPresets(total: number): number[] {
   const base = Math.max(0, Math.round(total))
   const candidates = new Set<number>([base])
@@ -289,6 +297,19 @@ export function PosCashierView({
     }
   }, [cameraScannerOpen])
   const [expandCartItems, setExpandCartItems] = React.useState(false)
+  const [isMobileViewport, setIsMobileViewport] = React.useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(max-width: 1023px)").matches
+      : false
+  )
+  React.useEffect(() => {
+    if (typeof window === "undefined") return
+    const mq = window.matchMedia("(max-width: 1023px)")
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches)
+    setIsMobileViewport(mq.matches)
+    mq.addEventListener("change", onChange)
+    return () => mq.removeEventListener("change", onChange)
+  }, [])
   const [currentPage, setCurrentPage] = React.useState(1)
   const [pageSize, setPageSize] = React.useState(12)
   const [paymentMode, setPaymentMode] = React.useState<
@@ -1973,9 +1994,19 @@ export function PosCashierView({
 
       {/* Drawer Pembayaran Transaksi (Bottom) */}
       <Drawer
-        showSwipeHandle
+        disablePointerDismissal={isMobileViewport}
         open={checkoutOpen}
-        onOpenChange={setCheckoutOpen}
+        onOpenChange={(open, eventDetails) => {
+          if (
+            isMobileViewport &&
+            !open &&
+            !isExplicitDrawerClose(eventDetails?.reason)
+          ) {
+            eventDetails?.cancel()
+            return
+          }
+          setCheckoutOpen(open)
+        }}
       >
         <DrawerContent className="rounded-t-[28px] sm:mx-auto sm:max-w-lg sm:border-x">
           <DrawerHeader className="relative px-5 pt-3 pb-2 text-left">
@@ -2269,15 +2300,29 @@ export function PosCashierView({
 
       {/* Dialog Transaksi Berhasil */}
       <Drawer
-        showSwipeHandle
+        disablePointerDismissal={isMobileViewport}
         open={completedTx !== null}
-        onOpenChange={(open) => {
+        onOpenChange={(open, eventDetails) => {
+          if (
+            isMobileViewport &&
+            !open &&
+            !isExplicitDrawerClose(eventDetails?.reason)
+          ) {
+            eventDetails?.cancel()
+            return
+          }
           if (!open) setCompletedTx(null)
         }}
       >
         <DrawerContent className="rounded-t-[28px] sm:mx-auto sm:max-w-md sm:border-x">
           {completedTx && (
-            <div className="px-5 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+            <div className="relative px-5 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+              <DrawerClose
+                aria-label="Tutup"
+                className="absolute top-3 right-4 flex size-9 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
+              >
+                <XIcon className="size-4.5 stroke-[2.2]" />
+              </DrawerClose>
               <div className="flex flex-col items-center text-center">
                 <div className="flex size-16 items-center justify-center rounded-full bg-[#EEF9CE] text-[#6FA800] ring-8 ring-[#F6FDEA] dark:bg-lime-500/20 dark:text-lime-300 dark:ring-lime-500/10">
                   <CheckCircle2Icon className="size-9 stroke-[2.2]" />
