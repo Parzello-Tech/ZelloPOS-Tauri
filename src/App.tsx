@@ -293,7 +293,25 @@ export function App() {
       return "";
     }
   });
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(() => {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith("sb-") || !key.endsWith("-auth-token")) {
+          continue;
+        }
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as { user?: { id?: string } };
+        if (typeof parsed?.user?.id === "string" && parsed.user.id) {
+          return parsed.user.id;
+        }
+      }
+    } catch {
+      // Abaikan error membaca cache sesi lokal
+    }
+    return null;
+  });
   const [activeStoreRole, setActiveStoreRole] = useState<"OWNER" | "KARYAWAN">(() => {
     try {
       return localStorage.getItem("tauri-pos-active-store-role") === "KARYAWAN"
@@ -303,9 +321,19 @@ export function App() {
       return "OWNER";
     }
   });
-  const [checkingSession, setCheckingSession] = useState(() =>
-    Boolean(getSupabaseClient())
-  );
+  const [checkingSession, setCheckingSession] = useState(() => {
+    if (!getSupabaseClient()) return false;
+    try {
+      // Offline-first: jika sudah ada sesi login ter-cache, langsung buka aplikasi
+      // tanpa memblokir layar di "Memeriksa sesi..." saat jaringan lambat/offline.
+      if (localStorage.getItem("tauri-pos-authenticated") === "true") {
+        return false;
+      }
+    } catch {
+      // Abaikan error penyimpanan localStorage
+    }
+    return true;
+  });
   const [authScreen, setAuthScreen] = useState<
     "login" | "register" | "forgot"
   >("login");
@@ -476,21 +504,66 @@ export function App() {
       }
     };
 
-    void supabase.auth
-      .getSession()
-      .then(({ data, error }) => {
-        if (error) {
-          console.warn("[auth] Gagal memeriksa sesi:", error.message);
-          return;
-        }
-        applySession(data.session);
-      })
-      .catch((err) => {
-        console.warn("[auth] Error memeriksa sesi:", err);
-      })
-      .finally(() => {
+    const isOnline = () =>
+      typeof navigator === "undefined" || navigator.onLine !== false;
+
+    const hasCachedAuth = () => {
+      try {
+        return localStorage.getItem("tauri-pos-authenticated") === "true";
+      } catch {
+        return false;
+      }
+    };
+
+    const verifySession = () => {
+      if (!isOnline()) {
+        // Offline: jangan panggil getSession() karena autoRefreshToken bisa hang
+        // di Android WebView saat mencoba refresh token yang kedaluwarsa.
         if (active) setCheckingSession(false);
-      });
+        return;
+      }
+
+      let settled = false;
+      const timeoutId = window.setTimeout(() => {
+        if (settled || !active) return;
+        settled = true;
+        console.warn("[auth] Pemeriksaan sesi timeout, gunakan cache lokal.");
+        setCheckingSession(false);
+      }, 3500);
+
+      void supabase.auth
+        .getSession()
+        .then(({ data, error }) => {
+          if (settled || !active) return;
+          settled = true;
+          window.clearTimeout(timeoutId);
+          if (error) {
+            console.warn("[auth] Gagal memeriksa sesi:", error.message);
+            return;
+          }
+          // Jangan logout paksa jika sedang offline / gagal koneksi dengan cache lokal aktif
+          if (!data.session && !isOnline() && hasCachedAuth()) {
+            return;
+          }
+          applySession(data.session);
+        })
+        .catch((err) => {
+          if (settled || !active) return;
+          settled = true;
+          window.clearTimeout(timeoutId);
+          console.warn("[auth] Error memeriksa sesi:", err);
+        })
+        .finally(() => {
+          if (active) setCheckingSession(false);
+        });
+    };
+
+    verifySession();
+
+    const handleOnline = () => {
+      verifySession();
+    };
+    window.addEventListener("online", handleOnline);
 
     const { data: listener } = supabase.auth.onAuthStateChange(
       (event, session) => {
@@ -513,6 +586,7 @@ export function App() {
 
     return () => {
       active = false;
+      window.removeEventListener("online", handleOnline);
       listener.subscription.unsubscribe();
     };
   }, []);
