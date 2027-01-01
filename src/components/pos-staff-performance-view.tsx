@@ -26,6 +26,7 @@ import {
   type Transaction,
   type TransactionItem,
 } from "@/types/database"
+import { useI18n } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 import {
   ActivityIcon,
@@ -79,39 +80,63 @@ interface StaffActivityItem {
   rawStock?: StockHistory
 }
 
-function stockChangeTypeLabel(type: StockChangeType): string {
+function stockChangeTypeLabel(
+  type: StockChangeType,
+  t: (idText: string, enText: string) => string
+): string {
   switch (type) {
     case "sale":
-      return "Penjualan"
+      return t("Penjualan", "Sale")
     case "manual_addition":
-      return "Penambahan Manual"
+      return t("Penambahan Manual", "Manual Addition")
     case "manual_reduction":
-      return "Pengurangan Manual"
+      return t("Pengurangan Manual", "Manual Reduction")
     case "manual_adjustment":
-      return "Penyesuaian Manual"
+      return t("Penyesuaian Manual", "Manual Adjustment")
     default:
       return type
   }
 }
 
-function categoryLabel(category: Exclude<ActivityCategory, "all">): string {
+function categoryLabel(
+  category: Exclude<ActivityCategory, "all">,
+  t: (idText: string, enText: string) => string
+): string {
   switch (category) {
     case "transaksi":
-      return "Transaksi"
+      return t("Transaksi", "Transaction")
     case "stok":
-      return "Mutasi Stok"
+      return t("Mutasi Stok", "Stock Change")
     case "void":
-      return "Void / Refund"
+      return t("Void / Refund", "Void / Refund")
     case "sistem":
-      return "Login / Kas"
+      return t("Login / Kas", "Login / Cash")
   }
 }
 
-function formatFullDateTime(iso: string | null): string {
+function paymentMethodLabel(
+  method: string | null | undefined,
+  t: (idText: string, enText: string) => string
+): string {
+  const m = method ?? "Tunai"
+  if (m === "Tunai") return t("Tunai", "Cash")
+  return m
+}
+
+function txStatusLabel(
+  status: string | null | undefined,
+  t: (idText: string, enText: string) => string
+): string {
+  if (status === "Dibatalkan") return t("Dibatalkan", "Cancelled")
+  if (status === "Pending") return t("Pending", "Pending")
+  return t("Berhasil", "Completed")
+}
+
+function formatFullDateTime(iso: string | null, locale: string): string {
   if (!iso) return "-"
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return "-"
-  return d.toLocaleString("id-ID", {
+  return d.toLocaleString(locale, {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -138,6 +163,7 @@ function PaginationBar({
   onPageSizeChange: (size: number) => void
   itemLabel: string
 }) {
+  const { t } = useI18n()
   return (
     <Select
       value={String(pageSize)}
@@ -146,16 +172,19 @@ function PaginationBar({
       }}
     >
       <SelectTrigger
-        aria-label={`Jumlah ${itemLabel} per halaman`}
+        aria-label={t(
+          `Jumlah ${itemLabel} per halaman`,
+          `Number of ${itemLabel} per page`
+        )}
         className="h-8 w-[92px] rounded-full border-neutral-200/80 bg-white px-2.5 text-[12px] font-semibold dark:border-border dark:bg-card"
       >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="10">10 / hal</SelectItem>
-        <SelectItem value="20">20 / hal</SelectItem>
-        <SelectItem value="50">50 / hal</SelectItem>
-        <SelectItem value="100">100 / hal</SelectItem>
+        <SelectItem value="10">10 / {t("hal", "pg")}</SelectItem>
+        <SelectItem value="20">20 / {t("hal", "pg")}</SelectItem>
+        <SelectItem value="50">50 / {t("hal", "pg")}</SelectItem>
+        <SelectItem value="100">100 / {t("hal", "pg")}</SelectItem>
       </SelectContent>
     </Select>
   )
@@ -170,15 +199,16 @@ function PaginationFooter({
   totalPages: number
   onPageChange: (page: number) => void
 }) {
+  const { t } = useI18n()
   if (totalPages <= 1) return null
   return (
     <div className="flex flex-col items-center justify-between gap-3 pt-2 sm:flex-row">
       <p className="text-[12.5px] font-medium text-neutral-500 tabular-nums dark:text-muted-foreground">
-        Halaman{" "}
+        {t("Halaman", "Page")}{" "}
         <span className="font-bold text-neutral-900 dark:text-foreground">
           {safePage}
         </span>{" "}
-        dari{" "}
+        {t("dari", "of")}{" "}
         <span className="font-bold text-neutral-900 dark:text-foreground">
           {totalPages}
         </span>
@@ -189,11 +219,11 @@ function PaginationFooter({
           type="button"
           disabled={safePage <= 1}
           onClick={() => onPageChange(Math.max(1, safePage - 1))}
-          aria-label="Halaman sebelumnya"
+          aria-label={t("Halaman sebelumnya", "Previous page")}
           className="inline-flex h-9 items-center gap-1 rounded-full border border-neutral-200/80 bg-white px-3 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
         >
           <ChevronLeftIcon className="size-4" />
-          <span className="hidden sm:inline">Sebelumnya</span>
+          <span className="hidden sm:inline">{t("Sebelumnya", "Previous")}</span>
         </button>
 
         {Array.from({ length: totalPages }, (_, i) => i + 1)
@@ -237,10 +267,10 @@ function PaginationFooter({
           type="button"
           disabled={safePage >= totalPages}
           onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
-          aria-label="Halaman berikutnya"
+          aria-label={t("Halaman berikutnya", "Next page")}
           className="inline-flex h-9 items-center gap-1 rounded-full border border-neutral-200/80 bg-white px-3 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
         >
-          <span className="hidden sm:inline">Berikutnya</span>
+          <span className="hidden sm:inline">{t("Berikutnya", "Next")}</span>
           <ChevronRightIcon className="size-4" />
         </button>
       </div>
@@ -259,8 +289,11 @@ function getInitials(name: string) {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
 }
 
-function roleLabel(role: string) {
-  return role
+function roleLabel(
+  role: string,
+  t: (idText: string, enText: string) => string
+) {
+  return role === "Owner" ? "Owner" : t("Karyawan", "Staff")
 }
 
 export function PosStaffPerformanceView({
@@ -272,6 +305,7 @@ export function PosStaffPerformanceView({
   storeId?: string
   onBack?: () => void
 }) {
+  const { t, locale } = useI18n()
   const [activeTab, setActiveTab] = React.useState<PerformanceTab>("kinerja")
   const [period, setPeriod] = React.useState<PeriodFilter>("7d")
   const [staffSearchQuery, setStaffSearchQuery] = React.useState("")
@@ -407,7 +441,7 @@ export function PosStaffPerformanceView({
           id: u.id,
           name: u.name,
           username: u.username,
-          role: roleLabel(u.role),
+          role: roleLabel(u.role, t),
           active: u.active,
           txCount: successTxs.length,
           revenue,
@@ -417,7 +451,7 @@ export function PosStaffPerformanceView({
       })
       .sort((a, b) => b.revenue - a.revenue)
       .map((row, idx) => ({ ...row, rank: idx + 1 }))
-  }, [users, filteredTransactions])
+  }, [users, filteredTransactions, t])
 
   const filteredPerformanceRows = React.useMemo(() => {
     const q = staffSearchQuery.trim().toLowerCase()
@@ -465,11 +499,11 @@ export function PosStaffPerformanceView({
     }
 
     const formatDateLabel = (iso: string | null) => {
-      if (!iso) return "Hari Ini"
+      if (!iso) return t("Hari Ini", "Today")
       const key = toLocalDateKey(iso)
-      if (key === todayKey) return "Hari Ini"
-      if (key === yesterdayKey) return "Kemarin"
-      return new Date(iso).toLocaleDateString("id-ID", {
+      if (key === todayKey) return t("Hari Ini", "Today")
+      if (key === yesterdayKey) return t("Kemarin", "Yesterday")
+      return new Date(iso).toLocaleDateString(locale, {
         day: "2-digit",
         month: "short",
         year: "numeric",
@@ -478,7 +512,7 @@ export function PosStaffPerformanceView({
 
     const formatTime = (iso: string | null) =>
       iso
-        ? new Date(iso).toLocaleTimeString("id-ID", {
+        ? new Date(iso).toLocaleTimeString(locale, {
             hour: "2-digit",
             minute: "2-digit",
           })
@@ -488,6 +522,7 @@ export function PosStaffPerformanceView({
       ...transactions.map((tx) => {
         const staff = tx.cashier_id ? userById.get(tx.cashier_id) : undefined
         const isVoid = tx.status === "Dibatalkan"
+        const code = tx.local_id ?? tx.id.slice(0, 8)
         return {
           sortKey: tx.created_at ?? "",
           item: {
@@ -496,16 +531,16 @@ export function PosStaffPerformanceView({
             dateLabel: formatDateLabel(tx.created_at),
             time: formatTime(tx.created_at),
             createdAt: tx.created_at,
-            staffName: staff?.name ?? "Kasir",
-            staffRole: staff ? roleLabel(staff.role) : "Karyawan",
+            staffName: staff?.name ?? t("Kasir", "Cashier"),
+            staffRole: staff ? roleLabel(staff.role, t) : t("Karyawan", "Staff"),
             category: (isVoid ? "void" : "transaksi") as Exclude<
               ActivityCategory,
               "all"
             >,
             title: isVoid
-              ? `Void transaksi ${tx.local_id ?? tx.id.slice(0, 8)}`
-              : `Transaksi ${tx.local_id ?? tx.id.slice(0, 8)} selesai`,
-            detail: `${tx.payment_method ?? "Tunai"} • ${formatRupiah(Number(tx.total_amount || 0))}`,
+              ? t(`Void transaksi ${code}`, `Void transaction ${code}`)
+              : t(`Transaksi ${code} selesai`, `Transaction ${code} completed`),
+            detail: `${paymentMethodLabel(tx.payment_method, t)} • ${formatRupiah(Number(tx.total_amount || 0))}`,
             rawTransaction: tx,
           },
         }
@@ -520,10 +555,13 @@ export function PosStaffPerformanceView({
             dateLabel: formatDateLabel(st.created_at),
             time: formatTime(st.created_at),
             createdAt: st.created_at,
-            staffName: staff?.name ?? "Kasir",
-            staffRole: staff ? roleLabel(staff.role) : "Karyawan",
+            staffName: staff?.name ?? t("Kasir", "Cashier"),
+            staffRole: staff ? roleLabel(staff.role, t) : t("Karyawan", "Staff"),
             category: "stok" as Exclude<ActivityCategory, "all">,
-            title: `Mutasi stok ${st.product_name}`,
+            title: t(
+              `Mutasi stok ${st.product_name}`,
+              `Stock change ${st.product_name}`
+            ),
             detail: `${st.old_stock} → ${st.new_stock} (${st.quantity_change >= 0 ? "+" : ""}${st.quantity_change})`,
             rawStock: st,
           },
@@ -534,7 +572,7 @@ export function PosStaffPerformanceView({
     return raw
       .sort((a, b) => b.sortKey.localeCompare(a.sortKey))
       .map((entry) => entry.item)
-  }, [users, transactions, stockHistory])
+  }, [users, transactions, stockHistory, locale, t])
 
   const staffOptions = React.useMemo(
     () => Array.from(new Set(allActivities.map((a) => a.staffName))),
@@ -618,17 +656,20 @@ export function PosStaffPerformanceView({
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-8 lg:px-6">
       <PageAppBar
-        title="Kinerja & Aktivitas"
+        title={t("Kinerja & Aktivitas", "Performance & Activity")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
-        backAriaLabel="Kembali"
+        backAriaLabel={t("Kembali", "Back")}
       />
 
       {/* Segmented Tabs */}
       <div
         role="tablist"
-        aria-label="Tab kinerja dan aktivitas staf"
+        aria-label={t(
+          "Tab kinerja dan aktivitas staf",
+          "Staff performance and activity tabs"
+        )}
         className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#EEF1F4] p-1 dark:bg-muted"
       >
         <button
@@ -649,7 +690,7 @@ export function PosStaffPerformanceView({
               activeTab === "kinerja" ? "text-[#6FA800]" : "text-neutral-400"
             )}
           />
-          <span>Kinerja Staf</span>
+          <span>{t("Kinerja Staf", "Staff Performance")}</span>
         </button>
 
         <button
@@ -670,7 +711,7 @@ export function PosStaffPerformanceView({
               activeTab === "aktivitas" ? "text-[#6FA800]" : "text-neutral-400"
             )}
           />
-          <span>Riwayat Aktivitas</span>
+          <span>{t("Riwayat Aktivitas", "Activity Log")}</span>
         </button>
       </div>
 
@@ -679,9 +720,9 @@ export function PosStaffPerformanceView({
           {/* Filter Periode */}
           <div className="flex items-center gap-2">
             {[
-              { id: "today", label: "Hari Ini" },
-              { id: "7d", label: "7 Hari" },
-              { id: "30d", label: "30 Hari" },
+              { id: "today", label: t("Hari Ini", "Today") },
+              { id: "7d", label: t("7 Hari", "7 Days") },
+              { id: "30d", label: t("30 Hari", "30 Days") },
             ].map((item) => {
               const isActive = period === item.id
               return (
@@ -709,7 +750,7 @@ export function PosStaffPerformanceView({
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-[16px] border border-neutral-100 bg-white px-3 py-2.5 dark:border-border dark:bg-card">
               <p className="text-[10.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Total Omzet
+                {t("Total Omzet", "Total Revenue")}
               </p>
               <p className="mt-1 truncate text-[14px] font-extrabold text-neutral-950 tabular-nums sm:text-[15.5px] dark:text-foreground">
                 {formatRupiah(totals.totalRevenue)}
@@ -717,7 +758,7 @@ export function PosStaffPerformanceView({
             </div>
             <div className="rounded-[16px] border border-neutral-100 bg-white px-3 py-2.5 dark:border-border dark:bg-card">
               <p className="text-[10.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Transaksi
+                {t("Transaksi", "Transactions")}
               </p>
               <p className="mt-1 text-[14px] font-extrabold text-neutral-950 tabular-nums sm:text-[15.5px] dark:text-foreground">
                 {totals.totalTx}
@@ -725,7 +766,7 @@ export function PosStaffPerformanceView({
             </div>
             <div className="rounded-[16px] border border-neutral-100 bg-white px-3 py-2.5 dark:border-border dark:bg-card">
               <p className="text-[10.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Rata-rata
+                {t("Rata-rata", "Average")}
               </p>
               <p className="mt-1 truncate text-[14px] font-extrabold text-neutral-950 tabular-nums sm:text-[15.5px] dark:text-foreground">
                 {formatRupiah(totals.avgTx)}
@@ -742,7 +783,10 @@ export function PosStaffPerformanceView({
                 setStaffSearchQuery(e.target.value)
                 setStaffPage(1)
               }}
-              placeholder="Cari nama, username, atau peran staf..."
+              placeholder={t(
+                "Cari nama, username, atau peran staf...",
+                "Search staff name, username, or role..."
+              )}
               className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
             />
             {staffSearchQuery && (
@@ -752,7 +796,7 @@ export function PosStaffPerformanceView({
                   setStaffSearchQuery("")
                   setStaffPage(1)
                 }}
-                aria-label="Hapus pencarian staf"
+                aria-label={t("Hapus pencarian staf", "Clear staff search")}
                 className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
               >
                 <XIcon className="size-3.5 stroke-[2.2]" />
@@ -764,15 +808,21 @@ export function PosStaffPerformanceView({
           <div className="flex items-center justify-between pt-0.5 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
             <span className="tabular-nums">
               {filteredPerformanceRows.length === 0
-                ? "0 staf"
-                : `Menampilkan ${(safeStaffPage - 1) * staffPageSize + 1}–${Math.min(
-                    safeStaffPage * staffPageSize,
-                    filteredPerformanceRows.length
-                  )} dari ${filteredPerformanceRows.length} staf`}
+                ? t("0 staf", "0 staff")
+                : t(
+                    `Menampilkan ${(safeStaffPage - 1) * staffPageSize + 1}–${Math.min(
+                      safeStaffPage * staffPageSize,
+                      filteredPerformanceRows.length
+                    )} dari ${filteredPerformanceRows.length} staf`,
+                    `Showing ${(safeStaffPage - 1) * staffPageSize + 1}–${Math.min(
+                      safeStaffPage * staffPageSize,
+                      filteredPerformanceRows.length
+                    )} of ${filteredPerformanceRows.length} staff`
+                  )}
             </span>
             <PaginationBar
               pageSize={staffPageSize}
-              itemLabel="staf"
+              itemLabel={t("staf", "staff")}
               onPageSizeChange={(size) => {
                 setStaffPageSize(size)
                 setStaffPage(1)
@@ -783,7 +833,7 @@ export function PosStaffPerformanceView({
           {/* Daftar Kinerja per Staf */}
           {paginatedPerformanceRows.length === 0 ? (
             <div className="rounded-[18px] border border-dashed border-neutral-200 bg-white py-10 text-center text-sm text-muted-foreground dark:border-border dark:bg-card">
-              Tidak ada staf yang cocok.
+              {t("Tidak ada staf yang cocok.", "No matching staff found.")}
             </div>
           ) : (
             <div className="flex flex-col gap-2.5">
@@ -812,7 +862,8 @@ export function PosStaffPerformanceView({
                             {row.name}
                           </p>
                           <p className="truncate text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-                            {row.role} &bull; {row.txCount} transaksi
+                            {row.role} &bull; {row.txCount}{" "}
+                            {t("transaksi", "transactions")}
                             {row.voidCount > 0 ? ` • ${row.voidCount} void` : ""}
                           </p>
                         </div>
@@ -854,7 +905,10 @@ export function PosStaffPerformanceView({
                 setSearchQuery(e.target.value)
                 setActivityPage(1)
               }}
-              placeholder="Cari aktivitas atau nama staf..."
+              placeholder={t(
+                "Cari aktivitas atau nama staf...",
+                "Search activity or staff name..."
+              )}
               className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
             />
             {searchQuery && (
@@ -864,7 +918,7 @@ export function PosStaffPerformanceView({
                   setSearchQuery("")
                   setActivityPage(1)
                 }}
-                aria-label="Hapus pencarian"
+                aria-label={t("Hapus pencarian", "Clear search")}
                 className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
               >
                 <XIcon className="size-3.5 stroke-[2.2]" />
@@ -875,9 +929,9 @@ export function PosStaffPerformanceView({
           {/* Filter Tanggal */}
           <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
             {[
-              { id: "all", label: "Semua" },
-              { id: "today", label: "Hari Ini" },
-              { id: "yesterday", label: "Kemarin" },
+              { id: "all", label: t("Semua", "All") },
+              { id: "today", label: t("Hari Ini", "Today") },
+              { id: "yesterday", label: t("Kemarin", "Yesterday") },
             ].map((chip) => {
               const isActive = activityDateFilter === chip.id
               return (
@@ -925,13 +979,15 @@ export function PosStaffPerformanceView({
               >
                 <CalendarIcon className="size-3.5" />
                 <span>
-                  {activityCustomDate ? activityCustomDate : "Pilih Tanggal"}
+                  {activityCustomDate
+                    ? activityCustomDate
+                    : t("Pilih Tanggal", "Pick Date")}
                 </span>
               </button>
               <input
                 ref={activityDateInputRef}
                 type="date"
-                aria-label="Pilih tanggal aktivitas"
+                aria-label={t("Pilih tanggal aktivitas", "Pick activity date")}
                 value={activityCustomDate}
                 onChange={(e) => {
                   setActivityCustomDate(e.target.value)
@@ -957,11 +1013,15 @@ export function PosStaffPerformanceView({
             >
               <SelectTrigger className="h-10 w-full rounded-[12px] border-neutral-200/80 bg-white text-[13px] font-semibold data-[size=default]:h-10 dark:border-border dark:bg-card">
                 <SelectValue>
-                  {staffFilter === "all" ? "Semua Staf" : staffFilter}
+                  {staffFilter === "all"
+                    ? t("Semua Staf", "All Staff")
+                    : staffFilter}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Semua Staf</SelectItem>
+                <SelectItem value="all">
+                  {t("Semua Staf", "All Staff")}
+                </SelectItem>
                 {staffOptions.map((name) => (
                   <SelectItem key={name} value={name}>
                     {name}
@@ -972,11 +1032,11 @@ export function PosStaffPerformanceView({
 
             <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
               {[
-                { id: "all", label: "Semua" },
-                { id: "transaksi", label: "Transaksi" },
-                { id: "stok", label: "Stok" },
+                { id: "all", label: t("Semua", "All") },
+                { id: "transaksi", label: t("Transaksi", "Transactions") },
+                { id: "stok", label: t("Stok", "Stock") },
                 { id: "void", label: "Void / Refund" },
-                { id: "sistem", label: "Login / Kas" },
+                { id: "sistem", label: t("Login / Kas", "Login / Cash") },
               ].map((chip) => {
                 const isActive = categoryFilter === chip.id
                 return (
@@ -1005,15 +1065,21 @@ export function PosStaffPerformanceView({
           <div className="flex items-center justify-between pt-0.5 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
             <span className="tabular-nums">
               {filteredActivities.length === 0
-                ? "0 aktivitas"
-                : `Menampilkan ${(safeActivityPage - 1) * activityPageSize + 1}–${Math.min(
-                    safeActivityPage * activityPageSize,
-                    filteredActivities.length
-                  )} dari ${filteredActivities.length} aktivitas`}
+                ? t("0 aktivitas", "0 activities")
+                : t(
+                    `Menampilkan ${(safeActivityPage - 1) * activityPageSize + 1}–${Math.min(
+                      safeActivityPage * activityPageSize,
+                      filteredActivities.length
+                    )} dari ${filteredActivities.length} aktivitas`,
+                    `Showing ${(safeActivityPage - 1) * activityPageSize + 1}–${Math.min(
+                      safeActivityPage * activityPageSize,
+                      filteredActivities.length
+                    )} of ${filteredActivities.length} activities`
+                  )}
             </span>
             <PaginationBar
               pageSize={activityPageSize}
-              itemLabel="aktivitas"
+              itemLabel={t("aktivitas", "activities")}
               onPageSizeChange={(size) => {
                 setActivityPageSize(size)
                 setActivityPage(1)
@@ -1024,7 +1090,10 @@ export function PosStaffPerformanceView({
           {/* Daftar Riwayat Aktivitas */}
           {groupedActivities.length === 0 ? (
             <div className="rounded-[18px] border border-dashed border-neutral-200 bg-white py-10 text-center text-sm text-muted-foreground dark:border-border dark:bg-card">
-              Tidak ada aktivitas yang cocok.
+              {t(
+                "Tidak ada aktivitas yang cocok.",
+                "No matching activities found."
+              )}
             </div>
           ) : (
             <div className="space-y-4">
@@ -1144,8 +1213,8 @@ export function PosStaffPerformanceView({
                       {selectedActivity.title}
                     </DrawerTitle>
                     <DrawerDescription className="mt-0.5 text-[12.5px]">
-                      {categoryLabel(selectedActivity.category)} &bull;{" "}
-                      {formatFullDateTime(selectedActivity.createdAt)}
+                      {categoryLabel(selectedActivity.category, t)} &bull;{" "}
+                      {formatFullDateTime(selectedActivity.createdAt, locale)}
                     </DrawerDescription>
                   </div>
                 </div>
@@ -1157,7 +1226,7 @@ export function PosStaffPerformanceView({
                   <div className="flex items-center justify-between py-1">
                     <span className="flex items-center gap-2 text-neutral-500 dark:text-muted-foreground">
                       <UserIcon className="size-3.5 text-neutral-400" />
-                      Staf
+                      {t("Staf", "Staff")}
                     </span>
                     <span className="font-semibold text-neutral-900 dark:text-foreground">
                       {selectedActivity.staffName}
@@ -1166,7 +1235,7 @@ export function PosStaffPerformanceView({
                   <div className="flex items-center justify-between py-1">
                     <span className="flex items-center gap-2 text-neutral-500 dark:text-muted-foreground">
                       <ShieldCheckIcon className="size-3.5 text-neutral-400" />
-                      Peran
+                      {t("Peran", "Role")}
                     </span>
                     <span className="font-medium text-neutral-800 dark:text-foreground">
                       {selectedActivity.staffRole}
@@ -1175,10 +1244,10 @@ export function PosStaffPerformanceView({
                   <div className="flex items-center justify-between py-1">
                     <span className="flex items-center gap-2 text-neutral-500 dark:text-muted-foreground">
                       <ClockIcon className="size-3.5 text-neutral-400" />
-                      Waktu
+                      {t("Waktu", "Time")}
                     </span>
                     <span className="font-medium text-neutral-800 tabular-nums dark:text-foreground">
-                      {formatFullDateTime(selectedActivity.createdAt)}
+                      {formatFullDateTime(selectedActivity.createdAt, locale)}
                     </span>
                   </div>
                 </div>
@@ -1195,7 +1264,7 @@ export function PosStaffPerformanceView({
                           <div className="flex items-center justify-between py-1">
                             <span className="flex items-center gap-2 text-neutral-500 dark:text-muted-foreground">
                               <HashIcon className="size-3.5 text-neutral-400" />
-                              Kode / Ref
+                              {t("Kode / Ref", "Code / Ref")}
                             </span>
                             <span className="font-mono text-[12px] font-semibold text-neutral-900 dark:text-foreground">
                               {tx.local_id ?? tx.id.slice(0, 8)}
@@ -1222,7 +1291,7 @@ export function PosStaffPerformanceView({
                                     : "bg-[#F2FBE0] text-[#5B8A00] dark:bg-lime-500/15 dark:text-lime-400"
                               )}
                             >
-                              {tx.status ?? "Berhasil"}
+                              {txStatusLabel(tx.status, t)}
                             </span>
                           </div>
                           <div className="flex items-center justify-between py-1">
@@ -1233,17 +1302,17 @@ export function PosStaffPerformanceView({
                               ) : (
                                 <CreditCardIcon className="size-3.5 text-neutral-400" />
                               )}
-                              Metode Bayar
+                              {t("Metode Bayar", "Payment Method")}
                             </span>
                             <span className="font-semibold text-neutral-900 dark:text-foreground">
-                              {tx.payment_method ?? "Tunai"}
+                              {paymentMethodLabel(tx.payment_method, t)}
                             </span>
                           </div>
                           {Number(tx.discount_total || 0) > 0 && (
                             <div className="flex items-center justify-between py-1">
                               <span className="flex items-center gap-2 text-neutral-500 dark:text-muted-foreground">
                                 <TagIcon className="size-3.5 text-red-400" />
-                                Diskon
+                                {t("Diskon", "Discount")}
                               </span>
                               <span className="font-medium text-red-600 tabular-nums dark:text-red-400">
                                 -{formatRupiah(Number(tx.discount_total || 0))}
@@ -1254,7 +1323,7 @@ export function PosStaffPerformanceView({
                             <div className="flex items-center justify-between py-1">
                               <span className="flex items-center gap-2 text-neutral-500 dark:text-muted-foreground">
                                 <ReceiptTextIcon className="size-3.5 text-neutral-400" />
-                                Pajak
+                                {t("Pajak", "Tax")}
                               </span>
                               <span className="font-medium text-neutral-800 tabular-nums dark:text-foreground">
                                 {formatRupiah(Number(tx.tax_amount || 0))}
@@ -1274,7 +1343,7 @@ export function PosStaffPerformanceView({
                           {tx.cash_paid != null && (
                             <div className="flex items-center justify-between py-0.5 text-[12.5px]">
                               <span className="text-neutral-500 dark:text-muted-foreground">
-                                Dibayar
+                                {t("Dibayar", "Paid")}
                               </span>
                               <span className="text-neutral-700 tabular-nums dark:text-foreground/80">
                                 {formatRupiah(Number(tx.cash_paid))}
@@ -1284,7 +1353,7 @@ export function PosStaffPerformanceView({
                           {tx.change_amount != null && (
                             <div className="flex items-center justify-between py-0.5 text-[12.5px]">
                               <span className="text-neutral-500 dark:text-muted-foreground">
-                                Kembalian
+                                {t("Kembalian", "Change")}
                               </span>
                               <span className="text-neutral-700 tabular-nums dark:text-foreground/80">
                                 {formatRupiah(Number(tx.change_amount))}
@@ -1295,7 +1364,7 @@ export function PosStaffPerformanceView({
                             <div className="pt-2">
                               <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
                                 <StickyNoteIcon className="size-3.5 text-neutral-400" />
-                                Catatan
+                                {t("Catatan", "Notes")}
                               </p>
                               <p className="mt-0.5 rounded-[10px] bg-neutral-50 px-2.5 py-1.5 text-[12.5px] text-neutral-800 dark:bg-muted/50 dark:text-foreground">
                                 {tx.notes}
@@ -1311,7 +1380,7 @@ export function PosStaffPerformanceView({
                           <div className="space-y-2">
                             <p className="flex items-center gap-1.5 px-0.5 text-[11.5px] font-bold tracking-[0.08em] text-neutral-500 uppercase dark:text-muted-foreground">
                               <ImageIcon className="size-3.5 text-neutral-400" />
-                              Bukti Pembayaran
+                              {t("Bukti Pembayaran", "Payment Proof")}
                             </p>
                             {tx.transfer_proof_url ? (
                               <button
@@ -1325,19 +1394,27 @@ export function PosStaffPerformanceView({
                               >
                                 <img
                                   src={tx.transfer_proof_url}
-                                  alt={`Bukti pembayaran ${tx.local_id ?? tx.id.slice(0, 8)}`}
+                                  alt={t(
+                                    `Bukti pembayaran ${tx.local_id ?? tx.id.slice(0, 8)}`,
+                                    `Payment proof ${tx.local_id ?? tx.id.slice(0, 8)}`
+                                  )}
                                   className="max-h-56 w-full object-contain"
                                   loading="lazy"
                                 />
                                 <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-neutral-950/75 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs transition-opacity group-hover:bg-neutral-950">
                                   <Maximize2Icon className="size-3" />
-                                  Perbesar
+                                  {t("Perbesar", "Enlarge")}
                                 </span>
                               </button>
                             ) : (
                               <div className="flex items-center gap-2.5 rounded-[14px] border border-dashed border-neutral-200 bg-neutral-50/50 px-3.5 py-3 text-[12.5px] text-muted-foreground dark:border-border dark:bg-muted/30">
                                 <ImageIcon className="size-4 shrink-0 text-neutral-400" />
-                                <span>Belum ada foto bukti pembayaran.</span>
+                                <span>
+                                  {t(
+                                    "Belum ada foto bukti pembayaran.",
+                                    "No payment proof photo yet."
+                                  )}
+                                </span>
                               </div>
                             )}
                           </div>
@@ -1347,15 +1424,22 @@ export function PosStaffPerformanceView({
                         <div className="space-y-2">
                           <p className="flex items-center gap-1.5 px-0.5 text-[11.5px] font-bold tracking-[0.08em] text-neutral-500 uppercase dark:text-muted-foreground">
                             <PackageIcon className="size-3.5 text-neutral-400" />
-                            Item Transaksi ({selectedTxItems.length})
+                            {t("Item Transaksi", "Transaction Items")} (
+                            {selectedTxItems.length})
                           </p>
                           {loadingTxItems ? (
                             <div className="rounded-[14px] border border-dashed border-neutral-200 py-5 text-center text-[12.5px] text-muted-foreground dark:border-border">
-                              Memuat item transaksi...
+                              {t(
+                                "Memuat item transaksi...",
+                                "Loading transaction items..."
+                              )}
                             </div>
                           ) : selectedTxItems.length === 0 ? (
                             <div className="rounded-[14px] border border-dashed border-neutral-200 py-5 text-center text-[12.5px] text-muted-foreground dark:border-border">
-                              Rincian item tidak tersedia.
+                              {t(
+                                "Rincian item tidak tersedia.",
+                                "Item details unavailable."
+                              )}
                             </div>
                           ) : (
                             <div className="divide-y divide-neutral-100 rounded-[16px] border border-neutral-100 bg-white dark:divide-border dark:border-border dark:bg-card">
@@ -1433,7 +1517,7 @@ export function PosStaffPerformanceView({
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
-                              Produk
+                              {t("Produk", "Product")}
                             </p>
                             <p className="truncate text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
                               {st.product_name}
@@ -1444,16 +1528,16 @@ export function PosStaffPerformanceView({
                         <div className="flex items-center justify-between py-1">
                           <span className="flex items-center gap-2 text-neutral-500 dark:text-muted-foreground">
                             <ArrowLeftRightIcon className="size-3.5 text-neutral-400" />
-                            Jenis Mutasi
+                            {t("Jenis Mutasi", "Change Type")}
                           </span>
                           <span className="font-semibold text-neutral-900 dark:text-foreground">
-                            {stockChangeTypeLabel(st.change_type)}
+                            {stockChangeTypeLabel(st.change_type, t)}
                           </span>
                         </div>
                         <div className="flex items-center justify-between py-1">
                           <span className="flex items-center gap-2 text-neutral-500 dark:text-muted-foreground">
                             <BoxesIcon className="size-3.5 text-neutral-400" />
-                            Stok Sebelum
+                            {t("Stok Sebelum", "Previous Stock")}
                           </span>
                           <span className="font-medium text-neutral-800 tabular-nums dark:text-foreground">
                             {st.old_stock}
@@ -1466,7 +1550,7 @@ export function PosStaffPerformanceView({
                             ) : (
                               <TrendingDownIcon className="size-3.5 text-red-500" />
                             )}
-                            Perubahan
+                            {t("Perubahan", "Change")}
                           </span>
                           <span
                             className={cn(
@@ -1483,7 +1567,7 @@ export function PosStaffPerformanceView({
                         <div className="flex items-center justify-between py-1">
                           <span className="flex items-center gap-2 font-semibold text-neutral-900 dark:text-foreground">
                             <BoxesIcon className="size-3.5 text-blue-500" />
-                            Stok Sesudah
+                            {t("Stok Sesudah", "New Stock")}
                           </span>
                           <span className="text-[15px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
                             {st.new_stock}
@@ -1493,7 +1577,7 @@ export function PosStaffPerformanceView({
                           <div className="flex items-center justify-between py-1">
                             <span className="flex items-center gap-2 text-neutral-500 dark:text-muted-foreground">
                               <HashIcon className="size-3.5 text-neutral-400" />
-                              Referensi
+                              {t("Referensi", "Reference")}
                             </span>
                             <span className="font-mono text-[12px] font-medium text-neutral-700 dark:text-foreground/80">
                               {st.reference_id.slice(0, 8)}
@@ -1514,7 +1598,7 @@ export function PosStaffPerformanceView({
                     />
                   }
                 >
-                  Tutup
+                  {t("Tutup", "Close")}
                 </DrawerClose>
               </DrawerFooter>
             </>
@@ -1527,21 +1611,27 @@ export function PosStaffPerformanceView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Preview bukti pembayaran"
+          aria-label={t(
+            "Preview bukti pembayaran",
+            "Payment proof preview"
+          )}
           onClick={() => setPreviewProofUrl(null)}
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-xs"
         >
           <button
             type="button"
             onClick={() => setPreviewProofUrl(null)}
-            aria-label="Tutup preview"
+            aria-label={t("Tutup preview", "Close preview")}
             className="absolute top-4 right-4 flex size-10 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 active:scale-95"
           >
             <XIcon className="size-5" />
           </button>
           <img
             src={previewProofUrl}
-            alt="Bukti pembayaran ukuran penuh"
+            alt={t(
+              "Bukti pembayaran ukuran penuh",
+              "Full-size payment proof"
+            )}
             onClick={(e) => e.stopPropagation()}
             className="max-h-[85vh] max-w-full rounded-[14px] object-contain shadow-2xl"
           />

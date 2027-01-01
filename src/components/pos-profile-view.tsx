@@ -2,6 +2,7 @@ import * as React from "react"
 import { toast } from "sonner"
 import { CachedImage } from "@/components/cached-image"
 import { PageAppBar } from "@/components/page-app-bar"
+import { useI18n } from "@/hooks/use-app-lang"
 import { ensureAndroidPermission } from "@/lib/android-permissions"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import { uploadImageAsset } from "@/lib/supabase-storage"
@@ -50,14 +51,27 @@ export function PosProfileView({
   role?: string
   registeredAt?: string
 }) {
+  const { t, locale } = useI18n()
   const [userId, setUserId] = React.useState<string | null>(null)
-  const [name, setName] = React.useState(propName ?? "Pengguna")
+  const [name, setName] = React.useState(propName ?? "")
   const [email, setEmail] = React.useState(propEmail ?? "-")
-  const [registeredAt, setRegisteredAt] = React.useState(propRegisteredAt ?? "-")
+  const [createdAtIso, setCreatedAtIso] = React.useState<string | null>(null)
   const [avatarUrl, setAvatarUrl] = React.useState<string>("")
   const [googleLinked, setGoogleLinked] = React.useState(false)
   const [identityCount, setIdentityCount] = React.useState(0)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+
+  const displayName = name || t("Pengguna", "User")
+  const registeredAt = React.useMemo(() => {
+    if (createdAtIso) {
+      return new Date(createdAtIso).toLocaleDateString(locale, {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    }
+    return propRegisteredAt ?? "-"
+  }, [createdAtIso, locale, propRegisteredAt])
 
   React.useEffect(() => {
     const supabase = getSupabaseClient()
@@ -72,18 +86,11 @@ export function PosProfileView({
       const resolvedName =
         (typeof meta.full_name === "string" && meta.full_name.trim()) ||
         (typeof meta.name === "string" && meta.name.trim()) ||
-        (userEmail !== "-" ? userEmail.split("@")[0] : "Pengguna")
+        (userEmail !== "-" ? userEmail.split("@")[0] : "")
       const resolvedAvatar =
         (typeof meta.avatar_url === "string" && meta.avatar_url) ||
         (typeof meta.picture === "string" && meta.picture) ||
         ""
-      const created = u.created_at
-        ? new Date(u.created_at).toLocaleDateString("id-ID", {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })
-        : "-"
       const identities = Array.isArray(u.identities) ? u.identities : []
       const hasGoogle =
         identities.some((id) => id.provider === "google") ||
@@ -91,7 +98,7 @@ export function PosProfileView({
 
       setName(resolvedName)
       setEmail(userEmail)
-      setRegisteredAt(created)
+      setCreatedAtIso(u.created_at ?? null)
       setAvatarUrl(resolvedAvatar)
       setGoogleLinked(hasGoogle)
       setIdentityCount(identities.length)
@@ -113,26 +120,30 @@ export function PosProfileView({
   }, [])
 
   const initials = React.useMemo(() => {
-    const parts = name.trim().split(/\s+/).filter(Boolean)
+    const parts = displayName.trim().split(/\s+/).filter(Boolean)
     if (parts.length === 0) return "US"
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-  }, [name])
+  }, [displayName])
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ""
     if (!file) return
     if (!file.type.startsWith("image/")) {
-      toast.error("File harus berupa gambar")
+      toast.error(t("File harus berupa gambar", "File must be an image"))
       return
     }
     if (file.size > 2 * 1024 * 1024) {
-      toast.error("Ukuran foto maksimal 2 MB")
+      toast.error(
+        t("Ukuran foto maksimal 2 MB", "Maximum photo size is 2 MB")
+      )
       return
     }
 
-    const toastId = toast.loading("Mengunggah foto profil...")
+    const toastId = toast.loading(
+      t("Mengunggah foto profil...", "Uploading profile photo...")
+    )
     try {
       const uploaded = await uploadImageAsset({
         bucket: "store-assets",
@@ -152,24 +163,33 @@ export function PosProfileView({
       }
       toast.success(
         uploaded.uploadedToCloud
-          ? "Foto profil disimpan ke akun"
-          : "Foto profil dimuat secara lokal",
+          ? t(
+              "Foto profil disimpan ke akun",
+              "Profile photo saved to account"
+            )
+          : t("Foto profil dimuat secara lokal", "Profile photo loaded locally"),
         { id: toastId }
       )
     } catch {
-      toast.error("Gagal memperbarui foto profil", { id: toastId })
+      toast.error(
+        t("Gagal memperbarui foto profil", "Failed to update profile photo"),
+        { id: toastId }
+      )
     }
   }
 
   const handleUnlinkGoogle = async () => {
     const supabase = getSupabaseClient()
     if (!supabase) {
-      toast.error("Supabase belum dikonfigurasi.")
+      toast.error(t("Supabase belum dikonfigurasi.", "Supabase is not configured."))
       return
     }
     if (identityCount <= 1) {
       toast.error(
-        "Tidak dapat memutus Google karena merupakan satu-satunya metode masuk."
+        t(
+          "Tidak dapat memutus Google karena merupakan satu-satunya metode masuk.",
+          "Cannot unlink Google because it is your only sign-in method."
+        )
       )
       return
     }
@@ -180,22 +200,29 @@ export function PosProfileView({
     if (!googleIdentity) return
     const { error } = await supabase.auth.unlinkIdentity(googleIdentity)
     if (error) {
-      toast.error(`Gagal memutus Google: ${error.message}`)
+      toast.error(
+        t(
+          `Gagal memutus Google: ${error.message}`,
+          `Failed to unlink Google: ${error.message}`
+        )
+      )
       return
     }
     setGoogleLinked(false)
     setIdentityCount((c) => Math.max(0, c - 1))
-    toast.success("Koneksi akun Google diputuskan")
+    toast.success(
+      t("Koneksi akun Google diputuskan", "Google account disconnected")
+    )
   }
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pb-8 lg:px-6">
       <PageAppBar
-        title="Profil Saya"
+        title={t("Profil Saya", "My Profile")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
-        backAriaLabel="Kembali"
+        backAriaLabel={t("Kembali", "Back")}
       />
 
       {/* Hero Profil */}
@@ -206,19 +233,24 @@ export function PosProfileView({
             onClick={() => {
               void ensureAndroidPermission("storage").then((ok) => {
                 if (!ok) {
-                  toast.error("Izin akses media/penyimpanan belum diberikan.")
+                  toast.error(
+                    t(
+                      "Izin akses media/penyimpanan belum diberikan.",
+                      "Media/storage access permission has not been granted."
+                    )
+                  )
                   return
                 }
                 fileInputRef.current?.click()
               })
             }}
-            aria-label="Ubah foto profil"
+            aria-label={t("Ubah foto profil", "Change profile photo")}
             className="flex size-24 items-center justify-center overflow-hidden rounded-full bg-neutral-900 text-2xl font-extrabold text-white ring-4 ring-[#ECF8CF] transition-transform active:scale-95 dark:bg-neutral-200 dark:text-neutral-950 dark:ring-lime-500/25"
           >
             {avatarUrl ? (
               <CachedImage
                 src={avatarUrl}
-                alt={name}
+                alt={displayName}
                 className="size-full object-cover"
               />
             ) : (
@@ -230,13 +262,18 @@ export function PosProfileView({
             onClick={() => {
               void ensureAndroidPermission("storage").then((ok) => {
                 if (!ok) {
-                  toast.error("Izin akses media/penyimpanan belum diberikan.")
+                  toast.error(
+                    t(
+                      "Izin akses media/penyimpanan belum diberikan.",
+                      "Media/storage access permission has not been granted."
+                    )
+                  )
                   return
                 }
                 fileInputRef.current?.click()
               })
             }}
-            aria-label="Edit foto profil"
+            aria-label={t("Edit foto profil", "Edit profile photo")}
             className="absolute right-0 bottom-0 flex size-8 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-sm ring-2 ring-white transition-transform hover:bg-[#95D60A] active:scale-95 dark:ring-card"
           >
             <PencilIcon className="size-3.5 stroke-[2.2]" />
@@ -251,7 +288,7 @@ export function PosProfileView({
         </div>
 
         <h2 className="mt-4 text-[20px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-          {name}
+          {displayName}
         </h2>
         <p className="mt-0.5 text-[13.5px] font-medium text-neutral-500 dark:text-muted-foreground">
           {email}
@@ -266,17 +303,17 @@ export function PosProfileView({
       {/* Informasi Akun */}
       <div className="space-y-2">
         <p className="px-1 text-[11px] font-bold tracking-[0.12em] text-neutral-500 uppercase dark:text-muted-foreground">
-          Informasi Akun
+          {t("Informasi Akun", "Account Information")}
         </p>
         <div className="divide-y divide-neutral-100 rounded-[20px] border border-neutral-100 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:divide-border dark:border-border dark:bg-card">
           <div className="flex items-start gap-3.5 px-4 py-3.5">
             <UserIcon className="mt-0.5 size-4.5 shrink-0 text-neutral-400" />
             <div className="min-w-0">
               <p className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Nama Lengkap
+                {t("Nama Lengkap", "Full Name")}
               </p>
               <p className="mt-0.5 truncate text-[14.5px] font-bold text-neutral-950 dark:text-foreground">
-                {name}
+                {displayName}
               </p>
             </div>
           </div>
@@ -297,7 +334,7 @@ export function PosProfileView({
             <CalendarIcon className="mt-0.5 size-4.5 shrink-0 text-neutral-400" />
             <div className="min-w-0">
               <p className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Terdaftar Sejak
+                {t("Terdaftar Sejak", "Member Since")}
               </p>
               <p className="mt-0.5 truncate text-[14.5px] font-bold text-neutral-950 dark:text-foreground">
                 {registeredAt}
@@ -310,7 +347,7 @@ export function PosProfileView({
       {/* Metode Masuk / Koneksi Akun */}
       <div className="space-y-2">
         <p className="px-1 text-[11px] font-bold tracking-[0.12em] text-neutral-500 uppercase dark:text-muted-foreground">
-          Metode Masuk / Koneksi Akun
+          {t("Metode Masuk / Koneksi Akun", "Sign-in Method / Connected Accounts")}
         </p>
         <div className="flex items-center justify-between gap-3 rounded-[20px] border border-neutral-100 bg-white px-4 py-3.5 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
           <div className="flex min-w-0 items-center gap-3.5">
@@ -334,7 +371,9 @@ export function PosProfileView({
                   }`}
                 />
                 <span>
-                  {googleLinked ? "Terhubung dengan Google" : "Belum tertaut"}
+                  {googleLinked
+                    ? t("Terhubung dengan Google", "Connected with Google")
+                    : t("Belum tertaut", "Not linked")}
                 </span>
               </p>
             </div>
@@ -343,8 +382,8 @@ export function PosProfileView({
             <button
               type="button"
               onClick={() => void handleUnlinkGoogle()}
-              aria-label="Putus koneksi Google"
-              title="Putus koneksi Google"
+              aria-label={t("Putus koneksi Google", "Disconnect Google")}
+              title={t("Putus koneksi Google", "Disconnect Google")}
               className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
             >
               <UnlinkIcon className="size-4.5 stroke-[2]" />
@@ -359,7 +398,7 @@ export function PosProfileView({
         onClick={onBack}
         className="flex h-11 w-full items-center justify-center rounded-[14px] border border-neutral-200 bg-white text-[14px] font-bold text-[#6FA800] transition-colors hover:bg-[#F8FDE9] active:scale-[0.99] dark:border-border dark:bg-card dark:text-lime-400 dark:hover:bg-lime-500/10"
       >
-        Kembali
+        {t("Kembali", "Back")}
       </button>
     </div>
   )

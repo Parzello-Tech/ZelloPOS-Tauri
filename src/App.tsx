@@ -155,7 +155,8 @@ function ViewFallback() {
     </div>
   );
 }
-import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu";
+import { getPosMenuMeta, type PosMenuId } from "@/lib/pos-menu"
+import { useI18n } from "@/hooks/use-app-lang";
 import {
   INITIAL_POS_CATEGORIES,
   INITIAL_POS_PRODUCTS,
@@ -211,7 +212,8 @@ import {
 import { CheckCircle2Icon } from "lucide-react";
 
 function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
-  const meta = POS_MENU_META[menuId];
+  const { lang, t } = useI18n()
+  const meta = getPosMenuMeta(menuId, lang)
 
   return (
     <div className="px-4 lg:px-6">
@@ -226,7 +228,10 @@ function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
         <CardContent>
           <div className="space-y-2">
             <p className="text-sm font-medium text-muted-foreground">
-              Cakupan fitur pada modul ini:
+              {t(
+                "Cakupan fitur pada modul ini:",
+                "Feature scope in this module:"
+              )}
             </p>
             <ul className="space-y-2">
               {meta.capabilities.map((item) => (
@@ -244,6 +249,7 @@ function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
 }
 
 export function App() {
+  const { t } = useI18n();
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     try {
       return localStorage.getItem("tauri-pos-authenticated") === "true";
@@ -759,7 +765,12 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
     setActiveStoreLogoUrl(next.logo || null);
     void saveStoreSettingsToSupabase(activeStoreKey, next).then((res) => {
       if (res.error) {
-        toast.error(`Gagal menyimpan informasi toko ke Supabase: ${res.error}`);
+        toast.error(
+          t(
+            `Gagal menyimpan informasi toko ke Supabase: ${res.error}`,
+            `Failed to save store info to Supabase: ${res.error}`
+          )
+        );
       }
     });
     try {
@@ -1073,7 +1084,12 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
     setReceiptSettings(next);
     void saveReceiptSettingsToSupabase(activeStoreKey, next).then((res) => {
       if (res.error) {
-        toast.error(`Gagal menyimpan struk ke Supabase: ${res.error}`);
+        toast.error(
+          t(
+            `Gagal menyimpan struk ke Supabase: ${res.error}`,
+            `Failed to save receipt settings to Supabase: ${res.error}`
+          )
+        );
       }
     });
   };
@@ -1108,7 +1124,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
         <div className="flex min-h-dvh w-full flex-col items-center justify-center gap-3 bg-white text-neutral-950 dark:bg-background dark:text-foreground">
           <div className="size-8 animate-spin rounded-full border-[3px] border-neutral-200 border-t-[#9AE600]" />
           <p className="text-[13px] font-medium text-neutral-500">
-            Memeriksa sesi...
+            {t("Memeriksa sesi...", "Checking session...")}
           </p>
         </div>
       ) : !isAuthenticated ? (
@@ -1471,11 +1487,13 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
         <DrawerContent>
           <DrawerHeader className="text-left">
             <DrawerTitle className="text-[18px] font-extrabold tracking-tight">
-              Keluar dari ZelloPOS?
+              {t("Keluar dari ZelloPOS?", "Exit ZelloPOS?")}
             </DrawerTitle>
             <DrawerDescription className="text-[13.5px] leading-relaxed">
-              Apakah Anda yakin ingin keluar dari aplikasi? Data transaksi yang
-              belum tersinkron tetap tersimpan aman di perangkat.
+              {t(
+                "Apakah Anda yakin ingin keluar dari aplikasi? Data transaksi yang belum tersinkron tetap tersimpan aman di perangkat.",
+                "Are you sure you want to exit the app? Unsynced transaction data remains safely stored on this device."
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="grid grid-cols-2 gap-2.5 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -1485,14 +1503,14 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
               onClick={() => setExitConfirmOpen(false)}
               className="h-11 rounded-[14px] font-bold"
             >
-              Batal
+              {t("Batal", "Cancel")}
             </Button>
             <Button
               type="button"
               onClick={handleConfirmExit}
               className="h-11 rounded-[14px] bg-red-600 font-bold text-white hover:bg-red-700"
             >
-              Keluar
+              {t("Keluar", "Exit")}
             </Button>
           </DrawerFooter>
         </DrawerContent>

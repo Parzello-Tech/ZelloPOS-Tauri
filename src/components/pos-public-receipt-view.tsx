@@ -2,6 +2,7 @@ import * as React from "react"
 import { QRCodeSVG } from "qrcode.react"
 import { toast } from "sonner"
 import { Toaster } from "@/components/ui/sonner"
+import { useI18n } from "@/hooks/use-app-lang"
 import { formatRupiah } from "@/lib/pos-catalog"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import {
@@ -78,6 +79,7 @@ export function PosPublicReceiptView({
 }: {
   transactionId: string
 }) {
+  const { t } = useI18n()
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [data, setData] = React.useState<PublicReceiptPayload | null>(null)
@@ -89,19 +91,29 @@ export function PosPublicReceiptView({
     async function load() {
       const cleanId = transactionId.trim()
       if (!cleanId || cleanId.toLowerCase() === "preview") {
-        setError("Ini adalah tautan pratinjau contoh struk digital.")
+        setError(
+          t(
+            "Ini adalah tautan pratinjau contoh struk digital.",
+            "This is a sample digital receipt preview link."
+          )
+        )
         setLoading(false)
         return
       }
       if (!isValidUuid(cleanId)) {
-        setError("ID transaksi tidak valid.")
+        setError(t("ID transaksi tidak valid.", "Invalid transaction ID."))
         setLoading(false)
         return
       }
 
       const supabase = getSupabaseClient()
       if (!supabase) {
-        setError("Koneksi server struk belum dikonfigurasi.")
+        setError(
+          t(
+            "Koneksi server struk belum dikonfigurasi.",
+            "Receipt server connection is not configured."
+          )
+        )
         setLoading(false)
         return
       }
@@ -113,19 +125,34 @@ export function PosPublicReceiptView({
         )
         if (cancelled) return
         if (rpcErr) {
-          setError("Gagal memuat struk digital. Silakan coba lagi.")
+          setError(
+            t(
+              "Gagal memuat struk digital. Silakan coba lagi.",
+              "Failed to load digital receipt. Please try again."
+            )
+          )
           setLoading(false)
           return
         }
         if (!res) {
-          setError("Struk tidak ditemukan atau telah dihapus.")
+          setError(
+            t(
+              "Struk tidak ditemukan atau telah dihapus.",
+              "Receipt not found or has been deleted."
+            )
+          )
           setLoading(false)
           return
         }
         setData(res as PublicReceiptPayload)
       } catch {
         if (!cancelled) {
-          setError("Terjadi kesalahan saat memuat struk.")
+          setError(
+            t(
+              "Terjadi kesalahan saat memuat struk.",
+              "An error occurred while loading the receipt."
+            )
+          )
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -136,7 +163,7 @@ export function PosPublicReceiptView({
     return () => {
       cancelled = true
     }
-  }, [transactionId])
+  }, [transactionId, t])
 
   const receiptUrl = React.useMemo(() => {
     if (typeof window !== "undefined") {
@@ -148,9 +175,9 @@ export function PosPublicReceiptView({
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(receiptUrl)
-      toast.success("Link struk disalin")
+      toast.success(t("Link struk disalin", "Receipt link copied"))
     } catch {
-      toast.error("Gagal menyalin link")
+      toast.error(t("Gagal menyalin link", "Failed to copy link"))
     }
   }
 
@@ -162,7 +189,7 @@ export function PosPublicReceiptView({
           <div className="flex flex-col items-center justify-center gap-3 rounded-[28px] bg-white p-10 shadow-[0_8px_32px_rgba(0,0,0,0.06)]">
             <div className="size-9 animate-spin rounded-full border-[3px] border-neutral-200 border-t-[#9DE100]" />
             <p className="text-[13.5px] font-medium text-neutral-500">
-              Memuat struk digital...
+              {t("Memuat struk digital...", "Loading digital receipt...")}
             </p>
           </div>
         ) : error || !data ? (
@@ -171,10 +198,14 @@ export function PosPublicReceiptView({
               <ReceiptTextIcon className="size-8 stroke-[1.8]" />
             </div>
             <h1 className="mt-4 text-[18px] font-extrabold tracking-tight text-neutral-950">
-              Struk Tidak Tersedia
+              {t("Struk Tidak Tersedia", "Receipt Unavailable")}
             </h1>
             <p className="mt-1.5 max-w-[280px] text-[13px] leading-relaxed text-neutral-500">
-              {error ?? "Struk yang Anda cari tidak ditemukan."}
+              {error ??
+                t(
+                  "Struk yang Anda cari tidak ditemukan.",
+                  "The receipt you are looking for could not be found."
+                )}
             </p>
           </div>
         ) : (
@@ -204,6 +235,7 @@ function ReceiptPaper({
   onLogoError: () => void
   onCopyLink: () => void
 }) {
+  const { t, locale } = useI18n()
   const { transaction: tx, store, items, cashier_name: cashierName } = data
   const rs = store.receipt ?? {}
 
@@ -226,12 +258,12 @@ function ReceiptPaper({
   const displayNo = prefix ? `${prefix}${shortId}` : shortId
 
   const dt = tx.created_at ? new Date(tx.created_at) : new Date()
-  const dateStr = dt.toLocaleDateString("id-ID", {
+  const dateStr = dt.toLocaleDateString(locale, {
     day: "2-digit",
     month: "short",
     year: "numeric",
   })
-  const timeStr = dt.toLocaleTimeString("id-ID", {
+  const timeStr = dt.toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
   })
@@ -239,6 +271,19 @@ function ReceiptPaper({
   const subtotal = items.reduce((s, i) => s + Number(i.subtotal || 0), 0)
   const isSuccess = tx.status === "Berhasil"
   const isCancelled = tx.status === "Dibatalkan"
+  const statusLabel = isSuccess
+    ? t("Berhasil", "Succeeded")
+    : isCancelled
+      ? t("Dibatalkan", "Cancelled")
+      : tx.status === "Menunggu"
+        ? t("Menunggu", "Pending")
+        : tx.status
+  const paymentMethodLabel =
+    tx.payment_method === "Tunai"
+      ? t("Tunai", "Cash")
+      : tx.payment_method === "Kartu"
+        ? t("Kartu", "Card")
+        : tx.payment_method
 
   return (
     <div className="space-y-4">
@@ -273,7 +318,7 @@ function ReceiptPaper({
             )}
             {rs.show_phone !== false && storePhone && (
               <p className="mt-0.5 text-[12px] font-medium text-neutral-500">
-                Telp: {storePhone}
+                {t("Telp", "Tel")}: {storePhone}
               </p>
             )}
             {rs.show_header_message && rs.header_message && (
@@ -299,7 +344,12 @@ function ReceiptPaper({
               ) : (
                 <ClockIcon className="size-3.5 stroke-[2.2]" />
               )}
-              <span>Transaksi {tx.status}</span>
+              <span>
+                {t(
+                  `Transaksi ${statusLabel}`,
+                  `Transaction ${statusLabel}`
+                )}
+              </span>
             </div>
           </div>
 
@@ -309,20 +359,24 @@ function ReceiptPaper({
           {/* Meta Info */}
           <div className="space-y-2 text-[12.5px]">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-neutral-500">No. Struk</span>
+              <span className="text-neutral-500">
+                {t("No. Struk", "Receipt No.")}
+              </span>
               <span className="font-mono font-bold text-neutral-950">
                 {displayNo}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-neutral-500">Tanggal</span>
+              <span className="text-neutral-500">{t("Tanggal", "Date")}</span>
               <span className="font-semibold text-neutral-900">
                 {dateStr}, {timeStr}
               </span>
             </div>
             {rs.show_cashier !== false && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-neutral-500">Kasir</span>
+                <span className="text-neutral-500">
+                  {t("Kasir", "Cashier")}
+                </span>
                 <span className="font-semibold text-neutral-900">
                   {cashierName}
                 </span>
@@ -330,9 +384,11 @@ function ReceiptPaper({
             )}
             {rs.show_payment_method !== false && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-neutral-500">Metode Bayar</span>
+                <span className="text-neutral-500">
+                  {t("Metode Bayar", "Payment Method")}
+                </span>
                 <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11.5px] font-bold text-neutral-800">
-                  {tx.payment_method}
+                  {paymentMethodLabel}
                 </span>
               </div>
             )}
@@ -373,14 +429,14 @@ function ReceiptPaper({
           {/* Totals */}
           <div className="space-y-2 text-[13px]">
             <div className="flex items-center justify-between text-neutral-500">
-              <span>Subtotal</span>
+              <span>{t("Subtotal", "Subtotal")}</span>
               <span className="font-semibold tabular-nums">
                 {formatRupiah(subtotal)}
               </span>
             </div>
             {Number(tx.discount_total) > 0 && (
               <div className="flex items-center justify-between text-emerald-600">
-                <span>Diskon</span>
+                <span>{t("Diskon", "Discount")}</span>
                 <span className="font-semibold tabular-nums">
                   -{formatRupiah(Number(tx.discount_total))}
                 </span>
@@ -389,7 +445,10 @@ function ReceiptPaper({
             {Number(tx.tax_amount) > 0 && (
               <div className="flex items-center justify-between text-neutral-500">
                 <span>
-                  Pajak {tx.tax_mode === "inclusive" ? "(Inklusif " : "("}
+                  {t("Pajak", "Tax")}{" "}
+                  {tx.tax_mode === "inclusive"
+                    ? t("(Inklusif ", "(Inclusive ")
+                    : "("}
                   {Number(tx.tax_rate)}%)
                 </span>
                 <span className="font-semibold tabular-nums">
@@ -399,21 +458,21 @@ function ReceiptPaper({
             )}
 
             <div className="flex items-center justify-between border-t border-neutral-100 pt-2.5 text-[17px] font-extrabold tracking-tight text-neutral-950">
-              <span>Total</span>
+              <span>{t("Total", "Total")}</span>
               <span className="tabular-nums">
                 {formatRupiah(Number(tx.total_amount))}
               </span>
             </div>
 
             <div className="flex items-center justify-between pt-1 text-[12.5px] text-neutral-500">
-              <span>Dibayar</span>
+              <span>{t("Dibayar", "Paid")}</span>
               <span className="font-semibold text-neutral-900 tabular-nums">
                 {formatRupiah(Number(tx.cash_paid))}
               </span>
             </div>
             {Number(tx.change_amount) > 0 && (
               <div className="flex items-center justify-between text-[12.5px] text-neutral-500">
-                <span>Kembalian</span>
+                <span>{t("Kembalian", "Change")}</span>
                 <span className="font-bold text-neutral-900 tabular-nums">
                   {formatRupiah(Number(tx.change_amount))}
                 </span>
@@ -428,7 +487,10 @@ function ReceiptPaper({
                 <QRCodeSVG value={receiptUrl} size={116} level="M" />
               </div>
               <p className="text-[11px] font-medium text-neutral-400">
-                Scan untuk membuka struk digital ini
+                {t(
+                  "Scan untuk membuka struk digital ini",
+                  "Scan to open this digital receipt"
+                )}
               </p>
             </div>
           )}
@@ -465,7 +527,7 @@ function ReceiptPaper({
           className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-neutral-200 bg-white text-[13.5px] font-bold text-neutral-900 shadow-xs transition-colors hover:bg-neutral-50 active:scale-[0.98]"
         >
           <CopyIcon className="size-4 stroke-[2]" />
-          <span>Salin Link</span>
+          <span>{t("Salin Link", "Copy Link")}</span>
         </button>
         <button
           type="button"
@@ -473,7 +535,7 @@ function ReceiptPaper({
           className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-[#A3E60D] text-[13.5px] font-extrabold text-neutral-950 shadow-[0_6px_18px_rgba(163,230,13,0.3)] transition-colors hover:bg-[#95D60A] active:scale-[0.98]"
         >
           <PrinterIcon className="size-4 stroke-[2.2]" />
-          <span>Cetak / PDF</span>
+          <span>{t("Cetak / PDF", "Print / PDF")}</span>
         </button>
       </div>
     </div>

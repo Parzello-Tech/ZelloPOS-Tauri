@@ -25,6 +25,7 @@ import {
   type RolePermissionsMap,
   type UserRole,
 } from "@/lib/pos-users"
+import { useI18n } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 import {
   CheckCircle2Icon,
@@ -85,8 +86,11 @@ function getInitials(name: string) {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
 }
 
-function roleDisplayLabel(role: UserRole) {
-  return role
+function roleDisplayLabel(
+  role: UserRole,
+  t: (idText: string, enText: string) => string
+) {
+  return role === "Owner" ? "Owner" : t("Karyawan", "Staff")
 }
 
 export function PosUsersView({
@@ -114,6 +118,7 @@ export function PosUsersView({
   onOpenPerformance?: () => void
   onBack?: () => void
 }) {
+  const { t } = useI18n()
   const [inviteCode, setInviteCode] = React.useState(propInviteCode ?? "")
   const [showInviteCode, setShowInviteCode] = React.useState(false)
   const [confirmRegenOpen, setConfirmRegenOpen] = React.useState(false)
@@ -174,14 +179,19 @@ export function PosUsersView({
 
   const handleCopyInvite = async () => {
     if (!inviteCode) {
-      toast.info("Belum ada kode undangan. Tekan Regenerate untuk membuat kode.")
+      toast.info(
+        t(
+          "Belum ada kode undangan. Tekan Regenerate untuk membuat kode.",
+          "No invite code yet. Tap Regenerate to create one."
+        )
+      )
       return
     }
     try {
       await navigator.clipboard.writeText(inviteCode)
-      toast.success("Kode undangan disalin")
+      toast.success(t("Kode undangan disalin", "Invite code copied"))
     } catch {
-      toast.error("Gagal menyalin kode")
+      toast.error(t("Gagal menyalin kode", "Failed to copy code"))
     }
   }
 
@@ -192,13 +202,20 @@ export function PosUsersView({
     try {
       const res = await regenerateInviteCodeInSupabase(storeId, next)
       if (res.error) {
-        toast.error(`Gagal memperbarui kode undangan: ${res.error}`)
+        toast.error(
+          t(
+            `Gagal memperbarui kode undangan: ${res.error}`,
+            `Failed to update invite code: ${res.error}`
+          )
+        )
         return
       }
       setInviteCode(next)
       onInviteCodeChange?.(next)
       setConfirmRegenOpen(false)
-      toast.success("Kode undangan toko diperbarui")
+      toast.success(
+        t("Kode undangan toko diperbarui", "Store invite code updated")
+      )
     } finally {
       setIsMutating(false)
     }
@@ -233,7 +250,12 @@ export function PosUsersView({
           active: form.active,
         })
         if (res.error) {
-          toast.error(`Gagal memperbarui staf: ${res.error}`)
+          toast.error(
+            t(
+              `Gagal memperbarui staf: ${res.error}`,
+              `Failed to update staff: ${res.error}`
+            )
+          )
           return
         }
         setUsers((prev) =>
@@ -241,7 +263,9 @@ export function PosUsersView({
             u.id === form.id ? { ...u, role: form.role, active: form.active } : u
           )
         )
-        toast.success(`Data "${form.name}" diperbarui`)
+        toast.success(
+          t(`Data "${form.name}" diperbarui`, `"${form.name}" updated`)
+        )
         setFormOpen(false)
       } finally {
         setIsMutating(false)
@@ -249,12 +273,19 @@ export function PosUsersView({
     } else {
       const email = form.username.trim().toLowerCase()
       if (!email) {
-        toast.error("Email pengguna wajib diisi")
+        toast.error(
+          t("Email pengguna wajib diisi", "User email is required")
+        )
         return
       }
       const duplicate = users.find((u) => u.username.toLowerCase() === email)
       if (duplicate) {
-        toast.error(`Email "${email}" sudah terdaftar`)
+        toast.error(
+          t(
+            `Email "${email}" sudah terdaftar`,
+            `Email "${email}" is already registered`
+          )
+        )
         return
       }
       setIsMutating(true)
@@ -265,11 +296,16 @@ export function PosUsersView({
           role: form.role,
         })
         if (res.error || !res.user) {
-          toast.error(res.error || "Gagal menambahkan staf")
+          toast.error(res.error || t("Gagal menambahkan staf", "Failed to add staff"))
           return
         }
         setUsers((prev) => [...prev, res.user!])
-        toast.success(`"${res.user.name}" berhasil ditambahkan ke toko`)
+        toast.success(
+          t(
+            `"${res.user.name}" berhasil ditambahkan ke toko`,
+            `"${res.user.name}" added to the store`
+          )
+        )
         setFormOpen(false)
       } finally {
         setIsMutating(false)
@@ -286,11 +322,18 @@ export function PosUsersView({
         memberId: deleteTarget.id,
       })
       if (res.error) {
-        toast.error(`Gagal menghapus staf: ${res.error}`)
+        toast.error(
+          t(
+            `Gagal menghapus staf: ${res.error}`,
+            `Failed to remove staff: ${res.error}`
+          )
+        )
         return
       }
       setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id))
-      toast.success(`Staf "${deleteTarget.name}" dihapus`)
+      toast.success(
+        t(`Staf "${deleteTarget.name}" dihapus`, `Staff "${deleteTarget.name}" removed`)
+      )
       setDeleteTarget(null)
     } finally {
       setIsMutating(false)
@@ -300,19 +343,21 @@ export function PosUsersView({
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-8 lg:px-6">
       <PageAppBar
-        title="Staf & Tim Toko"
+        title={t("Staf & Tim Toko", "Staff & Store Team")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
-        backAriaLabel="Kembali"
+        backAriaLabel={t("Kembali", "Back")}
         right={
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-700 dark:bg-muted dark:text-foreground">
             <ShieldCheckIcon className="size-3.5 text-[#6FA800] stroke-[2]" />
             <span className="hidden sm:inline">
-              {currentUserRole === "OWNER" ? "Pemilik Toko" : "Karyawan"}
+              {currentUserRole === "OWNER"
+                ? t("Pemilik Toko", "Store Owner")
+                : t("Karyawan", "Staff")}
             </span>
             <span className="sm:hidden">
-              {currentUserRole === "OWNER" ? "Owner" : "Staf"}
+              {currentUserRole === "OWNER" ? "Owner" : t("Staf", "Staff")}
             </span>
           </span>
         }
@@ -326,10 +371,13 @@ export function PosUsersView({
           </div>
           <div className="min-w-0">
             <h2 className="text-[14px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
-              Kode Undangan Toko
+              {t("Kode Undangan Toko", "Store Invite Code")}
             </h2>
             <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-              Bagikan ke karyawan saat bergabung
+              {t(
+                "Bagikan ke karyawan saat bergabung",
+                "Share with staff when joining"
+              )}
             </p>
           </div>
         </div>
@@ -343,7 +391,7 @@ export function PosUsersView({
             )}
           >
             {!inviteCode
-              ? "Belum dibuat"
+              ? t("Belum dibuat", "Not created")
               : showInviteCode
                 ? inviteCode
                 : "••••••••"}
@@ -354,10 +402,14 @@ export function PosUsersView({
               onClick={() => setShowInviteCode((prev) => !prev)}
               aria-label={
                 showInviteCode
-                  ? "Sembunyikan kode undangan"
-                  : "Tampilkan kode undangan"
+                  ? t("Sembunyikan kode undangan", "Hide invite code")
+                  : t("Tampilkan kode undangan", "Show invite code")
               }
-              title={showInviteCode ? "Sembunyikan kode" : "Tampilkan kode"}
+              title={
+                showInviteCode
+                  ? t("Sembunyikan kode", "Hide code")
+                  : t("Tampilkan kode", "Show code")
+              }
               className="flex size-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-900 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
             >
               {showInviteCode ? (
@@ -369,8 +421,8 @@ export function PosUsersView({
             <button
               type="button"
               onClick={handleCopyInvite}
-              aria-label="Salin kode undangan"
-              title="Salin kode"
+              aria-label={t("Salin kode undangan", "Copy invite code")}
+              title={t("Salin kode", "Copy code")}
               className="flex size-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-900 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
             >
               <CopyIcon className="size-4 stroke-[1.9]" />
@@ -378,8 +430,8 @@ export function PosUsersView({
             <button
               type="button"
               onClick={() => setConfirmRegenOpen(true)}
-              aria-label="Buat ulang kode undangan"
-              title="Buat kode baru"
+              aria-label={t("Buat ulang kode undangan", "Regenerate invite code")}
+              title={t("Buat kode baru", "Generate new code")}
               className="ml-0.5 flex size-8 items-center justify-center rounded-lg border border-amber-200/70 bg-amber-50 text-amber-600 transition-colors hover:bg-amber-100 active:scale-95 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400 dark:hover:bg-amber-500/25"
             >
               <RefreshCwIcon className="size-3.5 stroke-[2.2]" />
@@ -398,7 +450,7 @@ export function PosUsersView({
             <UsersIcon className="size-4 text-neutral-400" />
           </div>
           <p className="mt-1.5 truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Total Anggota
+            {t("Total Anggota", "Total Members")}
           </p>
         </div>
 
@@ -410,7 +462,7 @@ export function PosUsersView({
             <UserCheckIcon className="size-4 text-neutral-400" />
           </div>
           <p className="mt-1.5 truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Kasir / Staf
+            {t("Kasir / Staf", "Cashier / Staff")}
           </p>
         </div>
 
@@ -437,7 +489,7 @@ export function PosUsersView({
           <div className="flex min-w-0 items-center gap-2.5">
             <BarChart3Icon className="size-4 shrink-0 text-[#6FA800] stroke-[2]" />
             <span className="truncate text-[13px] font-semibold text-neutral-900 dark:text-foreground">
-              Lihat Kinerja &amp; Aktivitas Staf
+              {t("Lihat Kinerja & Aktivitas Staf", "View Staff Performance & Activity")}
             </span>
           </div>
           <ChevronRightIcon className="size-4 shrink-0 text-neutral-400" />
@@ -450,14 +502,17 @@ export function PosUsersView({
         <Input
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari nama atau username..."
+          placeholder={t(
+            "Cari nama atau username...",
+            "Search name or username..."
+          )}
           className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
         />
         {searchQuery && (
           <button
             type="button"
             onClick={() => setSearchQuery("")}
-            aria-label="Hapus pencarian"
+            aria-label={t("Hapus pencarian", "Clear search")}
             className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
           >
             <XIcon className="size-3.5 stroke-[2.2]" />
@@ -468,9 +523,9 @@ export function PosUsersView({
       {/* Role Filter Chips */}
       <div className="flex flex-wrap items-center gap-2">
         {[
-          { id: "all", label: "Semua" },
+          { id: "all", label: t("Semua", "All") },
           { id: "owner", label: "Owner" },
-          { id: "staff", label: "Kasir / Karyawan" },
+          { id: "staff", label: t("Kasir / Karyawan", "Cashier / Staff") },
         ].map((chip) => {
           const isActive = roleFilter === chip.id
           return (
@@ -498,13 +553,16 @@ export function PosUsersView({
         className="flex h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-[#A3E60D] text-[14px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.99]"
       >
         <UserPlusIcon className="size-4 stroke-[2.2]" />
-        <span>Tambah Staf Baru</span>
+        <span>{t("Tambah Staf Baru", "Add New Staff")}</span>
       </button>
 
       {/* Daftar Card Staf */}
       {filteredUsers.length === 0 ? (
         <div className="rounded-[18px] border border-dashed border-neutral-200 bg-white py-10 text-center text-sm text-muted-foreground dark:border-border dark:bg-card">
-          Tidak ada staf yang cocok dengan pencarian.
+          {t(
+            "Tidak ada staf yang cocok dengan pencarian.",
+            "No staff match your search."
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
@@ -531,7 +589,7 @@ export function PosUsersView({
                         </p>
                         {isCurrentOwner && (
                           <span className="rounded-md bg-[#F2FBE0] px-1.5 py-0.5 text-[10px] font-semibold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
-                            Anda
+                            {t("Anda", "You")}
                           </span>
                         )}
                       </div>
@@ -557,7 +615,7 @@ export function PosUsersView({
                     ) : (
                       <MonitorIcon className="size-3 stroke-[2]" />
                     )}
-                    <span>{roleDisplayLabel(user.role)}</span>
+                    <span>{roleDisplayLabel(user.role, t)}</span>
                   </span>
                 </div>
 
@@ -577,7 +635,9 @@ export function PosUsersView({
                         user.active ? "bg-emerald-500" : "bg-neutral-400"
                       )}
                     />
-                    {user.active ? "Aktif" : "Nonaktif"}
+                    {user.active
+                      ? t("Aktif", "Active")
+                      : t("Nonaktif", "Inactive")}
                   </span>
 
                   <div className="flex items-center gap-1">
@@ -587,7 +647,7 @@ export function PosUsersView({
                       className="inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-950 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground"
                     >
                       <SquarePenIcon className="size-3.5 stroke-[1.9]" />
-                      <span>Edit</span>
+                      <span>{t("Edit", "Edit")}</span>
                     </button>
                     {!isCurrentOwner && (
                       <button
@@ -596,7 +656,7 @@ export function PosUsersView({
                         className="inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:text-red-400 dark:hover:bg-red-500/15"
                       >
                         <Trash2Icon className="size-3.5 stroke-[1.9]" />
-                        <span>Hapus</span>
+                        <span>{t("Hapus", "Delete")}</span>
                       </button>
                     )}
                   </div>
@@ -618,13 +678,21 @@ export function PosUsersView({
                 <UserPlusIcon className="size-4.5 shrink-0 text-neutral-500 stroke-[1.9]" />
               )}
               <DrawerTitle className="text-[16px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
-                {form.id ? "Edit Data Staf" : "Tambah Staf Baru"}
+                {form.id
+                  ? t("Edit Data Staf", "Edit Staff")
+                  : t("Tambah Staf Baru", "Add New Staff")}
               </DrawerTitle>
             </div>
             <DrawerDescription className="text-[12px] text-neutral-500 dark:text-muted-foreground">
               {form.id
-                ? `Sesuaikan peran atau status untuk ${form.name}`
-                : "Undang anggota tim yang sudah terdaftar di POS System"}
+                ? t(
+                    `Sesuaikan peran atau status untuk ${form.name}`,
+                    `Adjust role or status for ${form.name}`
+                  )
+                : t(
+                    "Undang anggota tim yang sudah terdaftar di POS System",
+                    "Invite a team member already registered in POS System"
+                  )}
             </DrawerDescription>
           </DrawerHeader>
 
@@ -636,7 +704,7 @@ export function PosUsersView({
                   htmlFor="staff-email"
                   className="text-[12px] font-semibold text-neutral-700 dark:text-foreground"
                 >
-                  Email Pengguna
+                  {t("Email Pengguna", "User Email")}
                 </Label>
                 <div className="relative">
                   <MailIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
@@ -650,7 +718,7 @@ export function PosUsersView({
                     onKeyDown={(e) => {
                       if (e.key === "Enter") handleSaveUser()
                     }}
-                    placeholder="karyawan@example.com"
+                    placeholder={t("karyawan@example.com", "staff@example.com")}
                     className="h-10 rounded-[12px] border-neutral-200/80 pl-10 text-sm dark:border-border"
                   />
                 </div>
@@ -660,7 +728,7 @@ export function PosUsersView({
             {/* Peran / Hak Akses */}
             <div className="space-y-1.5">
               <Label className="text-[12px] font-semibold text-neutral-700 dark:text-foreground">
-                Peran / Hak Akses
+                {t("Peran / Hak Akses", "Role / Access")}
               </Label>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -693,11 +761,11 @@ export function PosUsersView({
                             : "text-neutral-600 dark:text-muted-foreground"
                         )}
                       >
-                        Karyawan
+                        {t("Karyawan", "Staff")}
                       </p>
                       {!form.id && (
                         <p className="mt-0.5 truncate text-[10.5px] text-neutral-400">
-                          Kasir &amp; penjualan
+                          {t("Kasir & penjualan", "Cashier & sales")}
                         </p>
                       )}
                     </div>
@@ -739,7 +807,7 @@ export function PosUsersView({
                       </p>
                       {!form.id && (
                         <p className="mt-0.5 truncate text-[10.5px] text-neutral-400">
-                          Kelola toko penuh
+                          {t("Kelola toko penuh", "Full store access")}
                         </p>
                       )}
                     </div>
@@ -755,7 +823,7 @@ export function PosUsersView({
             {form.id && (
               <div className="space-y-1.5">
                 <Label className="text-[12px] font-semibold text-neutral-700 dark:text-foreground">
-                  Status Akun
+                  {t("Status Akun", "Account Status")}
                 </Label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -772,7 +840,7 @@ export function PosUsersView({
                   >
                     <span className="flex items-center gap-2 text-[12.5px] font-semibold text-neutral-900 dark:text-foreground">
                       <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
-                      Aktif
+                      {t("Aktif", "Active")}
                     </span>
                     {form.active && (
                       <CheckCircle2Icon className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -793,7 +861,7 @@ export function PosUsersView({
                   >
                     <span className="flex items-center gap-2 text-[12.5px] font-semibold text-neutral-900 dark:text-foreground">
                       <span className="size-1.5 shrink-0 rounded-full bg-amber-500" />
-                      Pending
+                      {t("Pending", "Pending")}
                     </span>
                     {!form.active && (
                       <CheckCircle2Icon className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -814,14 +882,16 @@ export function PosUsersView({
                 />
               }
             >
-              Batal
+              {t("Batal", "Cancel")}
             </DrawerClose>
             <Button
               type="button"
               onClick={handleSaveUser}
               className="h-10 flex-[1.2] rounded-[12px] bg-[#A3E60D] text-[13px] font-bold text-neutral-950 hover:bg-[#95D60A]"
             >
-              {form.id ? "Simpan Perubahan" : "Tambahkan Staf"}
+              {form.id
+                ? t("Simpan Perubahan", "Save Changes")
+                : t("Tambahkan Staf", "Add Staff")}
             </Button>
           </DrawerFooter>
         </DrawerContent>
@@ -837,14 +907,17 @@ export function PosUsersView({
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
           <DrawerHeader className="px-5 pt-4 pb-2 text-left">
             <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Hapus Staf?
+              {t("Hapus Staf?", "Remove Staff?")}
             </DrawerTitle>
             <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
-              Akun{" "}
+              {t("Akun ", "Account ")}
               <span className="font-bold text-neutral-900 dark:text-foreground">
                 {deleteTarget?.name}
               </span>{" "}
-              akan dihapus dari daftar tim toko.
+              {t(
+                "akan dihapus dari daftar tim toko.",
+                "will be removed from the store team."
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-row gap-2.5 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -857,14 +930,14 @@ export function PosUsersView({
                 />
               }
             >
-              Batal
+              {t("Batal", "Cancel")}
             </DrawerClose>
             <Button
               type="button"
               onClick={confirmDelete}
               className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
             >
-              Ya, Hapus
+              {t("Ya, Hapus", "Yes, Remove")}
             </Button>
           </DrawerFooter>
         </DrawerContent>
@@ -875,11 +948,13 @@ export function PosUsersView({
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
           <DrawerHeader className="px-5 pt-4 pb-2 text-left">
             <DrawerTitle className="text-[16px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
-              Buat Kode Undangan Baru?
+              {t("Buat Kode Undangan Baru?", "Generate New Invite Code?")}
             </DrawerTitle>
             <DrawerDescription className="text-[12.5px] text-neutral-500 dark:text-muted-foreground">
-              Kode undangan lama tidak akan bisa digunakan lagi oleh karyawan
-              baru yang belum bergabung.
+              {t(
+                "Kode undangan lama tidak akan bisa digunakan lagi oleh karyawan baru yang belum bergabung.",
+                "The old invite code will no longer work for new staff who have not joined yet."
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-row gap-2 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -892,14 +967,14 @@ export function PosUsersView({
                 />
               }
             >
-              Batal
+              {t("Batal", "Cancel")}
             </DrawerClose>
             <Button
               type="button"
               onClick={handleRegenerateInvite}
               className="h-10 flex-1 rounded-[12px] bg-[#A3E60D] text-[13px] font-bold text-neutral-950 hover:bg-[#95D60A]"
             >
-              Ya, Buat Baru
+              {t("Ya, Buat Baru", "Yes, Generate New")}
             </Button>
           </DrawerFooter>
         </DrawerContent>

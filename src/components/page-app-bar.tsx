@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useI18n } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 import { ArrowLeftIcon, ChevronLeftIcon } from "lucide-react"
 
@@ -6,7 +7,7 @@ export function PageAppBar({
   title,
   subtitle,
   onBack,
-  backAriaLabel = "Kembali",
+  backAriaLabel,
   backIcon = "chevron",
   centerTitle = false,
   variant = "default",
@@ -23,6 +24,8 @@ export function PageAppBar({
   right?: React.ReactNode
   className?: string
 }) {
+  const { t } = useI18n()
+  const resolvedBackLabel = backAriaLabel ?? t("Kembali", "Back")
   const BackIcon = backIcon === "arrow" ? ArrowLeftIcon : ChevronLeftIcon
 
   return (
@@ -42,7 +45,7 @@ export function PageAppBar({
               <button
                 type="button"
                 onClick={onBack}
-                aria-label={backAriaLabel}
+                aria-label={resolvedBackLabel}
                 className="flex size-10 items-center justify-center rounded-full text-neutral-900 transition-colors hover:bg-black/5 active:scale-95 dark:text-foreground dark:hover:bg-accent"
               >
                 <BackIcon className="size-5 stroke-[2.2]" />
@@ -72,7 +75,7 @@ export function PageAppBar({
               <button
                 type="button"
                 onClick={onBack}
-                aria-label={backAriaLabel}
+                aria-label={resolvedBackLabel}
                 className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100/90 text-neutral-800 transition-colors hover:bg-neutral-200/80 active:scale-95 dark:bg-muted dark:text-foreground"
               >
                 <BackIcon className="size-5 stroke-[2.2]" />

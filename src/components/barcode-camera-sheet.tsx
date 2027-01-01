@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { tr, useI18n } from "@/hooks/use-app-lang"
 import { ensureAndroidPermission } from "@/lib/android-permissions"
 import { isAndroidNativeApp } from "@/lib/back-handler"
 import { formatRupiah } from "@/lib/pos-catalog"
@@ -59,7 +60,7 @@ export function BarcodeCameraSheet({
   open,
   onOpenChange,
   onDetected,
-  title = "Scan SKU / Barcode",
+  title,
   showSessionPanel = false,
   sessionItems = [],
   onUpdateSessionQty,
@@ -72,6 +73,8 @@ export function BarcodeCameraSheet({
   sessionItems?: BarcodeSessionItem[]
   onUpdateSessionQty?: (key: string, delta: number) => void
 }) {
+  const { t } = useI18n()
+  const resolvedTitle = title ?? t("Scan SKU / Barcode", "Scan SKU / Barcode")
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
   const streamRef = React.useRef<MediaStream | null>(null)
   const lastScanRef = React.useRef<{ code: string; time: number }>({
@@ -114,7 +117,7 @@ export function BarcodeCameraSheet({
   const handleToggleTorch = React.useCallback(async () => {
     const track = streamRef.current?.getVideoTracks?.()[0]
     if (!track) {
-      toast.info("Kamera belum aktif")
+      toast.info(t("Kamera belum aktif", "Camera is not active"))
       return
     }
     try {
@@ -122,7 +125,12 @@ export function BarcodeCameraSheet({
         | (MediaTrackCapabilities & { torch?: boolean })
         | undefined
       if (capabilities && !capabilities.torch) {
-        toast.info("Lampu flash tidak didukung di perangkat ini")
+        toast.info(
+          t(
+            "Lampu flash tidak didukung di perangkat ini",
+            "Flashlight is not supported on this device"
+          )
+        )
         return
       }
       const next = !torchOn
@@ -131,13 +139,18 @@ export function BarcodeCameraSheet({
       })
       setTorchOn(next)
     } catch {
-      toast.info("Lampu flash tidak tersedia di kamera ini")
+      toast.info(
+        t(
+          "Lampu flash tidak tersedia di kamera ini",
+          "Flashlight is not available on this camera"
+        )
+      )
     }
-  }, [torchOn])
+  }, [torchOn, t])
 
   const handleSwitchCamera = React.useCallback(() => {
     if (cameras.length < 2) {
-      toast.info("Hanya 1 kamera tersedia")
+      toast.info(t("Hanya 1 kamera tersedia", "Only 1 camera available"))
       return
     }
     const currentIdx = cameras.findIndex(
@@ -145,7 +158,7 @@ export function BarcodeCameraSheet({
     )
     const nextIdx = (currentIdx + 1) % cameras.length
     setSelectedDeviceId(cameras[nextIdx].deviceId)
-  }, [cameras, selectedDeviceId])
+  }, [cameras, selectedDeviceId, t])
 
   const triggerCode = React.useCallback((code: string) => {
     const trimmed = code.trim()
@@ -180,12 +193,17 @@ export function BarcodeCameraSheet({
       if (cancelled) return
       if (!hasCam) {
         setCameraError(
-          "Izin kamera belum diberikan. Ketuk tombol di bawah untuk mengizinkan akses kamera."
+          tr(
+            "Izin kamera belum diberikan. Ketuk tombol di bawah untuk mengizinkan akses kamera.",
+            "Camera permission not granted. Tap the button below to allow camera access."
+          )
         )
         return
       }
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError("Kamera tidak didukung.")
+        setCameraError(
+          tr("Kamera tidak didukung.", "Camera is not supported.")
+        )
         return
       }
 
@@ -259,7 +277,9 @@ export function BarcodeCameraSheet({
       } catch (err) {
         if (!cancelled) {
           setCameraError(
-            err instanceof Error ? err.message : "Akses kamera ditolak."
+            err instanceof Error
+              ? err.message
+              : tr("Akses kamera ditolak.", "Camera access denied.")
           )
         }
       }
@@ -299,7 +319,7 @@ export function BarcodeCameraSheet({
                 onClick={() => setCameraRetryTick((n) => n + 1)}
                 className="rounded-full bg-[#A3E60D] px-5 py-2.5 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
               >
-                Izinkan Kamera
+                {t("Izinkan Kamera", "Allow Camera")}
               </button>
             </div>
           ) : (
@@ -327,7 +347,10 @@ export function BarcodeCameraSheet({
               </div>
               {!isDetectorSupported && (
                 <div className="absolute bottom-9 left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-[11px] font-medium text-amber-300 md:backdrop-blur-sm">
-                  Auto-scan tidak didukung di browser ini
+                  {t(
+                    "Auto-scan tidak didukung di browser ini",
+                    "Auto-scan is not supported in this browser"
+                  )}
                 </div>
               )}
             </>
@@ -338,7 +361,11 @@ export function BarcodeCameraSheet({
             <button
               type="button"
               onClick={handleToggleTorch}
-              aria-label={torchOn ? "Matikan senter" : "Nyalakan senter"}
+              aria-label={
+                torchOn
+                  ? t("Matikan senter", "Turn off flashlight")
+                  : t("Nyalakan senter", "Turn on flashlight")
+              }
               className={cn(
                 "flex size-10 items-center justify-center rounded-full transition-colors active:scale-95",
                 torchOn
@@ -350,7 +377,7 @@ export function BarcodeCameraSheet({
             </button>
 
             <h2 className="text-[16.5px] font-bold tracking-tight text-white">
-              {title}
+              {resolvedTitle}
             </h2>
 
             <div className="flex items-center gap-1">
@@ -358,7 +385,7 @@ export function BarcodeCameraSheet({
                 <button
                   type="button"
                   onClick={handleSwitchCamera}
-                  aria-label="Ganti kamera"
+                  aria-label={t("Ganti kamera", "Switch camera")}
                   className="flex size-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 active:scale-95"
                 >
                   <ArrowLeftRightIcon className="size-5 stroke-[2]" />
@@ -366,7 +393,7 @@ export function BarcodeCameraSheet({
               ) : (
                 <DropdownMenu>
                   <DropdownMenuTrigger
-                    aria-label="Pilih kamera"
+                    aria-label={t("Pilih kamera", "Select camera")}
                     className="flex size-10 items-center justify-center rounded-full text-white outline-none transition-colors hover:bg-white/15 active:scale-95"
                   >
                     <ArrowLeftRightIcon className="size-5 stroke-[2]" />
@@ -378,12 +405,12 @@ export function BarcodeCameraSheet({
                   >
                     <DropdownMenuGroup>
                       <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-bold tracking-[0.1em] text-neutral-400 uppercase dark:text-muted-foreground">
-                        Pilih Kamera
+                        {t("Pilih Kamera", "Select Camera")}
                       </DropdownMenuLabel>
                       <DropdownMenuSeparator />
                       {cameras.length === 0 ? (
                         <DropdownMenuItem disabled className="rounded-xl px-2.5 py-2 text-xs">
-                          Kamera belum terdeteksi
+                          {t("Kamera belum terdeteksi", "No camera detected")}
                         </DropdownMenuItem>
                       ) : (
                         cameras.map((cam, idx) => {
@@ -399,7 +426,8 @@ export function BarcodeCameraSheet({
                               )}
                             >
                               <span className="truncate">
-                                {cam.label || `Kamera ${idx + 1}`}
+                                {cam.label ||
+                                  t(`Kamera ${idx + 1}`, `Camera ${idx + 1}`)}
                               </span>
                               {isSelected && (
                                 <CheckIcon className="size-4 shrink-0 stroke-[2.5] text-[#6FA800] dark:text-lime-400" />
@@ -413,7 +441,7 @@ export function BarcodeCameraSheet({
                 </DropdownMenu>
               )}
               <DrawerClose
-                aria-label="Tutup"
+                aria-label={t("Tutup", "Close")}
                 className="flex size-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 active:scale-95"
               >
                 <XIcon className="size-5 stroke-[2.2]" />
@@ -432,10 +460,13 @@ export function BarcodeCameraSheet({
               {/* Header: Sesi Scan Ini */}
               <div className="flex shrink-0 items-center justify-between px-5 pt-3.5 pb-2.5">
                 <h3 className="text-[15.5px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
-                  Sesi Scan Ini
+                  {t("Sesi Scan Ini", "Current Scan Session")}
                 </h3>
                 <span className="text-[13.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                  {totalQty} Item
+                  {t(
+                    `${totalQty} Item`,
+                    `${totalQty} ${totalQty === 1 ? "Item" : "Items"}`
+                  )}
                 </span>
               </div>
 
@@ -445,7 +476,10 @@ export function BarcodeCameraSheet({
                   <div className="flex h-full min-h-[120px] flex-col items-center justify-center gap-2.5 text-center">
                     <ScanBarcodeIcon className="size-9 stroke-[1.6] text-neutral-400/70 dark:text-muted-foreground/50" />
                     <p className="text-[13.5px] font-medium text-neutral-400 dark:text-muted-foreground">
-                      Arahkan kamera ke barcode produk
+                      {t(
+                        "Arahkan kamera ke barcode produk",
+                        "Point the camera at a product barcode"
+                      )}
                     </p>
                   </div>
                 ) : (
@@ -485,7 +519,10 @@ export function BarcodeCameraSheet({
                               <button
                                 type="button"
                                 onClick={() => onUpdateSessionQty(item.key, -1)}
-                                aria-label="Kurangi jumlah"
+                                aria-label={t(
+                                  "Kurangi jumlah",
+                                  "Decrease quantity"
+                                )}
                                 className="flex size-6 items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100 active:scale-90 dark:text-foreground dark:hover:bg-muted"
                               >
                                 <MinusIcon className="size-3.5 stroke-[2.2]" />
@@ -496,7 +533,10 @@ export function BarcodeCameraSheet({
                               <button
                                 type="button"
                                 onClick={() => onUpdateSessionQty(item.key, 1)}
-                                aria-label="Tambah jumlah"
+                                aria-label={t(
+                                  "Tambah jumlah",
+                                  "Increase quantity"
+                                )}
                                 className="flex size-6 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A] active:scale-90"
                               >
                                 <PlusIcon className="size-3.5 stroke-[2.4]" />
@@ -518,7 +558,7 @@ export function BarcodeCameraSheet({
               <div className="flex shrink-0 items-center justify-between border-t border-neutral-100 bg-white px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] dark:border-border dark:bg-card">
                 <div>
                   <p className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                    Total Sesi
+                    {t("Total Sesi", "Session Total")}
                   </p>
                   <p className="text-[19px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
                     {formatRupiah(totalAmount)}
@@ -529,7 +569,7 @@ export function BarcodeCameraSheet({
                   onClick={() => onOpenChange(false)}
                   className="rounded-[14px] bg-[#A3E60D] px-6 py-3 text-[15px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.98]"
                 >
-                  Selesai
+                  {t("Selesai", "Done")}
                 </button>
               </div>
             </>
@@ -539,8 +579,11 @@ export function BarcodeCameraSheet({
                 <ScanBarcodeIcon className="size-9 stroke-[1.6] text-neutral-400/70 dark:text-muted-foreground/50" />
                 <p className="text-[13.5px] font-medium text-neutral-400 dark:text-muted-foreground">
                   {lastCode
-                    ? `Terdeteksi: ${lastCode}`
-                    : "Arahkan kamera ke barcode produk"}
+                    ? t(`Terdeteksi: ${lastCode}`, `Detected: ${lastCode}`)
+                    : t(
+                        "Arahkan kamera ke barcode produk",
+                        "Point the camera at a product barcode"
+                      )}
                 </p>
               </div>
 
@@ -554,7 +597,10 @@ export function BarcodeCameraSheet({
                       setManualCode("")
                     }
                   }}
-                  placeholder="Ketik SKU / barcode manual..."
+                  placeholder={t(
+                    "Ketik SKU / barcode manual...",
+                    "Enter SKU / barcode manually..."
+                  )}
                   className="h-11 flex-1 rounded-full px-4 font-mono text-sm"
                 />
                 <button
@@ -563,7 +609,7 @@ export function BarcodeCameraSheet({
                     triggerCode(manualCode)
                     setManualCode("")
                   }}
-                  aria-label="Proses kode"
+                  aria-label={t("Proses kode", "Submit code")}
                   className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
                 >
                   <ScanBarcodeIcon className="size-5 stroke-[2]" />

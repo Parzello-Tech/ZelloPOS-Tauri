@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useI18n } from "@/hooks/use-app-lang"
 import { ensureAndroidPermission } from "@/lib/android-permissions"
 import {
   loadReminders,
@@ -65,6 +66,7 @@ export function PosRemindersView({
   storeId?: string
   onBack?: () => void
 }) {
+  const { t } = useI18n()
   const [saved, setSaved] = React.useState<ReminderSettings>(() =>
     loadReminders(storeId)
   )
@@ -84,7 +86,12 @@ export function PosRemindersView({
   const handleSave = () => {
     saveReminders(draft, storeId)
     setSaved(draft)
-    toast.success("Pengaturan notifikasi & pengingat disimpan")
+    toast.success(
+      t(
+        "Pengaturan notifikasi & pengingat disimpan",
+        "Notification & reminder settings saved"
+      )
+    )
   }
 
   const handleTestNotification = async () => {
@@ -94,7 +101,12 @@ export function PosRemindersView({
     if (draft.systemPush) {
       const granted = await ensureAndroidPermission("notifications")
       if (!granted) {
-        toast.error("Izin notifikasi belum diberikan.")
+        toast.error(
+          t(
+            "Izin notifikasi belum diberikan.",
+            "Notification permission has not been granted."
+          )
+        )
         return
       }
     }
@@ -103,33 +115,40 @@ export function PosRemindersView({
       typeof window !== "undefined" &&
       "Notification" in window
     ) {
+      const notifTitle = t(
+        "ZelloPOS — Notifikasi Uji",
+        "ZelloPOS — Test Notification"
+      )
+      const notifBody = t(
+        `Pengingat stok rendah (ambang ≤ ${draft.lowStockThreshold}) & laporan harian aktif.`,
+        `Low stock alerts (threshold ≤ ${draft.lowStockThreshold}) & daily summary are active.`
+      )
       if (Notification.permission === "granted") {
-        new Notification("ZelloPOS — Notifikasi Uji", {
-          body: `Pengingat stok rendah (ambang ≤ ${draft.lowStockThreshold}) & laporan harian aktif.`,
-        })
+        new Notification(notifTitle, { body: notifBody })
       } else if (Notification.permission === "default") {
         void Notification.requestPermission().then((perm) => {
           if (perm === "granted") {
-            new Notification("ZelloPOS — Notifikasi Uji", {
-              body: `Pengingat stok rendah (ambang ≤ ${draft.lowStockThreshold}) & laporan harian aktif.`,
-            })
+            new Notification(notifTitle, { body: notifBody })
           }
         })
       }
     }
-    toast.success("Notifikasi Uji", {
-      description: `Ambang stok rendah ≤ ${draft.lowStockThreshold} • Laporan harian ${draft.dailySummaryTime}.`,
+    toast.success(t("Notifikasi Uji", "Test Notification"), {
+      description: t(
+        `Ambang stok rendah ≤ ${draft.lowStockThreshold} • Laporan harian ${draft.dailySummaryTime}.`,
+        `Low stock threshold ≤ ${draft.lowStockThreshold} • Daily summary ${draft.dailySummaryTime}.`
+      ),
     })
   }
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-8 lg:px-6">
       <PageAppBar
-        title="Notifikasi & Pengingat"
+        title={t("Notifikasi & Pengingat", "Notifications & Reminders")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
-        backAriaLabel="Kembali"
+        backAriaLabel={t("Kembali", "Back")}
       />
 
       {/* Card 1: Peringatan Stok & Operasional */}
@@ -137,7 +156,7 @@ export function PosRemindersView({
         <div className="mb-2 flex items-center gap-2 px-1">
           <BellRingIcon className="size-4 text-[#6FA800] stroke-[2]" />
           <h2 className="text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
-            Peringatan Stok &amp; Operasional
+            {t("Peringatan Stok & Operasional", "Stock & Operational Alerts")}
           </h2>
         </div>
 
@@ -149,24 +168,27 @@ export function PosRemindersView({
                 <PackageXIcon className="mt-0.5 size-4 shrink-0 text-amber-500" />
                 <div className="min-w-0">
                   <p className="text-[13.5px] font-semibold text-neutral-950 dark:text-foreground">
-                    Peringatan Stok Rendah
+                    {t("Peringatan Stok Rendah", "Low Stock Alert")}
                   </p>
                   <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                    Beri tahu saat stok produk mendekati habis
+                    {t(
+                      "Beri tahu saat stok produk mendekati habis",
+                      "Notify when product stock is running low"
+                    )}
                   </p>
                 </div>
               </div>
               <ToggleSwitch
                 checked={draft.lowStock}
                 onChange={(v) => setDraft((p) => ({ ...p, lowStock: v }))}
-                label="Peringatan stok rendah"
+                label={t("Peringatan stok rendah", "Low stock alert")}
               />
             </div>
 
             {draft.lowStock && (
               <div className="mt-2.5 flex items-center justify-between gap-3 pl-7">
                 <span className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                  Batas minimum stok
+                  {t("Batas minimum stok", "Minimum stock threshold")}
                 </span>
                 <Select
                   value={String(draft.lowStockThreshold)}
@@ -199,17 +221,20 @@ export function PosRemindersView({
               <PackageXIcon className="mt-0.5 size-4 shrink-0 text-red-500" />
               <div className="min-w-0">
                 <p className="text-[13.5px] font-semibold text-neutral-950 dark:text-foreground">
-                  Produk Stok Habis
+                  {t("Produk Stok Habis", "Out of Stock Products")}
                 </p>
                 <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                  Notifikasi segera saat stok mencapai 0 pcs
+                  {t(
+                    "Notifikasi segera saat stok mencapai 0 pcs",
+                    "Immediate alert when stock reaches 0 pcs"
+                  )}
                 </p>
               </div>
             </div>
             <ToggleSwitch
               checked={draft.outOfStock}
               onChange={(v) => setDraft((p) => ({ ...p, outOfStock: v }))}
-              label="Produk stok habis"
+              label={t("Produk stok habis", "Out of stock products")}
             />
           </div>
 
@@ -219,17 +244,20 @@ export function PosRemindersView({
               <RefreshCwIcon className="mt-0.5 size-4 shrink-0 text-blue-500" />
               <div className="min-w-0">
                 <p className="text-[13.5px] font-semibold text-neutral-950 dark:text-foreground">
-                  Antrean Sync Tertunda
+                  {t("Antrean Sync Tertunda", "Pending Sync Queue")}
                 </p>
                 <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                  Ingatkan jika ada transaksi belum tersinkron
+                  {t(
+                    "Ingatkan jika ada transaksi belum tersinkron",
+                    "Remind when there are unsynced transactions"
+                  )}
                 </p>
               </div>
             </div>
             <ToggleSwitch
               checked={draft.pendingSync}
               onChange={(v) => setDraft((p) => ({ ...p, pendingSync: v }))}
-              label="Antrean sync tertunda"
+              label={t("Antrean sync tertunda", "Pending sync queue")}
             />
           </div>
 
@@ -239,17 +267,20 @@ export function PosRemindersView({
               <RotateCcwIcon className="mt-0.5 size-4 shrink-0 text-neutral-500" />
               <div className="min-w-0">
                 <p className="text-[13.5px] font-semibold text-neutral-950 dark:text-foreground">
-                  Aktivitas Void &amp; Refund
+                  {t("Aktivitas Void & Refund", "Void & Refund Activity")}
                 </p>
                 <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                  Pantau setiap pembatalan transaksi kasir
+                  {t(
+                    "Pantau setiap pembatalan transaksi kasir",
+                    "Monitor every cancelled cashier transaction"
+                  )}
                 </p>
               </div>
             </div>
             <ToggleSwitch
               checked={draft.voidAlert}
               onChange={(v) => setDraft((p) => ({ ...p, voidAlert: v }))}
-              label="Aktivitas void dan refund"
+              label={t("Aktivitas void dan refund", "Void and refund activity")}
             />
           </div>
         </div>
@@ -260,7 +291,7 @@ export function PosRemindersView({
         <div className="mb-2 flex items-center gap-2 px-1">
           <ClockIcon className="size-4 text-[#6FA800] stroke-[2]" />
           <h2 className="text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
-            Pengingat Rutin
+            {t("Pengingat Rutin", "Routine Reminders")}
           </h2>
         </div>
 
@@ -270,23 +301,26 @@ export function PosRemindersView({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[13.5px] font-semibold text-neutral-950 dark:text-foreground">
-                  Ringkasan Penjualan Harian
+                  {t("Ringkasan Penjualan Harian", "Daily Sales Summary")}
                 </p>
                 <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                  Rekap omzet &amp; transaksi setiap malam
+                  {t(
+                    "Rekap omzet & transaksi setiap malam",
+                    "Revenue & transaction recap every night"
+                  )}
                 </p>
               </div>
               <ToggleSwitch
                 checked={draft.dailySummary}
                 onChange={(v) => setDraft((p) => ({ ...p, dailySummary: v }))}
-                label="Ringkasan penjualan harian"
+                label={t("Ringkasan penjualan harian", "Daily sales summary")}
               />
             </div>
 
             {draft.dailySummary && (
               <div className="mt-2.5 flex items-center justify-between gap-3">
                 <span className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                  Jam pengingat
+                  {t("Jam pengingat", "Reminder time")}
                 </span>
                 <Select
                   value={draft.dailySummaryTime}
@@ -313,16 +347,19 @@ export function PosRemindersView({
           <div className="flex items-center justify-between gap-3 py-3">
             <div className="min-w-0">
               <p className="text-[13.5px] font-semibold text-neutral-950 dark:text-foreground">
-                Pengingat Tutup Kasir
+                {t("Pengingat Tutup Kasir", "Shift Closing Reminder")}
               </p>
               <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                Ingatkan staf sebelum jam tutup toko
+                {t(
+                  "Ingatkan staf sebelum jam tutup toko",
+                  "Remind staff before store closing time"
+                )}
               </p>
             </div>
             <ToggleSwitch
               checked={draft.shiftClosing}
               onChange={(v) => setDraft((p) => ({ ...p, shiftClosing: v }))}
-              label="Pengingat tutup kasir"
+              label={t("Pengingat tutup kasir", "Shift closing reminder")}
             />
           </div>
 
@@ -330,10 +367,16 @@ export function PosRemindersView({
           <div className="flex items-center justify-between gap-3 py-3 last:pb-1">
             <div className="min-w-0">
               <p className="text-[13.5px] font-semibold text-neutral-950 dark:text-foreground">
-                Status Langganan &amp; Tagihan
+                {t(
+                  "Status Langganan & Tagihan",
+                  "Subscription & Billing Status"
+                )}
               </p>
               <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                Pemberitahuan masa aktif paket toko
+                {t(
+                  "Pemberitahuan masa aktif paket toko",
+                  "Store plan expiration notifications"
+                )}
               </p>
             </div>
             <ToggleSwitch
@@ -341,7 +384,7 @@ export function PosRemindersView({
               onChange={(v) =>
                 setDraft((p) => ({ ...p, subscriptionAlert: v }))
               }
-              label="Status langganan"
+              label={t("Status langganan", "Subscription status")}
             />
           </div>
         </div>
@@ -352,7 +395,7 @@ export function PosRemindersView({
         <div className="mb-2 flex items-center gap-2 px-1">
           <Volume2Icon className="size-4 text-[#6FA800] stroke-[2]" />
           <h2 className="text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
-            Preferensi
+            {t("Preferensi", "Preferences")}
           </h2>
         </div>
 
@@ -360,32 +403,38 @@ export function PosRemindersView({
           <div className="flex items-center justify-between gap-3 py-3 first:pt-1">
             <div className="min-w-0">
               <p className="text-[13.5px] font-semibold text-neutral-950 dark:text-foreground">
-                Suara Notifikasi
+                {t("Suara Notifikasi", "Notification Sound")}
               </p>
               <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                Putar bunyi saat ada peringatan baru
+                {t(
+                  "Putar bunyi saat ada peringatan baru",
+                  "Play sound when a new alert arrives"
+                )}
               </p>
             </div>
             <ToggleSwitch
               checked={draft.soundEnabled}
               onChange={(v) => setDraft((p) => ({ ...p, soundEnabled: v }))}
-              label="Suara notifikasi"
+              label={t("Suara notifikasi", "Notification sound")}
             />
           </div>
 
           <div className="flex items-center justify-between gap-3 py-3 last:pb-1">
             <div className="min-w-0">
               <p className="text-[13.5px] font-semibold text-neutral-950 dark:text-foreground">
-                Notifikasi Sistem
+                {t("Notifikasi Sistem", "System Notifications")}
               </p>
               <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                Tampilkan banner notifikasi perangkat
+                {t(
+                  "Tampilkan banner notifikasi perangkat",
+                  "Show device notification banners"
+                )}
               </p>
             </div>
             <ToggleSwitch
               checked={draft.systemPush}
               onChange={(v) => setDraft((p) => ({ ...p, systemPush: v }))}
-              label="Notifikasi sistem"
+              label={t("Notifikasi sistem", "System notifications")}
             />
           </div>
         </div>
@@ -396,7 +445,7 @@ export function PosRemindersView({
           className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-[12px] border border-neutral-200/80 bg-neutral-50 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-100 active:scale-[0.99] dark:border-border dark:bg-muted/40 dark:text-foreground"
         >
           <BellIcon className="size-3.5" />
-          <span>Kirim Notifikasi Uji</span>
+          <span>{t("Kirim Notifikasi Uji", "Send Test Notification")}</span>
         </button>
       </div>
 
@@ -413,7 +462,7 @@ export function PosRemindersView({
         )}
       >
         <SaveIcon className="size-4 stroke-[2.2]" />
-        <span>Simpan Pengaturan</span>
+        <span>{t("Simpan Pengaturan", "Save Settings")}</span>
       </button>
     </div>
   )

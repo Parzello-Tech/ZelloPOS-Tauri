@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { tr, useI18n } from "@/hooks/use-app-lang"
 import { ensureAndroidPermission } from "@/lib/android-permissions"
 import { isAndroidNativeApp } from "@/lib/back-handler"
 import { cn } from "@/lib/utils"
@@ -26,13 +27,15 @@ export function CameraCaptureSheet({
   open,
   onOpenChange,
   onCapture,
-  title = "Foto Bukti Transfer",
+  title,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onCapture: (dataUrl: string) => void
   title?: string
 }) {
+  const { t } = useI18n()
+  const resolvedTitle = title ?? t("Foto Bukti Transfer", "Transfer Proof Photo")
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
   const streamRef = React.useRef<MediaStream | null>(null)
 
@@ -62,7 +65,7 @@ export function CameraCaptureSheet({
 
   const handleSwitchCamera = React.useCallback(() => {
     if (cameras.length < 2) {
-      toast.info("Hanya 1 kamera tersedia")
+      toast.info(t("Hanya 1 kamera tersedia", "Only 1 camera available"))
       return
     }
     const currentIdx = cameras.findIndex(
@@ -70,7 +73,7 @@ export function CameraCaptureSheet({
     )
     const nextIdx = (currentIdx + 1) % cameras.length
     setSelectedDeviceId(cameras[nextIdx].deviceId)
-  }, [cameras, selectedDeviceId])
+  }, [cameras, selectedDeviceId, t])
 
   React.useEffect(() => {
     if (!open) {
@@ -92,12 +95,20 @@ export function CameraCaptureSheet({
       if (cancelled) return
       if (!hasCam) {
         setCameraError(
-          "Izin kamera belum diberikan. Ketuk tombol di bawah untuk mengizinkan akses kamera."
+          tr(
+            "Izin kamera belum diberikan. Ketuk tombol di bawah untuk mengizinkan akses kamera.",
+            "Camera permission not granted. Tap the button below to allow camera access."
+          )
         )
         return
       }
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError("Kamera tidak didukung di perangkat ini.")
+        setCameraError(
+          tr(
+            "Kamera tidak didukung di perangkat ini.",
+            "Camera is not supported on this device."
+          )
+        )
         return
       }
 
@@ -139,7 +150,9 @@ export function CameraCaptureSheet({
       } catch (err) {
         if (!cancelled) {
           setCameraError(
-            err instanceof Error ? err.message : "Akses kamera ditolak."
+            err instanceof Error
+              ? err.message
+              : tr("Akses kamera ditolak.", "Camera access denied.")
           )
         }
       }
@@ -156,7 +169,7 @@ export function CameraCaptureSheet({
   const handleSnap = () => {
     const video = videoRef.current
     if (!video || video.readyState < 2) {
-      toast.info("Kamera belum siap")
+      toast.info(t("Kamera belum siap", "Camera is not ready"))
       return
     }
     const maxDim = 1024
@@ -191,7 +204,7 @@ export function CameraCaptureSheet({
           {capturedUrl ? (
             <img
               src={capturedUrl}
-              alt="Preview bukti transfer"
+              alt={t("Preview bukti transfer", "Transfer proof preview")}
               className="h-full w-full object-contain bg-black"
             />
           ) : cameraError ? (
@@ -203,7 +216,7 @@ export function CameraCaptureSheet({
                 onClick={() => setCameraRetryTick((n) => n + 1)}
                 className="rounded-full bg-[#A3E60D] px-5 py-2.5 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
               >
-                Izinkan Kamera
+                {t("Izinkan Kamera", "Allow Camera")}
               </button>
             </div>
           ) : (
@@ -219,7 +232,7 @@ export function CameraCaptureSheet({
           <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between bg-gradient-to-b from-black/70 via-black/35 to-transparent px-4 pt-4 pb-3">
             <div className="size-10" />
             <h2 className="text-[16.5px] font-bold tracking-tight text-white">
-              {title}
+              {resolvedTitle}
             </h2>
             <div className="flex items-center gap-1">
               {!capturedUrl &&
@@ -227,7 +240,7 @@ export function CameraCaptureSheet({
                   <button
                     type="button"
                     onClick={handleSwitchCamera}
-                    aria-label="Ganti kamera"
+                    aria-label={t("Ganti kamera", "Switch camera")}
                     className="flex size-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 active:scale-95"
                   >
                     <ArrowLeftRightIcon className="size-5 stroke-[2]" />
@@ -235,7 +248,7 @@ export function CameraCaptureSheet({
                 ) : (
                   <DropdownMenu>
                     <DropdownMenuTrigger
-                      aria-label="Pilih kamera"
+                      aria-label={t("Pilih kamera", "Select camera")}
                       className="flex size-10 items-center justify-center rounded-full text-white outline-none transition-colors hover:bg-white/15 active:scale-95"
                     >
                       <ArrowLeftRightIcon className="size-5 stroke-[2]" />
@@ -247,7 +260,7 @@ export function CameraCaptureSheet({
                     >
                       <DropdownMenuGroup>
                         <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-bold tracking-[0.1em] text-neutral-400 uppercase dark:text-muted-foreground">
-                          Pilih Kamera
+                          {t("Pilih Kamera", "Select Camera")}
                         </DropdownMenuLabel>
                         <DropdownMenuSeparator />
                         {cameras.length === 0 ? (
@@ -255,7 +268,7 @@ export function CameraCaptureSheet({
                             disabled
                             className="rounded-xl px-2.5 py-2 text-xs"
                           >
-                            Kamera belum terdeteksi
+                            {t("Kamera belum terdeteksi", "No camera detected")}
                           </DropdownMenuItem>
                         ) : (
                           cameras.map((cam, idx) => {
@@ -271,7 +284,8 @@ export function CameraCaptureSheet({
                                 )}
                               >
                                 <span className="truncate">
-                                  {cam.label || `Kamera ${idx + 1}`}
+                                  {cam.label ||
+                                    t(`Kamera ${idx + 1}`, `Camera ${idx + 1}`)}
                                 </span>
                                 {isSelected && (
                                   <CheckIcon className="size-4 shrink-0 stroke-[2.5] text-[#6FA800] dark:text-lime-400" />
@@ -285,7 +299,7 @@ export function CameraCaptureSheet({
                   </DropdownMenu>
                 ))}
               <DrawerClose
-                aria-label="Tutup"
+                aria-label={t("Tutup", "Close")}
                 className="flex size-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 active:scale-95"
               >
                 <XIcon className="size-5 stroke-[2.2]" />
@@ -304,7 +318,7 @@ export function CameraCaptureSheet({
                 className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] border border-white/20 bg-white/10 text-[14px] font-bold text-white transition-colors hover:bg-white/15 active:scale-[0.98]"
               >
                 <RotateCcwIcon className="size-4.5 stroke-[2]" />
-                <span>Foto Ulang</span>
+                <span>{t("Foto Ulang", "Retake")}</span>
               </button>
               <button
                 type="button"
@@ -312,7 +326,7 @@ export function CameraCaptureSheet({
                 className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] bg-[#A3E60D] text-[14.5px] font-extrabold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.98]"
               >
                 <CheckIcon className="size-5 stroke-[2.5]" />
-                <span>Pakai Foto</span>
+                <span>{t("Pakai Foto", "Use Photo")}</span>
               </button>
             </>
           ) : (
@@ -320,7 +334,7 @@ export function CameraCaptureSheet({
               type="button"
               disabled={Boolean(cameraError)}
               onClick={handleSnap}
-              aria-label="Ambil foto"
+              aria-label={t("Ambil foto", "Take photo")}
               className="flex size-[72px] items-center justify-center rounded-full border-4 border-white/80 bg-[#A3E60D] text-neutral-950 shadow-[0_0_24px_rgba(163,230,13,0.45)] transition-transform hover:scale-105 active:scale-95 disabled:opacity-40"
             >
               <CameraIcon className="size-7 stroke-[2.2]" />

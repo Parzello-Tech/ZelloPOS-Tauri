@@ -12,7 +12,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { CachedImage } from "@/components/cached-image"
+import { LanguageSwitcher } from "@/components/language-switcher"
 import { type PosOutletItem } from "@/components/pos-select-store-view"
+import { useI18n } from "@/hooks/use-app-lang"
 import { listMyStores } from "@/lib/supabase-auth"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import { type PosMenuId } from "@/lib/pos-menu"
@@ -26,6 +28,7 @@ import {
   ChevronRightIcon,
   CircleUserRoundIcon,
   CrownIcon,
+  LanguagesIcon,
   MegaphoneIcon,
   PrinterIcon,
   ReceiptTextIcon,
@@ -87,6 +90,7 @@ export function PosMenuView({
   onSwitchStore?: (outlet: PosOutletItem) => void
   onLogout?: () => void
 }) {
+  const { lang, setLang, t } = useI18n()
   const primaryOutlet = storeName?.trim() || "ZelloPOS"
   const [storedOutlets, setStoredOutlets] = React.useState<PosOutletItem[]>(() => {
     try {
@@ -112,7 +116,7 @@ export function PosMenuView({
       // Abaikan
     }
     return {
-      name: fallbackEmail ? fallbackEmail.split("@")[0] : "Pengguna",
+      name: fallbackEmail ? fallbackEmail.split("@")[0] : t("Pengguna", "User"),
       email: fallbackEmail || "-",
       avatarUrl: null,
     }
@@ -179,98 +183,100 @@ export function PosMenuView({
         // Abaikan
       }
     }
-    toast.success(`Beralih ke outlet ${outlet.name}`)
+    toast.success(
+      t(`Beralih ke outlet ${outlet.name}`, `Switched to outlet ${outlet.name}`)
+    )
   }
 
   const sections: MenuGroupSection[] = [
     {
-      title: "Pengaturan Sistem & Akun",
+      title: t("Pengaturan Sistem & Akun", "System & Account Settings"),
       items: [
         {
           id: "profil-saya",
-          label: "Profil Saya",
+          label: t("Profil Saya", "My Profile"),
           icon: CircleUserRoundIcon,
           onClick: () => onNavigate("profil"),
         },
         {
           id: "pengaturan-akun",
-          label: "Pengaturan Akun",
+          label: t("Pengaturan Akun", "Account Settings"),
           icon: ShieldCheckIcon,
           onClick: () => onNavigate("akun"),
         },
         {
           id: "pengaturan-aplikasi",
-          label: "Pengaturan Aplikasi",
+          label: t("Pengaturan Aplikasi", "App Settings"),
           icon: SlidersHorizontalIcon,
           onClick: () => onNavigate("pengaturan"),
         },
         {
           id: "sinkronisasi-data",
-          label: "Sinkronisasi Data",
+          label: t("Sinkronisasi Data", "Data Sync"),
           icon: RefreshCwIcon,
           onClick: () => onNavigate("sync"),
         },
       ],
     },
     {
-      title: "Pengelolaan Toko",
+      title: t("Pengelolaan Toko", "Store Management"),
       items: [
         {
           id: "informasi-toko",
-          label: "Informasi Toko",
+          label: t("Informasi Toko", "Store Information"),
           icon: StoreIcon,
           onClick: () => onNavigate("pengaturan"),
         },
         {
           id: "manajemen-karyawan",
-          label: "Manajemen Karyawan",
+          label: t("Manajemen Karyawan", "Staff Management"),
           icon: UsersIcon,
           onClick: () => onNavigate("pengguna"),
         },
         {
           id: "kinerja-staf",
-          label: "Kinerja & Aktivitas Staf",
+          label: t("Kinerja & Aktivitas Staf", "Staff Performance & Activity"),
           icon: BarChart3Icon,
           onClick: () => onNavigate("kinerja-staf"),
         },
         {
           id: "laba-hpp",
-          label: "Laba & HPP Toko",
+          label: t("Laba & HPP Toko", "Profit & COGS"),
           icon: CalculatorIcon,
           onClick: () => onNavigate("laporan"),
         },
         {
           id: "kelola-langganan",
-          label: "Kelola Langganan",
+          label: t("Kelola Langganan", "Manage Subscription"),
           icon: CrownIcon,
           onClick: () => onNavigate("langganan"),
         },
       ],
     },
     {
-      title: "Operasional & Perangkat",
+      title: t("Operasional & Perangkat", "Operations & Devices"),
       items: [
         {
           id: "koneksi-printer",
-          label: "Koneksi Printer",
+          label: t("Koneksi Printer", "Printer Connection"),
           icon: PrinterIcon,
           onClick: () => onNavigate("perangkat"),
         },
         {
           id: "kustomisasi-struk",
-          label: "Kustomisasi Struk",
+          label: t("Kustomisasi Struk", "Receipt Customization"),
           icon: ReceiptTextIcon,
           onClick: () => onNavigate("struk"),
         },
         {
           id: "notifikasi-pengingat",
-          label: "Notifikasi & Pengingat",
+          label: t("Notifikasi & Pengingat", "Notifications & Reminders"),
           icon: BellRingIcon,
           onClick: () => onNavigate("pengingat"),
         },
         {
           id: "broadcast-notifikasi",
-          label: "Broadcast Notifikasi",
+          label: t("Broadcast Notifikasi", "Broadcast Notification"),
           icon: MegaphoneIcon,
           onClick: () => onNavigate("broadcast"),
         },
@@ -309,7 +315,9 @@ export function PosMenuView({
                 {currentUser.name}
               </p>
               <span className="rounded-full border border-[#D4F08F] bg-[#EEF9CE] px-2.5 py-0.5 text-[10.5px] font-extrabold tracking-wide text-[#4D7C0F] uppercase dark:border-lime-500/30 dark:bg-lime-500/20 dark:text-lime-300">
-                {activeOutletRole === "KARYAWAN" ? "Karyawan" : "Owner"}
+                {activeOutletRole === "KARYAWAN"
+                  ? t("Karyawan", "Staff")
+                  : "Owner"}
               </span>
             </div>
             <p className="mt-0.5 truncate text-[13px] font-medium text-neutral-500 dark:text-muted-foreground">
@@ -326,7 +334,7 @@ export function PosMenuView({
             <StoreLogoMark logoUrl={storeLogoUrl} storeName={primaryOutlet} />
             <div className="min-w-0">
               <p className="flex items-center gap-1 text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                <span>Toko Aktif</span>
+                <span>{t("Toko Aktif", "Active Store")}</span>
                 <ChevronRightIcon className="size-3" />
               </p>
               <p className="truncate text-[14.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
@@ -338,7 +346,7 @@ export function PosMenuView({
           <DropdownMenu>
             <DropdownMenuTrigger className="flex h-9 shrink-0 items-center gap-1.5 rounded-[12px] border border-neutral-200/80 bg-white px-3.5 text-[13px] font-bold text-[#7BC100] shadow-xs outline-none transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-lime-400">
               <ArrowLeftRightIcon className="size-3.5 stroke-[2.2]" />
-              <span>Ganti</span>
+              <span>{t("Ganti", "Switch")}</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
@@ -347,7 +355,7 @@ export function PosMenuView({
             >
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-bold tracking-[0.1em] text-neutral-400 uppercase dark:text-muted-foreground">
-                  Pilih Outlet
+                  {t("Pilih Outlet", "Select Outlet")}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {outlets.map((outlet) => {
@@ -373,7 +381,10 @@ export function PosMenuView({
                           {outlet.name}
                         </p>
                         <p className="truncate text-[11px] text-muted-foreground">
-                          {outlet.role === "OWNER" ? "Owner" : "Karyawan"} • {outlet.typeLabel}
+                          {outlet.role === "OWNER"
+                            ? "Owner"
+                            : t("Karyawan", "Staff")}{" "}
+                          • {outlet.typeLabel}
                         </p>
                       </div>
                       {isSelected && (
@@ -418,6 +429,29 @@ export function PosMenuView({
         </section>
       ))}
 
+      {/* Pilihan Bahasa */}
+      <section className="space-y-2.5">
+        <h2 className="px-1 text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
+          {t("Bahasa Aplikasi", "App Language")}
+        </h2>
+        <div className="flex items-center justify-between gap-3 rounded-[22px] border border-neutral-100 bg-white px-4 py-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-[#F6F7F6] text-neutral-900 dark:bg-muted dark:text-foreground">
+              <LanguagesIcon className="size-[19px] stroke-[1.9]" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
+                {t("Bahasa", "Language")}
+              </p>
+              <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                {lang === "ID" ? "Bahasa Indonesia" : "English"}
+              </p>
+            </div>
+          </div>
+          <LanguageSwitcher lang={lang} onChange={setLang} />
+        </div>
+      </section>
+
       {/* Tombol Keluar Aplikasi */}
       <div className="space-y-4 pt-1 pb-2">
         <button
@@ -426,16 +460,21 @@ export function PosMenuView({
             if (onLogout) {
               onLogout()
             } else {
-              toast.info("Keluar aplikasi belum dihubungkan ke autentikasi.")
+              toast.info(
+                t(
+                  "Keluar aplikasi belum dihubungkan ke autentikasi.",
+                  "Sign out is not connected to authentication yet."
+                )
+              )
             }
           }}
           className="h-12 w-full rounded-[14px] bg-[#EF4E4E] text-[15px] font-bold text-white shadow-[0_4px_14px_rgba(239,78,78,0.28)] transition-colors hover:bg-[#E03F3F] active:scale-[0.985]"
         >
-          Keluar Aplikasi
+          {t("Keluar Aplikasi", "Sign Out")}
         </button>
 
         <p className="text-center text-[12px] font-bold tracking-tight text-neutral-900 dark:text-muted-foreground">
-          ZelloPOS &bull; Versi 0.1.0
+          ZelloPOS &bull; {t("Versi", "Version")} 0.1.0
         </p>
       </div>
     </div>

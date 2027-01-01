@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useI18n } from "@/hooks/use-app-lang"
 import { registerBackHandler } from "@/lib/back-handler"
 import {
   UNCATEGORIZED_CATEGORY,
@@ -66,6 +67,7 @@ export function PosStockView({
   onBack?: () => void
   onOpenHistory?: () => void
 }) {
+  const { t, isEn } = useI18n()
   const [searchQuery, setSearchQuery] = React.useState("")
   const [statusFilter, setStatusFilter] =
     React.useState<StockStatusFilter>("all")
@@ -141,10 +143,10 @@ export function PosStockView({
     return [...list].sort((a, b) => {
       if (sortMode === "stock_asc") return a.stock - b.stock
       if (sortMode === "stock_desc") return b.stock - a.stock
-      if (sortMode === "name_asc") return a.name.localeCompare(b.name, "id")
-      return b.name.localeCompare(a.name, "id")
+      if (sortMode === "name_asc") return a.name.localeCompare(b.name, isEn ? "en" : "id")
+      return b.name.localeCompare(a.name, isEn ? "en" : "id")
     })
-  }, [activeProducts, searchQuery, statusFilter, categoryFilter, sortMode])
+  }, [activeProducts, searchQuery, statusFilter, categoryFilter, sortMode, isEn])
 
   React.useEffect(() => {
     setCurrentPage(1)
@@ -179,12 +181,12 @@ export function PosStockView({
 
   const sortLabel =
     sortMode === "stock_asc"
-      ? "Stok Terendah"
+      ? t("Stok Terendah", "Lowest Stock")
       : sortMode === "stock_desc"
-        ? "Stok Tertinggi"
+        ? t("Stok Tertinggi", "Highest Stock")
         : sortMode === "name_asc"
-          ? "Nama A-Z"
-          : "Nama Z-A"
+          ? t("Nama A-Z", "Name A-Z")
+          : t("Nama Z-A", "Name Z-A")
 
   const cycleSort = () => {
     const next: Record<StockSortMode, StockSortMode> = {
@@ -260,7 +262,12 @@ export function PosStockView({
     }).then((res) => {
       setStockMovements((prev) => [res.movement, ...prev])
       if (res.error) {
-        toast.info(`Stok tersimpan lokal (antre sync): ${res.error}`)
+        toast.info(
+          t(
+            `Stok tersimpan lokal (antre sync): ${res.error}`,
+            `Stock saved locally (sync queued): ${res.error}`
+          )
+        )
       }
     })
   }
@@ -311,10 +318,18 @@ export function PosStockView({
 
       if (offlineCount > 0) {
         toast.info(
-          `${snapshot.length} stok disimpan lokal (${offlineCount} antre sync)`
+          t(
+            `${snapshot.length} stok disimpan lokal (${offlineCount} antre sync)`,
+            `${snapshot.length} stock changes saved locally (${offlineCount} queued for sync)`
+          )
         )
       } else {
-        toast.success(`${snapshot.length} perubahan stok berhasil disimpan`)
+        toast.success(
+          t(
+            `${snapshot.length} perubahan stok berhasil disimpan`,
+            `${snapshot.length} stock changes saved`
+          )
+        )
       }
     } finally {
       setIsSavingBatch(false)
@@ -332,7 +347,12 @@ export function PosStockView({
     if (!editTarget) return
     const parsed = Number(editStockValue)
     if (!Number.isFinite(parsed) || parsed < 0) {
-      toast.error("Masukkan jumlah stok yang valid (≥ 0)")
+      toast.error(
+        t(
+          "Masukkan jumlah stok yang valid (≥ 0)",
+          "Enter a valid stock quantity (≥ 0)"
+        )
+      )
       return
     }
     updateProductStock(
@@ -340,7 +360,12 @@ export function PosStockView({
       parsed,
       editNote.trim() || "Penyesuaian stok manual"
     )
-    toast.success(`Stok "${editTarget.name}" diperbarui menjadi ${Math.round(parsed)}`)
+    toast.success(
+      t(
+        `Stok "${editTarget.name}" diperbarui menjadi ${Math.round(parsed)}`,
+        `Stock for "${editTarget.name}" updated to ${Math.round(parsed)}`
+      )
+    )
     setEditTarget(null)
   }
 
@@ -348,16 +373,17 @@ export function PosStockView({
     <div className="flex flex-col gap-3.5 px-4 lg:px-6">
       {/* Sticky Header Kelola Stok */}
       <PageAppBar
-        title="Kelola Stok"
+        title={t("Kelola Stok", "Manage Stock")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
+        backAriaLabel={t("Kembali", "Back")}
         right={
           <button
             type="button"
             onClick={onOpenHistory}
-            aria-label="Riwayat stok"
-            title="Riwayat Stok"
+            aria-label={t("Riwayat stok", "Stock history")}
+            title={t("Riwayat Stok", "Stock History")}
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
           >
             <HistoryIcon className="size-5 stroke-[1.9]" />
@@ -372,14 +398,14 @@ export function PosStockView({
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama atau SKU..."
+            placeholder={t("Cari nama atau SKU...", "Search name or SKU...")}
             className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              aria-label="Hapus pencarian"
+              aria-label={t("Hapus pencarian", "Clear search")}
               className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
             >
               <XIcon className="size-3.5 stroke-[2.2]" />
@@ -399,13 +425,13 @@ export function PosStockView({
       {/* Chip Status + Kategori */}
       <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
         {[
-          { id: "all", label: `Semua (${counts.all})` },
-          { id: "safe", label: `Aman (${counts.safe})` },
+          { id: "all", label: `${t("Semua", "All")} (${counts.all})` },
+          { id: "safe", label: `${t("Aman", "In Stock")} (${counts.safe})` },
           ...(counts.low > 0
-            ? [{ id: "low", label: `Menipis (${counts.low})` }]
+            ? [{ id: "low", label: `${t("Menipis", "Low")} (${counts.low})` }]
             : []),
           ...(counts.empty > 0
-            ? [{ id: "empty", label: `Habis (${counts.empty})` }]
+            ? [{ id: "empty", label: `${t("Habis", "Out")} (${counts.empty})` }]
             : []),
         ].map((item) => {
           const isActive = statusFilter === item.id
@@ -449,7 +475,11 @@ export function PosStockView({
                     : "border-neutral-200/80 bg-white font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-muted-foreground"
               )}
             >
-              {cat}
+              {cat === "Semua"
+                ? t("Semua", "All")
+                : cat === UNCATEGORIZED_CATEGORY
+                  ? t("Tanpa Kategori", "Uncategorized")
+                  : cat}
             </button>
           )
         })}
@@ -462,10 +492,13 @@ export function PosStockView({
             <PackageSearchIcon className="size-8 stroke-[1.75]" />
           </div>
           <p className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-            Tidak ada produk ditemukan
+            {t("Tidak ada produk ditemukan", "No products found")}
           </p>
           <p className="mt-1 max-w-[260px] text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Coba ubah kata kunci pencarian atau reset filter yang sedang aktif.
+            {t(
+              "Coba ubah kata kunci pencarian atau reset filter yang sedang aktif.",
+              "Try changing your search keyword or reset the active filters."
+            )}
           </p>
           {(searchQuery.trim() !== "" ||
             statusFilter !== "all" ||
@@ -480,7 +513,7 @@ export function PosStockView({
               className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-[#B5E354] bg-[#F2FBE0] px-4 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#E7F6C8] active:scale-95 dark:border-lime-500/40 dark:bg-lime-500/15 dark:text-lime-200"
             >
               <RotateCcwIcon className="size-3.5 stroke-[2.2]" />
-              <span>Reset Filter</span>
+              <span>{t("Reset Filter", "Reset Filters")}</span>
             </button>
           )}
         </div>
@@ -515,7 +548,10 @@ export function PosStockView({
                     if (!isSavingBatch) openQuickAdjust(product)
                   }
                 }}
-                aria-label={`Atur stok manual ${product.name}`}
+                aria-label={t(
+                  `Atur stok manual ${product.name}`,
+                  `Manually adjust stock for ${product.name}`
+                )}
                 className={cn(
                   "flex cursor-pointer items-center gap-3 rounded-[18px] border bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] focus-visible:ring-2 focus-visible:ring-[#A3E60D] focus-visible:outline-none active:scale-[0.99] dark:bg-card dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]",
                   isChanged
@@ -575,7 +611,10 @@ export function PosStockView({
                   <button
                     type="button"
                     disabled={displayStock <= 0 || isSavingBatch}
-                    aria-label={`Kurangi stok ${product.name}`}
+                    aria-label={t(
+                      `Kurangi stok ${product.name}`,
+                      `Decrease stock for ${product.name}`
+                    )}
                     onClick={(e) => {
                       e.stopPropagation()
                       stageProductStock(product, displayStock - 1)
@@ -592,7 +631,10 @@ export function PosStockView({
                       e.stopPropagation()
                       openQuickAdjust(product)
                     }}
-                    title="Tap untuk ubah stok manual"
+                    title={t(
+                      "Tap untuk ubah stok manual",
+                      "Tap to adjust stock manually"
+                    )}
                     className={cn(
                       "flex h-9 min-w-[46px] items-center justify-center rounded-[11px] border px-2 text-[14px] font-extrabold tabular-nums transition-transform active:scale-95",
                       isEmpty
@@ -608,7 +650,10 @@ export function PosStockView({
                   <button
                     type="button"
                     disabled={isSavingBatch}
-                    aria-label={`Tambah stok ${product.name}`}
+                    aria-label={t(
+                      `Tambah stok ${product.name}`,
+                      `Increase stock for ${product.name}`
+                    )}
                     onClick={(e) => {
                       e.stopPropagation()
                       stageProductStock(product, displayStock + 1)
@@ -628,9 +673,9 @@ export function PosStockView({
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <span className="truncate font-medium tabular-nums">
               {startItem}–{endItem}
-              <span className="hidden sm:inline"> dari</span>
+              <span className="hidden sm:inline"> {t("dari", "of")}</span>
               <span className="sm:hidden">/</span> {filteredProducts.length}
-              <span className="hidden sm:inline"> produk</span>
+              <span className="hidden sm:inline"> {t("produk", "products")}</span>
             </span>
             <Select
               value={String(pageSize)}
@@ -641,14 +686,16 @@ export function PosStockView({
               <SelectTrigger className="h-7 w-[68px] shrink-0 rounded-lg px-2 text-xs font-semibold sm:w-[92px]">
                 <SelectValue>
                   <span className="sm:hidden">{pageSize}</span>
-                  <span className="hidden sm:inline">{pageSize} / hal</span>
+                  <span className="hidden sm:inline">
+                    {pageSize} / {t("hal", "page")}
+                  </span>
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="10">10 / hal</SelectItem>
-                <SelectItem value="20">20 / hal</SelectItem>
-                <SelectItem value="50">50 / hal</SelectItem>
-                <SelectItem value="100">100 / hal</SelectItem>
+                <SelectItem value="10">10 / {t("hal", "page")}</SelectItem>
+                <SelectItem value="20">20 / {t("hal", "page")}</SelectItem>
+                <SelectItem value="50">50 / {t("hal", "page")}</SelectItem>
+                <SelectItem value="100">100 / {t("hal", "page")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -658,7 +705,7 @@ export function PosStockView({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              aria-label="Halaman sebelumnya"
+              aria-label={t("Halaman sebelumnya", "Previous page")}
               className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
             >
               <ChevronLeftIcon className="size-3.5" />
@@ -670,12 +717,15 @@ export function PosStockView({
               }}
               className="flex items-center gap-1 px-0.5 text-xs font-bold text-neutral-900 whitespace-nowrap tabular-nums dark:text-foreground"
             >
-              <span className="hidden sm:inline">Hal</span>
+              <span className="hidden sm:inline">{t("Hal", "Page")}</span>
               <input
                 type="text"
                 inputMode="numeric"
-                aria-label="Lompat ke halaman"
-                title="Ketik nomor halaman lalu tekan Enter"
+                aria-label={t("Lompat ke halaman", "Jump to page")}
+                title={t(
+                  "Ketik nomor halaman lalu tekan Enter",
+                  "Type page number and press Enter"
+                )}
                 value={pageInputValue}
                 onChange={(e) =>
                   setPageInputValue(e.target.value.replace(/\D/g, ""))
@@ -700,7 +750,7 @@ export function PosStockView({
               onClick={() =>
                 setCurrentPage((p) => Math.min(totalPages, p + 1))
               }
-              aria-label="Halaman berikutnya"
+              aria-label={t("Halaman berikutnya", "Next page")}
               className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
             >
               <ChevronRightIcon className="size-3.5" />
@@ -721,7 +771,7 @@ export function PosStockView({
               onClick={clearPendingChanges}
               className="h-12 flex-1 rounded-[14px] font-bold"
             >
-              Batal
+              {t("Batal", "Cancel")}
             </Button>
             <Button
               type="button"
@@ -731,8 +781,11 @@ export function PosStockView({
             >
               <CheckIcon className="size-4 stroke-[2.5]" />
               {isSavingBatch
-                ? "Menyimpan..."
-                : `Simpan Perubahan (${pendingEntries.length})`}
+                ? t("Menyimpan...", "Saving...")
+                : t(
+                    `Simpan Perubahan (${pendingEntries.length})`,
+                    `Save Changes (${pendingEntries.length})`
+                  )}
             </Button>
           </div>
         </div>
@@ -752,7 +805,7 @@ export function PosStockView({
             const diff = parsedNext - editTarget.stock
             const categoryLabel =
               editTarget.category === UNCATEGORIZED_CATEGORY
-                ? "Tanpa Kategori"
+                ? t("Tanpa Kategori", "Uncategorized")
                 : editTarget.category
             const isTargetEmpty = editTarget.stock <= 0
             const isTargetLow =
@@ -763,14 +816,17 @@ export function PosStockView({
                 <DrawerHeader className="flex flex-row items-center justify-between border-b px-5 pt-3 pb-3">
                   <div className="min-w-0 text-left">
                     <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                      Atur Stok Manual
+                      {t("Atur Stok Manual", "Manual Stock Adjustment")}
                     </DrawerTitle>
                     <DrawerDescription className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                      Sesuaikan jumlah stok produk secara langsung
+                      {t(
+                        "Sesuaikan jumlah stok produk secara langsung",
+                        "Adjust the product stock quantity directly"
+                      )}
                     </DrawerDescription>
                   </div>
                   <DrawerClose
-                    aria-label="Tutup"
+                    aria-label={t("Tutup", "Close")}
                     className="flex size-8 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
                   >
                     <XIcon className="size-4" />
@@ -816,7 +872,7 @@ export function PosStockView({
                                 : "bg-[#E7F8EE] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
                           )}
                         >
-                          Stok awal: {editTarget.stock} pcs
+                          {t("Stok awal", "Current stock")}: {editTarget.stock} pcs
                         </span>
                       </div>
                     </div>
@@ -826,7 +882,7 @@ export function PosStockView({
                   <div className="space-y-2.5 rounded-[18px] border border-neutral-100 bg-white p-3.5 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
                     <div className="flex items-center justify-between">
                       <Label htmlFor="quick-stock-value">
-                        Jumlah Stok Baru
+                        {t("Jumlah Stok Baru", "New Stock Quantity")}
                       </Label>
                       <span
                         className={cn(
@@ -839,10 +895,10 @@ export function PosStockView({
                         )}
                       >
                         {diff === 0
-                          ? "Tidak berubah"
+                          ? t("Tidak berubah", "Unchanged")
                           : diff > 0
-                            ? `Selisih +${diff} pcs`
-                            : `Selisih ${diff} pcs`}
+                            ? t(`Selisih +${diff} pcs`, `Change +${diff} pcs`)
+                            : t(`Selisih ${diff} pcs`, `Change ${diff} pcs`)}
                       </span>
                     </div>
 
@@ -850,7 +906,7 @@ export function PosStockView({
                       <button
                         type="button"
                         disabled={parsedNext <= 0}
-                        aria-label="Kurangi stok"
+                        aria-label={t("Kurangi stok", "Decrease stock")}
                         onClick={() =>
                           setEditStockValue(String(Math.max(0, parsedNext - 1)))
                         }
@@ -879,7 +935,7 @@ export function PosStockView({
 
                       <button
                         type="button"
-                        aria-label="Tambah stok"
+                        aria-label={t("Tambah stok", "Increase stock")}
                         onClick={() =>
                           setEditStockValue(String(parsedNext + 1))
                         }
@@ -907,12 +963,17 @@ export function PosStockView({
 
                   {/* Catatan */}
                   <div className="space-y-1.5">
-                    <Label htmlFor="quick-stock-note">Catatan (Opsional)</Label>
+                    <Label htmlFor="quick-stock-note">
+                      {t("Catatan (Opsional)", "Note (Optional)")}
+                    </Label>
                     <Input
                       id="quick-stock-note"
                       value={editNote}
                       onChange={(e) => setEditNote(e.target.value)}
-                      placeholder="Contoh: Restock supplier / opname"
+                      placeholder={t(
+                        "Contoh: Restock supplier / opname",
+                        "e.g. Supplier restock / stocktake"
+                      )}
                       className="h-11 rounded-[14px]"
                     />
                   </div>
@@ -928,7 +989,7 @@ export function PosStockView({
                       />
                     }
                   >
-                    Batal
+                    {t("Batal", "Cancel")}
                   </DrawerClose>
                   <Button
                     type="button"
@@ -936,7 +997,7 @@ export function PosStockView({
                     className="h-11 flex-[1.5] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
                   >
                     <CheckIcon className="size-4 stroke-[2.5]" />
-                    Simpan Stok
+                    {t("Simpan Stok", "Save Stock")}
                   </Button>
                 </DrawerFooter>
               </>

@@ -1,5 +1,6 @@
 import { useSidebar } from "@/components/ui/sidebar"
-import { POS_MENU_META, type PosMenuId } from "@/lib/pos-menu"
+import { useI18n } from "@/hooks/use-app-lang"
+import { getPosMenuMeta, type PosMenuId } from "@/lib/pos-menu"
 import { cn } from "@/lib/utils"
 import { BellIcon, ChevronLeftIcon, MenuIcon, RefreshCwIcon } from "lucide-react"
 
@@ -27,7 +28,8 @@ export function SiteHeader({
   onNavigate?: (id: PosMenuId) => void
   onBack?: () => void
 }) {
-  const meta = POS_MENU_META[activeId]
+  const { lang, t } = useI18n()
+  const meta = getPosMenuMeta(activeId, lang)
   const { toggleSidebar } = useSidebar()
   const hasNotifications = lowStockCount > 0 || pendingSyncCount > 0
   const isMainTab = MAIN_BOTTOM_BAR_IDS.includes(activeId)
@@ -39,7 +41,7 @@ export function SiteHeader({
           <button
             type="button"
             onClick={toggleSidebar}
-            aria-label="Buka menu navigasi"
+            aria-label={t("Buka menu navigasi", "Open navigation menu")}
             className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] transition-all hover:bg-neutral-50 active:scale-95 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
           >
             <MenuIcon className="size-5 stroke-[2]" />
@@ -48,8 +50,8 @@ export function SiteHeader({
           <button
             type="button"
             onClick={() => (onBack ? onBack() : onNavigate?.("dashboard"))}
-            aria-label="Kembali"
-            title="Kembali"
+            aria-label={t("Kembali", "Back")}
+            title={t("Kembali", "Back")}
             className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] transition-all hover:bg-neutral-50 active:scale-95 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
           >
             <ChevronLeftIcon className="size-5 stroke-[2.2]" />
@@ -68,8 +70,11 @@ export function SiteHeader({
               type="button"
               onClick={onRefresh}
               disabled={isRefreshing}
-              aria-label="Muat ulang & sinkronkan data"
-              title="Muat ulang data"
+              aria-label={t(
+                "Muat ulang & sinkronkan data",
+                "Reload & sync data"
+              )}
+              title={t("Muat ulang data", "Reload data")}
               className="hidden size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] outline-none transition-all hover:bg-neutral-50 active:scale-95 disabled:opacity-60 md:flex dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
             >
               <RefreshCwIcon
@@ -83,8 +88,8 @@ export function SiteHeader({
           <button
             type="button"
             onClick={() => onNavigate?.("notifikasi")}
-            aria-label="Buka Pusat Notifikasi"
-            title="Pusat Notifikasi"
+            aria-label={t("Buka Pusat Notifikasi", "Open Notification Center")}
+            title={t("Pusat Notifikasi", "Notification Center")}
             className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] outline-none transition-all hover:bg-neutral-50 active:scale-95 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
           >
             <BellIcon className="size-5 stroke-[1.9]" />

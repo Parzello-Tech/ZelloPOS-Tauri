@@ -10,6 +10,7 @@ import {
   type PosReportSummary,
 } from "@/lib/analytics-service"
 import { type PosProduct, formatRupiah } from "@/lib/pos-catalog"
+import { useI18n } from "@/hooks/use-app-lang"
 import { localDb } from "@/lib/local-db-store"
 import { type PosMenuId } from "@/lib/pos-menu"
 import { type Transaction } from "@/types/database"
@@ -31,68 +32,70 @@ import {
 
 type PeriodFilter = "hari_ini" | "minggu_ini" | "bulan_ini" | "semua"
 
-const PERIOD_OPTIONS: { id: PeriodFilter; label: string }[] = [
-  { id: "hari_ini", label: "Hari Ini" },
-  { id: "minggu_ini", label: "Minggu Ini" },
-  { id: "bulan_ini", label: "Bulan Ini" },
-  { id: "semua", label: "Semua" },
+const PERIOD_OPTIONS: { id: PeriodFilter; labelId: string; labelEn: string }[] = [
+  { id: "hari_ini", labelId: "Hari Ini", labelEn: "Today" },
+  { id: "minggu_ini", labelId: "Minggu Ini", labelEn: "This Week" },
+  { id: "bulan_ini", labelId: "Bulan Ini", labelEn: "This Month" },
+  { id: "semua", labelId: "Semua", labelEn: "All" },
 ]
 
 const PERIOD_METRICS: Record<
   PeriodFilter,
   {
-    omzetLabel: string
-    omzetValue: string
-    transaksiLabel: string
-    transaksiValue: string
-    chartSubtitle: string
-    chartData: { day: string; omzet: number }[]
+    omzetLabelId: string
+    omzetLabelEn: string
+    transaksiLabelId: string
+    transaksiLabelEn: string
+    emptySubtitleId: string
+    emptySubtitleEn: string
   }
 > = {
   hari_ini: {
-    omzetLabel: "Omzet Hari Ini",
-    omzetValue: "Rp 0",
-    transaksiLabel: "Transaksi Hari Ini",
-    transaksiValue: "0",
-    chartSubtitle: "Belum ada transaksi hari ini",
-    chartData: [],
+    omzetLabelId: "Omzet Hari Ini",
+    omzetLabelEn: "Today's Revenue",
+    transaksiLabelId: "Transaksi Hari Ini",
+    transaksiLabelEn: "Today's Transactions",
+    emptySubtitleId: "Belum ada transaksi hari ini",
+    emptySubtitleEn: "No transactions today",
   },
   minggu_ini: {
-    omzetLabel: "Omzet Minggu Ini",
-    omzetValue: "Rp 0",
-    transaksiLabel: "Transaksi Minggu Ini",
-    transaksiValue: "0",
-    chartSubtitle: "Belum ada transaksi minggu ini",
-    chartData: [],
+    omzetLabelId: "Omzet Minggu Ini",
+    omzetLabelEn: "This Week's Revenue",
+    transaksiLabelId: "Transaksi Minggu Ini",
+    transaksiLabelEn: "This Week's Transactions",
+    emptySubtitleId: "Belum ada transaksi minggu ini",
+    emptySubtitleEn: "No transactions this week",
   },
   bulan_ini: {
-    omzetLabel: "Omzet Bulan Ini",
-    omzetValue: "Rp 0",
-    transaksiLabel: "Transaksi Bulan Ini",
-    transaksiValue: "0",
-    chartSubtitle: "Belum ada transaksi bulan ini",
-    chartData: [],
+    omzetLabelId: "Omzet Bulan Ini",
+    omzetLabelEn: "This Month's Revenue",
+    transaksiLabelId: "Transaksi Bulan Ini",
+    transaksiLabelEn: "This Month's Transactions",
+    emptySubtitleId: "Belum ada transaksi bulan ini",
+    emptySubtitleEn: "No transactions this month",
   },
   semua: {
-    omzetLabel: "Omzet Keseluruhan",
-    omzetValue: "Rp 0",
-    transaksiLabel: "Transaksi Keseluruhan",
-    transaksiValue: "0",
-    chartSubtitle: "Belum ada transaksi",
-    chartData: [],
+    omzetLabelId: "Omzet Keseluruhan",
+    omzetLabelEn: "Total Revenue",
+    transaksiLabelId: "Transaksi Keseluruhan",
+    transaksiLabelEn: "Total Transactions",
+    emptySubtitleId: "Belum ada transaksi",
+    emptySubtitleEn: "No transactions yet",
   },
 }
 
 const QUICK_ACCESS_ITEMS: {
   id: string
-  label: string
+  labelId: string
+  labelEn: string
   target: PosMenuId
   icon: React.ComponentType<{ className?: string }>
   tileClassName: string
 }[] = [
   {
     id: "transaksi",
-    label: "Transaksi",
+    labelId: "Transaksi",
+    labelEn: "Sale",
     target: "kasir",
     icon: BanknoteIcon,
     tileClassName:
@@ -100,7 +103,8 @@ const QUICK_ACCESS_ITEMS: {
   },
   {
     id: "produk",
-    label: "Produk",
+    labelId: "Produk",
+    labelEn: "Products",
     target: "katalog",
     icon: BoxIcon,
     tileClassName:
@@ -108,7 +112,8 @@ const QUICK_ACCESS_ITEMS: {
   },
   {
     id: "kelola-stok",
-    label: "Kelola Stok",
+    labelId: "Kelola Stok",
+    labelEn: "Stock",
     target: "stok",
     icon: BoxesIcon,
     tileClassName:
@@ -116,7 +121,8 @@ const QUICK_ACCESS_ITEMS: {
   },
   {
     id: "kategori",
-    label: "Kategori",
+    labelId: "Kategori",
+    labelEn: "Categories",
     target: "katalog",
     icon: LayoutGridIcon,
     tileClassName:
@@ -124,7 +130,8 @@ const QUICK_ACCESS_ITEMS: {
   },
   {
     id: "printer",
-    label: "Printer",
+    labelId: "Printer",
+    labelEn: "Printer",
     target: "perangkat",
     icon: PrinterIcon,
     tileClassName:
@@ -132,7 +139,8 @@ const QUICK_ACCESS_ITEMS: {
   },
   {
     id: "laba-hpp",
-    label: "Laba & HPP",
+    labelId: "Laba & HPP",
+    labelEn: "Profit",
     target: "laporan",
     icon: CalculatorIcon,
     tileClassName:
@@ -140,7 +148,8 @@ const QUICK_ACCESS_ITEMS: {
   },
   {
     id: "pengaturan",
-    label: "Pengaturan",
+    labelId: "Pengaturan",
+    labelEn: "Settings",
     target: "menu",
     icon: SettingsIcon,
     tileClassName:
@@ -148,11 +157,11 @@ const QUICK_ACCESS_ITEMS: {
   },
 ]
 
-function RealtimeFooter() {
+function RealtimeFooter({ label }: { label: string }) {
   return (
     <div className="mt-2.5 flex items-center gap-1.5 text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
       <ChartNoAxesCombinedIcon className="size-3.5 shrink-0 text-[#8DD100]" />
-      <span>Real-time data</span>
+      <span>{label}</span>
     </div>
   )
 }
@@ -170,6 +179,7 @@ export function PosDashboardView({
   onOpenProducts?: () => void
   onOpenCategories?: () => void
 }) {
+  const { locale, t } = useI18n()
   const [period, setPeriod] = React.useState<PeriodFilter>("semua")
   const [transactions, setTransactions] = React.useState<Transaction[]>([])
   const [rpcSummary, setRpcSummary] = React.useState<PosReportSummary | null>(
@@ -227,21 +237,28 @@ export function PosDashboardView({
 
   const metrics = React.useMemo(() => {
     const base = PERIOD_METRICS[period]
+    const omzetLabel = t(base.omzetLabelId, base.omzetLabelEn)
+    const transaksiLabel = t(base.transaksiLabelId, base.transaksiLabelEn)
+    const emptySubtitle = t(base.emptySubtitleId, base.emptySubtitleEn)
 
     if (rpcSummary) {
       const chartData = rpcSummary.series.map((row) => ({
         day: formatReportBucketLabel(row.bucket, rpcSummary.bucket),
         omzet: row.net_total,
       }))
+      const txCountStr = rpcSummary.total_transactions.toLocaleString(locale)
       return {
-        omzetLabel: base.omzetLabel,
+        omzetLabel,
         omzetValue: formatRupiah(rpcSummary.total_revenue),
-        transaksiLabel: base.transaksiLabel,
-        transaksiValue: rpcSummary.total_transactions.toLocaleString("id-ID"),
+        transaksiLabel,
+        transaksiValue: txCountStr,
         chartSubtitle:
           rpcSummary.total_transactions > 0
-            ? `Tren omzet (${rpcSummary.total_transactions.toLocaleString("id-ID")} transaksi • Cloud RPC)${pendingTxSyncCount > 0 ? ` • ${pendingTxSyncCount} pending lokal` : ""}`
-            : base.chartSubtitle,
+            ? t(
+                `Tren omzet (${txCountStr} transaksi • Cloud RPC)${pendingTxSyncCount > 0 ? ` • ${pendingTxSyncCount} pending lokal` : ""}`,
+                `Revenue trend (${txCountStr} transactions • Cloud RPC)${pendingTxSyncCount > 0 ? ` • ${pendingTxSyncCount} pending local` : ""}`
+              )
+            : emptySubtitle,
         chartData,
       }
     }
@@ -269,26 +286,32 @@ export function PosDashboardView({
       const label =
         period === "hari_ini"
           ? `${String(d.getHours()).padStart(2, "0")}:00`
-          : d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" })
+          : d.toLocaleDateString(locale, { day: "2-digit", month: "short" })
       buckets.set(label, (buckets.get(label) ?? 0) + Number(tx.total_amount || 0))
     }
     const chartData = Array.from(buckets.entries()).map(([day, omzet]) => ({
       day,
       omzet,
     }))
+    const txCountStr = sortedAsc.length.toLocaleString(locale)
 
     return {
-      omzetLabel: base.omzetLabel,
+      omzetLabel,
       omzetValue: formatRupiah(totalOmzet),
-      transaksiLabel: base.transaksiLabel,
-      transaksiValue: sortedAsc.length.toLocaleString("id-ID"),
+      transaksiLabel,
+      transaksiValue: txCountStr,
       chartSubtitle:
         sortedAsc.length > 0
-          ? `Tren omzet (${sortedAsc.length.toLocaleString("id-ID")} transaksi lokal)`
-          : base.chartSubtitle,
+          ? t(
+              `Tren omzet (${txCountStr} transaksi lokal)`,
+              `Revenue trend (${txCountStr} local transactions)`
+            )
+          : emptySubtitle,
       chartData,
     }
-  }, [period, transactions, rpcSummary, pendingTxSyncCount])
+  }, [period, transactions, rpcSummary, pendingTxSyncCount, locale, t])
+
+  const realtimeLabel = t("Data real-time", "Real-time data")
 
   return (
     <div className="flex flex-col gap-6 px-4 lg:px-6">
@@ -298,7 +321,7 @@ export function PosDashboardView({
           id="akses-cepat-heading"
           className="mb-4 text-[11px] font-bold tracking-[0.16em] text-neutral-800 uppercase dark:text-muted-foreground"
         >
-          Akses Cepat
+          {t("Akses Cepat", "Quick Access")}
         </h2>
         <div className="grid grid-cols-4 gap-x-2 gap-y-5 sm:grid-cols-7 sm:gap-3">
           {QUICK_ACCESS_ITEMS.map((item) => {
@@ -327,7 +350,7 @@ export function PosDashboardView({
                   <Icon className="size-[25px] stroke-[1.9]" />
                 </div>
                 <span className="max-w-full truncate text-[12px] font-semibold leading-tight text-neutral-900 dark:text-foreground">
-                  {item.label}
+                  {t(item.labelId, item.labelEn)}
                 </span>
               </button>
             )
@@ -347,14 +370,14 @@ export function PosDashboardView({
             id="ringkasan-performa-heading"
             className="text-[26px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground"
           >
-            Ringkasan Performa
+            {t("Ringkasan Performa", "Performance Summary")}
           </h2>
         </div>
 
         {/* Segmented Period Filter */}
         <div
           role="tablist"
-          aria-label="Filter periode performa"
+          aria-label={t("Filter periode performa", "Performance period filter")}
           className="grid grid-cols-4 gap-1 rounded-[18px] bg-[#F2F9E4] p-1.5 dark:bg-muted/70"
         >
           {PERIOD_OPTIONS.map((option) => {
@@ -373,7 +396,7 @@ export function PosDashboardView({
                     : "font-medium text-[#66705B] hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
                 )}
               >
-                <span className="truncate">{option.label}</span>
+                <span className="truncate">{t(option.labelId, option.labelEn)}</span>
               </button>
             )
           })}
@@ -392,7 +415,7 @@ export function PosDashboardView({
               <p className="text-[20px] font-extrabold leading-none tracking-tight text-[#8FD100] tabular-nums sm:text-[23px]">
                 {metrics.omzetValue}
               </p>
-              <RealtimeFooter />
+              <RealtimeFooter label={realtimeLabel} />
             </div>
           </div>
 
@@ -407,7 +430,7 @@ export function PosDashboardView({
               <p className="text-[24px] font-extrabold leading-none tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
                 {metrics.transaksiValue}
               </p>
-              <RealtimeFooter />
+              <RealtimeFooter label={realtimeLabel} />
             </div>
           </div>
 
@@ -418,7 +441,7 @@ export function PosDashboardView({
           >
             <div className="flex w-full items-start justify-between gap-2">
               <span className="text-[12px] font-medium leading-snug text-neutral-700 dark:text-muted-foreground">
-                Stok Rendah
+                {t("Stok Rendah", "Low Stock")}
               </span>
               <BoxIcon className="size-[18px] shrink-0 text-[#EA6B00]" />
             </div>
@@ -426,7 +449,7 @@ export function PosDashboardView({
               <p className="text-[24px] font-extrabold leading-none tracking-tight text-[#EA6B00] tabular-nums">
                 {lowStockCount}
               </p>
-              <RealtimeFooter />
+              <RealtimeFooter label={realtimeLabel} />
             </div>
           </button>
 
@@ -437,7 +460,7 @@ export function PosDashboardView({
           >
             <div className="flex w-full items-start justify-between gap-2">
               <span className="text-[12px] font-medium leading-snug text-neutral-700 dark:text-muted-foreground">
-                Produk Aktif
+                {t("Produk Aktif", "Active Products")}
               </span>
               <BoxIcon className="size-[18px] shrink-0 text-neutral-500 dark:text-muted-foreground" />
             </div>
@@ -445,7 +468,7 @@ export function PosDashboardView({
               <p className="text-[24px] font-extrabold leading-none tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
                 {activeProducts.length}
               </p>
-              <RealtimeFooter />
+              <RealtimeFooter label={realtimeLabel} />
             </div>
           </button>
         </div>
@@ -455,7 +478,7 @@ export function PosDashboardView({
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               <h3 className="text-[21px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-                Performa Penjualan
+                {t("Performa Penjualan", "Sales Performance")}
               </h3>
               <p className="text-[13px] font-medium text-neutral-600 dark:text-muted-foreground">
                 {metrics.chartSubtitle}
@@ -524,7 +547,7 @@ export function PosDashboardView({
             onClick={() => onNavigate("laporan")}
             className="mt-3 flex h-12 w-full items-center justify-center gap-1.5 rounded-[16px] bg-[#EFFAD9] text-[14px] font-bold text-neutral-950 transition-colors hover:bg-[#E4F5C1] active:scale-[0.99] dark:bg-primary/20 dark:text-foreground dark:hover:bg-primary/30"
           >
-            <span>Cek Detail</span>
+            <span>{t("Cek Detail", "View Details")}</span>
             <ChevronRightIcon className="size-4 stroke-[2.5]" />
           </button>
         </div>

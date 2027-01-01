@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useI18n } from "@/hooks/use-app-lang"
 import { registerBackHandler } from "@/lib/back-handler"
 import {
   UNCATEGORIZED_CATEGORY,
@@ -55,11 +56,14 @@ type MutationSortMode =
   | "largest"
   | "smallest"
 
-function getMovementCategoryLabel(movement: PosStockMovement): string {
+function getMovementCategoryLabel(
+  movement: PosStockMovement,
+  t: (idText: string, enText: string) => string
+): string {
   const cat = classifyMovement(movement)
-  if (cat === "sale") return "Penjualan"
-  if (cat === "in") return "Stok Masuk"
-  return "Stok Keluar"
+  if (cat === "sale") return t("Penjualan", "Sales")
+  if (cat === "in") return t("Stok Masuk", "Stock In")
+  return t("Stok Keluar", "Stock Out")
 }
 
 function classifyMovement(movement: PosStockMovement): "sale" | "in" | "out" {
@@ -68,8 +72,11 @@ function classifyMovement(movement: PosStockMovement): "sale" | "in" | "out" {
   return "out"
 }
 
-function movementSourceLabel(movement: PosStockMovement): string {
-  if (movement.type === "Penjualan") return "Kasir"
+function movementSourceLabel(
+  movement: PosStockMovement,
+  t: (idText: string, enText: string) => string
+): string {
+  if (movement.type === "Penjualan") return t("Kasir", "Cashier")
   if (movement.note?.trim()) return movement.note.trim()
   return movement.type
 }
@@ -81,7 +88,11 @@ function toLocalDateKey(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
-function parseMovementMeta(rawTimestamp: string): {
+function parseMovementMeta(
+  rawTimestamp: string,
+  locale: string,
+  t: (idText: string, enText: string) => string
+): {
   dateKey: string
   dateLabel: string
   timeLabel: string
@@ -93,7 +104,7 @@ function parseMovementMeta(rawTimestamp: string): {
     const todayKey = toLocalDateKey(now)
     return {
       dateKey: todayKey,
-      dateLabel: "Tanggal Tidak Tercatat",
+      dateLabel: t("Tanggal Tidak Tercatat", "Date Not Recorded"),
       timeLabel: rawTimestamp || "--:--",
       epochMs: 0,
     }
@@ -102,7 +113,7 @@ function parseMovementMeta(rawTimestamp: string): {
   const todayKey = toLocalDateKey(today)
   const yesterdayKey = toLocalDateKey(new Date(today.getTime() - 86400000))
   const dateKey = toLocalDateKey(parsed)
-  const formattedDate = parsed.toLocaleDateString("id-ID", {
+  const formattedDate = parsed.toLocaleDateString(locale, {
     weekday: "long",
     day: "numeric",
     month: "short",
@@ -110,11 +121,11 @@ function parseMovementMeta(rawTimestamp: string): {
   })
   const dateLabel =
     dateKey === todayKey
-      ? `Hari Ini, ${parsed.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`
+      ? `${t("Hari Ini", "Today")}, ${parsed.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}`
       : dateKey === yesterdayKey
-        ? `Kemarin, ${parsed.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`
+        ? `${t("Kemarin", "Yesterday")}, ${parsed.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}`
         : formattedDate
-  const timeLabel = parsed.toLocaleTimeString("id-ID", {
+  const timeLabel = parsed.toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
   })
@@ -132,6 +143,7 @@ export function PosStockMutationView({
   setStockMovements: React.Dispatch<React.SetStateAction<PosStockMovement[]>>
   onBack?: () => void
 }) {
+  const { t, locale, isEn } = useI18n()
   const [searchQuery, setSearchQuery] = React.useState("")
   const [typeFilter, setTypeFilter] = React.useState<MutationFilter>("all")
   const [periodFilter, setPeriodFilter] = React.useState<PeriodFilter>("all")
@@ -201,7 +213,7 @@ export function PosStockMutationView({
     )
 
     const indexed = stockMovements.map((m, idx) => {
-      const meta = parseMovementMeta(m.timestamp)
+      const meta = parseMovementMeta(m.timestamp, locale, t)
       return {
         movement: { ...m, timestamp: meta.timeLabel },
         dateKey: meta.dateKey,
@@ -238,7 +250,7 @@ export function PosStockMutationView({
       return [...list].sort((a, b) => {
         const cmp = a.movement.productName.localeCompare(
           b.movement.productName,
-          "id"
+          isEn ? "en" : "id"
         )
         return cmp !== 0 ? cmp : b.epochMs - a.epochMs
       })
@@ -247,25 +259,25 @@ export function PosStockMutationView({
       return [...list].sort((a, b) => {
         const cmp = b.movement.productName.localeCompare(
           a.movement.productName,
-          "id"
+          isEn ? "en" : "id"
         )
         return cmp !== 0 ? cmp : b.epochMs - a.epochMs
       })
     }
     if (sortMode === "type_asc") {
       return [...list].sort((a, b) => {
-        const cmp = getMovementCategoryLabel(a.movement).localeCompare(
-          getMovementCategoryLabel(b.movement),
-          "id"
+        const cmp = getMovementCategoryLabel(a.movement, t).localeCompare(
+          getMovementCategoryLabel(b.movement, t),
+          isEn ? "en" : "id"
         )
         return cmp !== 0 ? cmp : b.epochMs - a.epochMs
       })
     }
     if (sortMode === "type_desc") {
       return [...list].sort((a, b) => {
-        const cmp = getMovementCategoryLabel(b.movement).localeCompare(
-          getMovementCategoryLabel(a.movement),
-          "id"
+        const cmp = getMovementCategoryLabel(b.movement, t).localeCompare(
+          getMovementCategoryLabel(a.movement, t),
+          isEn ? "en" : "id"
         )
         return cmp !== 0 ? cmp : b.epochMs - a.epochMs
       })
@@ -289,24 +301,27 @@ export function PosStockMutationView({
     rangeStart,
     rangeEnd,
     sortMode,
+    locale,
+    isEn,
+    t,
   ])
 
   const sortLabel =
     sortMode === "newest"
-      ? "Terbaru"
+      ? t("Terbaru", "Newest")
       : sortMode === "oldest"
-        ? "Terlama"
+        ? t("Terlama", "Oldest")
         : sortMode === "product_asc"
-          ? "Produk A-Z"
+          ? t("Produk A-Z", "Product A-Z")
           : sortMode === "product_desc"
-            ? "Produk Z-A"
+            ? t("Produk Z-A", "Product Z-A")
             : sortMode === "type_asc"
-              ? "Jenis A-Z"
+              ? t("Jenis A-Z", "Type A-Z")
               : sortMode === "type_desc"
-                ? "Jenis Z-A"
+                ? t("Jenis Z-A", "Type Z-A")
                 : sortMode === "largest"
-                  ? "Terbesar"
-                  : "Terkecil"
+                  ? t("Terbesar", "Largest")
+                  : t("Terkecil", "Smallest")
 
   React.useEffect(() => {
     setCurrentPage(1)
@@ -355,11 +370,11 @@ export function PosStockMutationView({
         sortMode === "product_asc" || sortMode === "product_desc"
           ? entry.movement.productName
           : sortMode === "type_asc" || sortMode === "type_desc"
-            ? getMovementCategoryLabel(entry.movement)
+            ? getMovementCategoryLabel(entry.movement, t)
             : sortMode === "largest"
-              ? "Mutasi Terbesar"
+              ? t("Mutasi Terbesar", "Largest Movements")
               : sortMode === "smallest"
-                ? "Mutasi Terkecil"
+                ? t("Mutasi Terkecil", "Smallest Movements")
                 : entry.dateLabel
       const last = groups[groups.length - 1]
       if (last && last.groupLabel === groupLabel) {
@@ -375,29 +390,30 @@ export function PosStockMutationView({
       }
     }
     return groups
-  }, [paginatedMovements, sortMode])
+  }, [paginatedMovements, sortMode, t])
 
   const periodLabel =
     periodFilter === "all"
-      ? "Semua Waktu"
+      ? t("Semua Waktu", "All Time")
       : periodFilter === "today"
-        ? "Hari Ini"
+        ? t("Hari Ini", "Today")
         : periodFilter === "yesterday"
-          ? "Kemarin"
+          ? t("Kemarin", "Yesterday")
           : periodFilter === "7d"
-            ? "7 Hari"
+            ? t("7 Hari", "7 Days")
             : periodFilter === "30d"
-              ? "30 Hari"
-              : "Rentang Waktu"
+              ? t("30 Hari", "30 Days")
+              : t("Rentang Waktu", "Date Range")
 
   return (
     <div className="flex flex-col gap-3.5 px-4 lg:px-6">
       {/* Sticky Header Riwayat Stok */}
       <PageAppBar
-        title="Riwayat Stok"
+        title={t("Riwayat Stok", "Stock History")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
+        backAriaLabel={t("Kembali", "Back")}
       />
 
       {/* Baris 1: Search Bar Full Width */}
@@ -406,14 +422,14 @@ export function PosStockMutationView({
         <Input
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari riwayat produk..."
+          placeholder={t("Cari riwayat produk...", "Search product history...")}
           className="h-11 w-full rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
         />
         {searchQuery && (
           <button
             type="button"
             onClick={() => setSearchQuery("")}
-            aria-label="Hapus pencarian"
+            aria-label={t("Hapus pencarian", "Clear search")}
             className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
           >
             <XIcon className="size-3.5 stroke-[2.2]" />
@@ -443,12 +459,12 @@ export function PosStockMutationView({
             <SelectValue>{periodLabel}</SelectValue>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Semua Waktu</SelectItem>
-            <SelectItem value="today">Hari Ini</SelectItem>
-            <SelectItem value="yesterday">Kemarin</SelectItem>
-            <SelectItem value="7d">7 Hari</SelectItem>
-            <SelectItem value="30d">30 Hari</SelectItem>
-            <SelectItem value="range">Pilih Rentang...</SelectItem>
+            <SelectItem value="all">{t("Semua Waktu", "All Time")}</SelectItem>
+            <SelectItem value="today">{t("Hari Ini", "Today")}</SelectItem>
+            <SelectItem value="yesterday">{t("Kemarin", "Yesterday")}</SelectItem>
+            <SelectItem value="7d">{t("7 Hari", "7 Days")}</SelectItem>
+            <SelectItem value="30d">{t("30 Hari", "30 Days")}</SelectItem>
+            <SelectItem value="range">{t("Pilih Rentang...", "Select Range...")}</SelectItem>
           </SelectContent>
         </Select>
 
@@ -486,14 +502,14 @@ export function PosStockMutationView({
             <SelectValue>{sortLabel}</SelectValue>
           </SelectTrigger>
           <SelectContent align="end">
-            <SelectItem value="newest">Waktu: Terbaru</SelectItem>
-            <SelectItem value="oldest">Waktu: Terlama</SelectItem>
-            <SelectItem value="product_asc">Produk: A–Z</SelectItem>
-            <SelectItem value="product_desc">Produk: Z–A</SelectItem>
-            <SelectItem value="type_asc">Jenis Mutasi: A–Z</SelectItem>
-            <SelectItem value="type_desc">Jenis Mutasi: Z–A</SelectItem>
-            <SelectItem value="largest">Mutasi Terbesar</SelectItem>
-            <SelectItem value="smallest">Mutasi Terkecil</SelectItem>
+            <SelectItem value="newest">{t("Waktu: Terbaru", "Time: Newest")}</SelectItem>
+            <SelectItem value="oldest">{t("Waktu: Terlama", "Time: Oldest")}</SelectItem>
+            <SelectItem value="product_asc">{t("Produk: A–Z", "Product: A–Z")}</SelectItem>
+            <SelectItem value="product_desc">{t("Produk: Z–A", "Product: Z–A")}</SelectItem>
+            <SelectItem value="type_asc">{t("Jenis Mutasi: A–Z", "Movement Type: A–Z")}</SelectItem>
+            <SelectItem value="type_desc">{t("Jenis Mutasi: Z–A", "Movement Type: Z–A")}</SelectItem>
+            <SelectItem value="largest">{t("Mutasi Terbesar", "Largest Movement")}</SelectItem>
+            <SelectItem value="smallest">{t("Mutasi Terkecil", "Smallest Movement")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -506,7 +522,7 @@ export function PosStockMutationView({
               htmlFor="mutation-range-start"
               className="text-[11px] font-bold tracking-wide text-neutral-600 uppercase dark:text-muted-foreground"
             >
-              Dari Tanggal
+              {t("Dari Tanggal", "From Date")}
             </label>
             <Input
               id="mutation-range-start"
@@ -521,7 +537,7 @@ export function PosStockMutationView({
               htmlFor="mutation-range-end"
               className="text-[11px] font-bold tracking-wide text-neutral-600 uppercase dark:text-muted-foreground"
             >
-              Sampai Tanggal
+              {t("Sampai Tanggal", "To Date")}
             </label>
             <Input
               id="mutation-range-end"
@@ -539,27 +555,27 @@ export function PosStockMutationView({
         {[
           {
             id: "all" as MutationFilter,
-            label: "Semua",
+            label: t("Semua", "All"),
             count: counts.all,
             badgeClass: "bg-neutral-100 text-neutral-600 dark:bg-muted",
           },
           {
             id: "sale" as MutationFilter,
-            label: "Penjualan",
+            label: t("Penjualan", "Sales"),
             count: counts.sale,
             badgeClass:
               "bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300",
           },
           {
             id: "in" as MutationFilter,
-            label: "Stok Masuk",
+            label: t("Stok Masuk", "Stock In"),
             count: counts.in,
             badgeClass:
               "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300",
           },
           {
             id: "out" as MutationFilter,
-            label: "Stok Keluar",
+            label: t("Stok Keluar", "Stock Out"),
             count: counts.out,
             badgeClass:
               "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300",
@@ -601,10 +617,13 @@ export function PosStockMutationView({
             <PackageSearchIcon className="size-8 stroke-[1.75]" />
           </div>
           <p className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-            Tidak ada riwayat mutasi
+            {t("Tidak ada riwayat mutasi", "No stock movement history")}
           </p>
           <p className="mt-1 max-w-[260px] text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Coba ubah kata kunci pencarian atau reset filter yang sedang aktif.
+            {t(
+              "Coba ubah kata kunci pencarian atau reset filter yang sedang aktif.",
+              "Try changing your search keyword or reset the active filters."
+            )}
           </p>
           {(searchQuery.trim() !== "" ||
             typeFilter !== "all" ||
@@ -621,7 +640,7 @@ export function PosStockMutationView({
               className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-[#B5E354] bg-[#F2FBE0] px-4 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#E7F6C8] active:scale-95 dark:border-lime-500/40 dark:bg-lime-500/15 dark:text-lime-200"
             >
               <RotateCcwIcon className="size-3.5 stroke-[2.2]" />
-              <span>Reset Filter</span>
+              <span>{t("Reset Filter", "Reset Filters")}</span>
             </button>
           )}
         </div>
@@ -665,7 +684,10 @@ export function PosStockMutationView({
                           })
                         }
                       }}
-                      aria-label={`Lihat detail mutasi ${movement.productName}`}
+                      aria-label={t(
+                        `Lihat detail mutasi ${movement.productName}`,
+                        `View movement details for ${movement.productName}`
+                      )}
                       className="flex cursor-pointer items-center gap-3 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#B5E354]/80 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] focus-visible:ring-2 focus-visible:ring-[#A3E60D] focus-visible:outline-none active:scale-[0.99] dark:border-border dark:bg-card dark:hover:border-lime-500/40 dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
                     >
                       {/* Ikon Jenis Mutasi */}
@@ -708,17 +730,17 @@ export function PosStockMutationView({
                             )}
                           >
                             {cat === "sale"
-                              ? "Penjualan"
+                              ? t("Penjualan", "Sales")
                               : cat === "in"
-                                ? "Stok Masuk"
-                                : "Stok Keluar"}
+                                ? t("Stok Masuk", "Stock In")
+                                : t("Stok Keluar", "Stock Out")}
                           </span>
                           <span className="mx-1.5 text-neutral-300">&bull;</span>
                           <span className="tabular-nums">
                             {movement.timestamp}
                           </span>
                           <span className="mx-1.5 text-neutral-300">&bull;</span>
-                          <span>{movementSourceLabel(movement)}</span>
+                          <span>{movementSourceLabel(movement, t)}</span>
                         </p>
                       </div>
 
@@ -750,10 +772,10 @@ export function PosStockMutationView({
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <span className="truncate font-medium tabular-nums">
                 {startItem}–{endItem}
-                <span className="hidden sm:inline"> dari</span>
+                <span className="hidden sm:inline"> {t("dari", "of")}</span>
                 <span className="sm:hidden">/</span>{" "}
                 {filteredMovements.length}
-                <span className="hidden sm:inline"> mutasi</span>
+                <span className="hidden sm:inline"> {t("mutasi", "movements")}</span>
               </span>
               <Select
                 value={String(pageSize)}
@@ -764,14 +786,16 @@ export function PosStockMutationView({
                 <SelectTrigger className="h-7 w-[68px] shrink-0 rounded-lg px-2 text-xs font-semibold sm:w-[92px]">
                   <SelectValue>
                     <span className="sm:hidden">{pageSize}</span>
-                    <span className="hidden sm:inline">{pageSize} / hal</span>
+                    <span className="hidden sm:inline">
+                      {pageSize} / {t("hal", "page")}
+                    </span>
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="10">10 / hal</SelectItem>
-                  <SelectItem value="20">20 / hal</SelectItem>
-                  <SelectItem value="50">50 / hal</SelectItem>
-                  <SelectItem value="100">100 / hal</SelectItem>
+                  <SelectItem value="10">10 / {t("hal", "page")}</SelectItem>
+                  <SelectItem value="20">20 / {t("hal", "page")}</SelectItem>
+                  <SelectItem value="50">50 / {t("hal", "page")}</SelectItem>
+                  <SelectItem value="100">100 / {t("hal", "page")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -781,7 +805,7 @@ export function PosStockMutationView({
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                aria-label="Halaman sebelumnya"
+                aria-label={t("Halaman sebelumnya", "Previous page")}
                 className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
               >
                 <ChevronLeftIcon className="size-3.5" />
@@ -793,12 +817,15 @@ export function PosStockMutationView({
                 }}
                 className="flex items-center gap-1 px-0.5 text-xs font-bold text-neutral-900 whitespace-nowrap tabular-nums dark:text-foreground"
               >
-                <span className="hidden sm:inline">Hal</span>
+                <span className="hidden sm:inline">{t("Hal", "Page")}</span>
                 <input
                   type="text"
                   inputMode="numeric"
-                  aria-label="Lompat ke halaman"
-                  title="Ketik nomor halaman lalu tekan Enter"
+                  aria-label={t("Lompat ke halaman", "Jump to page")}
+                  title={t(
+                    "Ketik nomor halaman lalu tekan Enter",
+                    "Type page number and press Enter"
+                  )}
                   value={pageInputValue}
                   onChange={(e) =>
                     setPageInputValue(e.target.value.replace(/\D/g, ""))
@@ -823,7 +850,7 @@ export function PosStockMutationView({
                 onClick={() =>
                   setCurrentPage((p) => Math.min(totalPages, p + 1))
                 }
-                aria-label="Halaman berikutnya"
+                aria-label={t("Halaman berikutnya", "Next page")}
                 className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
               >
                 <ChevronRightIcon className="size-3.5" />
@@ -849,7 +876,7 @@ export function PosStockMutationView({
             const displaySku = movement.sku || selectedProduct?.sku || ""
             const displayCategory = selectedProduct
               ? selectedProduct.category === UNCATEGORIZED_CATEGORY
-                ? "Tanpa Kategori"
+                ? t("Tanpa Kategori", "Uncategorized")
                 : selectedProduct.category
               : null
 
@@ -858,14 +885,14 @@ export function PosStockMutationView({
                 <DrawerHeader className="flex flex-row items-center justify-between border-b px-5 pt-3 pb-3">
                   <div className="min-w-0 text-left">
                     <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                      Detail Riwayat Stok
+                      {t("Detail Riwayat Stok", "Stock Movement Detail")}
                     </DrawerTitle>
                     <DrawerDescription className="text-[12px] text-neutral-500 dark:text-muted-foreground">
                       {dateLabel} &bull; {timeLabel}
                     </DrawerDescription>
                   </div>
                   <DrawerClose
-                    aria-label="Tutup"
+                    aria-label={t("Tutup", "Close")}
                     className="flex size-8 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
                   >
                     <XIcon className="size-4" />
@@ -911,7 +938,7 @@ export function PosStockMutationView({
                             &bull;
                           </span>
                           <span className="text-[11.5px] font-semibold text-neutral-500 dark:text-muted-foreground">
-                            Stok saat ini:{" "}
+                            {t("Stok saat ini", "Current stock")}:{" "}
                             {selectedProduct.isInfiniteStock
                               ? "∞"
                               : `${selectedProduct.stock} pcs`}
@@ -926,7 +953,7 @@ export function PosStockMutationView({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex-1 text-center">
                         <p className="text-[11px] font-semibold text-neutral-500 uppercase dark:text-muted-foreground">
-                          Sebelum
+                          {t("Sebelum", "Before")}
                         </p>
                         <p className="mt-1 text-[22px] font-extrabold text-neutral-900 tabular-nums dark:text-foreground">
                           {movement.beforeStock}
@@ -949,7 +976,7 @@ export function PosStockMutationView({
 
                       <div className="flex-1 text-center">
                         <p className="text-[11px] font-semibold text-neutral-500 uppercase dark:text-muted-foreground">
-                          Sesudah
+                          {t("Sesudah", "After")}
                         </p>
                         <p className="mt-1 text-[22px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
                           {movement.afterStock}
@@ -962,7 +989,7 @@ export function PosStockMutationView({
                   <div className="divide-y divide-neutral-100 rounded-[16px] border border-neutral-100 bg-white px-4 text-[13px] dark:divide-border dark:border-border dark:bg-card">
                     <div className="flex items-center justify-between gap-3 py-2.5">
                       <span className="font-medium text-neutral-500 dark:text-muted-foreground">
-                        Jenis Mutasi
+                        {t("Jenis Mutasi", "Movement Type")}
                       </span>
                       <span
                         className={cn(
@@ -975,16 +1002,16 @@ export function PosStockMutationView({
                         )}
                       >
                         {cat === "sale"
-                          ? "Penjualan"
+                          ? t("Penjualan", "Sales")
                           : cat === "in"
-                            ? "Stok Masuk"
-                            : "Stok Keluar"}{" "}
+                            ? t("Stok Masuk", "Stock In")
+                            : t("Stok Keluar", "Stock Out")}{" "}
                         ({movement.type})
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-3 py-2.5">
                       <span className="font-medium text-neutral-500 dark:text-muted-foreground">
-                        Waktu
+                        {t("Waktu", "Time")}
                       </span>
                       <span className="text-right font-semibold text-neutral-900 tabular-nums dark:text-foreground">
                         {dateLabel}, {timeLabel}
@@ -992,10 +1019,10 @@ export function PosStockMutationView({
                     </div>
                     <div className="flex items-start justify-between gap-3 py-2.5">
                       <span className="shrink-0 font-medium text-neutral-500 dark:text-muted-foreground">
-                        Sumber / Catatan
+                        {t("Sumber / Catatan", "Source / Note")}
                       </span>
                       <span className="text-right font-semibold text-neutral-900 dark:text-foreground">
-                        {movementSourceLabel(movement)}
+                        {movementSourceLabel(movement, t)}
                       </span>
                     </div>
                   </div>
@@ -1011,7 +1038,7 @@ export function PosStockMutationView({
                       />
                     }
                   >
-                    Tutup
+                    {t("Tutup", "Close")}
                   </DrawerClose>
                 </DrawerFooter>
               </>

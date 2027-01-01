@@ -10,6 +10,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { useI18n } from "@/hooks/use-app-lang"
 import { localDb } from "@/lib/local-db-store"
 import { type PosSyncItem, type SyncItemStatus } from "@/lib/pos-sync"
 import {
@@ -75,12 +76,19 @@ function statusPillClass(status: SyncItemStatus) {
   }
 }
 
-function statusLabel(status: SyncItemStatus) {
+function statusLabel(
+  status: SyncItemStatus,
+  t: (idText: string, enText: string) => string
+) {
   switch (status) {
     case "Tersinkron":
-      return "Selesai"
+      return t("Selesai", "Done")
     case "Tertunda":
-      return "Menunggu"
+      return t("Menunggu", "Pending")
+    case "Gagal":
+      return t("Gagal", "Failed")
+    case "Mengunggah":
+      return t("Mengunggah", "Uploading")
     default:
       return status
   }
@@ -97,6 +105,7 @@ export function PosSyncView({
   storeId?: string
   onBack?: () => void
 }) {
+  const { t, locale } = useI18n()
   const [isOnline, setIsOnline] = React.useState<boolean>(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
   )
@@ -108,7 +117,7 @@ export function PosSyncView({
     const dt = new Date(cursor)
     return Number.isNaN(dt.getTime())
       ? "-"
-      : dt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+      : dt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
   })
   const [statusFilter, setStatusFilter] = React.useState<SyncFilter>("all")
   const [searchQuery, setSearchQuery] = React.useState("")
@@ -125,7 +134,7 @@ export function PosSyncView({
       setLastSyncedAt(
         Number.isNaN(dt.getTime())
           ? "-"
-          : dt.toLocaleTimeString("id-ID", {
+          : dt.toLocaleTimeString(locale, {
               hour: "2-digit",
               minute: "2-digit",
             })
@@ -142,7 +151,7 @@ export function PosSyncView({
       window.removeEventListener("offline", handleOffline)
       window.removeEventListener("tauri-pos-sync-queue-changed", refreshLastSync)
     }
-  }, [storeId])
+  }, [storeId, locale])
 
   const stats = React.useMemo(() => {
     const pending = syncQueue.filter((i) => i.status === "Tertunda").length
@@ -169,7 +178,12 @@ export function PosSyncView({
 
   const syncSingleItem = async (itemId: string) => {
     if (!isOnline) {
-      toast.error("Sedang offline. Aktifkan internet dulu.")
+      toast.error(
+        t(
+          "Sedang offline. Aktifkan internet dulu.",
+          "Currently offline. Please turn on internet first."
+        )
+      )
       return
     }
     setRetryingId(itemId)
@@ -178,14 +192,18 @@ export function PosSyncView({
       await onReloadQueue?.()
       if (res.success) {
         setLastSyncedAt(
-          new Date().toLocaleTimeString("id-ID", {
+          new Date().toLocaleTimeString(locale, {
             hour: "2-digit",
             minute: "2-digit",
           })
         )
-        toast.success("Data berhasil disinkronkan")
+        toast.success(
+          t("Data berhasil disinkronkan", "Data synced successfully")
+        )
       } else {
-        toast.error(res.error ?? "Gagal menyinkronkan data")
+        toast.error(
+          res.error ?? t("Gagal menyinkronkan data", "Failed to sync data")
+        )
       }
     } finally {
       setRetryingId(null)
@@ -194,7 +212,12 @@ export function PosSyncView({
 
   const syncAllPending = async () => {
     if (!isOnline) {
-      toast.error("Sedang offline. Aktifkan internet dulu.")
+      toast.error(
+        t(
+          "Sedang offline. Aktifkan internet dulu.",
+          "Currently offline. Please turn on internet first."
+        )
+      )
       return
     }
 
@@ -204,20 +227,35 @@ export function PosSyncView({
       await onReloadQueue?.()
 
       if (result.skippedReason === "unauthenticated") {
-        toast.info("Sesi belum aktif. Data tetap aman di perangkat.")
+        toast.info(
+          t(
+            "Sesi belum aktif. Data tetap aman di perangkat.",
+            "Session is not active. Data remains safe on device."
+          )
+        )
         return
       }
       if (result.skippedReason === "offline") {
-        toast.error("Koneksi terputus. Coba lagi saat online.")
+        toast.error(
+          t(
+            "Koneksi terputus. Coba lagi saat online.",
+            "Connection lost. Try again when online."
+          )
+        )
         return
       }
       if (result.skippedReason === "not_configured") {
-        toast.error("Layanan cloud belum dikonfigurasi.")
+        toast.error(
+          t(
+            "Layanan cloud belum dikonfigurasi.",
+            "Cloud service is not configured yet."
+          )
+        )
         return
       }
 
       setLastSyncedAt(
-        new Date().toLocaleTimeString("id-ID", {
+        new Date().toLocaleTimeString(locale, {
           hour: "2-digit",
           minute: "2-digit",
         })
@@ -225,13 +263,19 @@ export function PosSyncView({
 
       if (result.failed > 0 || result.errors.length > 0) {
         toast.error(
-          `${result.pushed} berhasil, ${result.failed} gagal${result.errors[0] ? `: ${result.errors[0]}` : ""}`
+          t(
+            `${result.pushed} berhasil, ${result.failed} gagal${result.errors[0] ? `: ${result.errors[0]}` : ""}`,
+            `${result.pushed} succeeded, ${result.failed} failed${result.errors[0] ? `: ${result.errors[0]}` : ""}`
+          )
         )
         return
       }
 
       toast.success(
-        `Sinkronisasi selesai (${result.pushed} terkirim, ${result.pulledProducts} diperbarui)`
+        t(
+          `Sinkronisasi selesai (${result.pushed} terkirim, ${result.pulledProducts} diperbarui)`,
+          `Sync complete (${result.pushed} pushed, ${result.pulledProducts} updated)`
+        )
       )
     } finally {
       setIsSyncingAll(false)
@@ -242,20 +286,27 @@ export function PosSyncView({
     const removed = await localDb.deleteSyncedQueue(storeId)
     await onReloadQueue?.()
     if (removed === 0) {
-      toast.info("Belum ada riwayat selesai untuk dibersihkan")
+      toast.info(
+        t(
+          "Belum ada riwayat selesai untuk dibersihkan",
+          "No completed history to clear yet"
+        )
+      )
       return
     }
-    toast.success(`${removed} riwayat dibersihkan`)
+    toast.success(
+      t(`${removed} riwayat dibersihkan`, `${removed} history items cleared`)
+    )
   }
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-8 lg:px-6">
       <PageAppBar
-        title="Sinkronisasi"
+        title={t("Sinkronisasi", "Sync")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
-        backAriaLabel="Kembali"
+        backAriaLabel={t("Kembali", "Back")}
       />
 
       {/* Status Koneksi & Tombol Sinkron */}
@@ -289,8 +340,14 @@ export function PosSyncView({
             </div>
             <p className="mt-0.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
               {isOnline
-                ? `Terakhir sinkron: ${lastSyncedAt}`
-                : "Data tersimpan aman di perangkat"}
+                ? t(
+                    `Terakhir sinkron: ${lastSyncedAt}`,
+                    `Last synced: ${lastSyncedAt}`
+                  )
+                : t(
+                    "Data tersimpan aman di perangkat",
+                    "Data saved safely on device"
+                  )}
             </p>
           </div>
         </div>
@@ -304,7 +361,9 @@ export function PosSyncView({
           <RefreshCwIcon
             className={cn("size-4 stroke-[2.3]", isSyncingAll && "animate-spin")}
           />
-          {isSyncingAll ? "Proses..." : "Sinkron"}
+          {isSyncingAll
+            ? t("Proses...", "Syncing...")
+            : t("Sinkron", "Sync")}
         </Button>
       </div>
 
@@ -321,7 +380,7 @@ export function PosSyncView({
           )}
         >
           <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Menunggu
+            {t("Menunggu", "Pending")}
           </p>
           <p className="mt-1 text-[22px] font-extrabold leading-none tracking-tight text-amber-600 tabular-nums dark:text-amber-400">
             {stats.pending}
@@ -339,7 +398,7 @@ export function PosSyncView({
           )}
         >
           <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Gagal
+            {t("Gagal", "Failed")}
           </p>
           <p className="mt-1 text-[22px] font-extrabold leading-none tracking-tight text-rose-600 tabular-nums dark:text-rose-400">
             {stats.failed}
@@ -357,7 +416,7 @@ export function PosSyncView({
           )}
         >
           <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Selesai
+            {t("Selesai", "Done")}
           </p>
           <p className="mt-1 text-[22px] font-extrabold leading-none tracking-tight text-[#7BC100] tabular-nums">
             {stats.synced}
@@ -368,15 +427,15 @@ export function PosSyncView({
       {/* Filter Tab */}
       <div
         role="tablist"
-        aria-label="Filter status sinkronisasi"
+        aria-label={t("Filter status sinkronisasi", "Sync status filter")}
         className="grid grid-cols-4 gap-1 rounded-[18px] bg-[#F2F9E4] p-1.5 dark:bg-muted/70"
       >
         {(
           [
-            { id: "all", label: "Semua" },
-            { id: "pending", label: "Menunggu" },
-            { id: "failed", label: "Gagal" },
-            { id: "synced", label: "Selesai" },
+            { id: "all", label: t("Semua", "All") },
+            { id: "pending", label: t("Menunggu", "Pending") },
+            { id: "failed", label: t("Gagal", "Failed") },
+            { id: "synced", label: t("Selesai", "Done") },
           ] as const
         ).map((tab) => {
           const isActive = statusFilter === tab.id
@@ -407,14 +466,14 @@ export function PosSyncView({
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari data..."
+            placeholder={t("Cari data...", "Search data...")}
             className="h-10 w-full rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              aria-label="Hapus pencarian"
+              aria-label={t("Hapus pencarian", "Clear search")}
               className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
             >
               <XIcon className="size-3.5 stroke-[2.2]" />
@@ -426,11 +485,11 @@ export function PosSyncView({
           <button
             type="button"
             onClick={() => void clearSyncedItems()}
-            title="Bersihkan riwayat selesai"
+            title={t("Bersihkan riwayat selesai", "Clear completed history")}
             className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[14px] border border-neutral-200/80 bg-white px-3.5 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted"
           >
             <Trash2Icon className="size-3.5 text-neutral-500" />
-            <span>Bersihkan</span>
+            <span>{t("Bersihkan", "Clear")}</span>
           </button>
         )}
       </div>
@@ -443,13 +502,19 @@ export function PosSyncView({
           </div>
           <p className="text-[14px] font-bold text-neutral-900 dark:text-foreground">
             {syncQueue.length === 0
-              ? "Semua data sudah tersinkron"
-              : "Tidak ada data ditemukan"}
+              ? t("Semua data sudah tersinkron", "All data is synced")
+              : t("Tidak ada data ditemukan", "No data found")}
           </p>
           <p className="text-[12px] text-neutral-500 dark:text-muted-foreground">
             {syncQueue.length === 0
-              ? "Data baru akan otomatis masuk antrean saat offline."
-              : "Coba ubah filter atau kata kunci pencarian."}
+              ? t(
+                  "Data baru akan otomatis masuk antrean saat offline.",
+                  "New data will automatically enter the queue while offline."
+                )
+              : t(
+                  "Coba ubah filter atau kata kunci pencarian.",
+                  "Try changing the filter or search keyword."
+                )}
           </p>
         </div>
       ) : (
@@ -498,13 +563,13 @@ export function PosSyncView({
                         retryingId === item.id && "animate-spin"
                       )}
                     />
-                    Ulangi
+                    {t("Ulangi", "Retry")}
                   </Button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setDetailItem(item)}
-                    aria-label="Lihat detail"
+                    aria-label={t("Lihat detail", "View details")}
                     className="flex size-8 shrink-0 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-muted dark:hover:text-foreground"
                   >
                     <ChevronRightIcon className="size-4" />
@@ -526,7 +591,7 @@ export function PosSyncView({
         <SheetContent>
           <SheetHeader>
             <SheetTitle className="text-[17px] font-extrabold tracking-tight">
-              Detail Data
+              {t("Detail Data", "Data Details")}
             </SheetTitle>
             <SheetDescription>
               {detailItem?.entityType} • {detailItem?.createdAt}
@@ -544,13 +609,15 @@ export function PosSyncView({
                     statusPillClass(detailItem.status)
                   )}
                 >
-                  {statusLabel(detailItem.status)}
+                  {statusLabel(detailItem.status, t)}
                 </span>
               </div>
 
               {detailItem.errorMessage && (
                 <div className="rounded-[16px] border border-rose-200 bg-rose-50 p-3.5 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
-                  <p className="text-[11px] font-bold">Penyebab Gagal</p>
+                  <p className="text-[11px] font-bold">
+                    {t("Penyebab Gagal", "Failure Reason")}
+                  </p>
                   <p className="mt-1 text-[12.5px]">
                     {detailItem.errorMessage}
                   </p>
@@ -571,13 +638,13 @@ export function PosSyncView({
                       retryingId === detailItem.id && "animate-spin"
                     )}
                   />
-                  Kirim Ulang Sekarang
+                  {t("Kirim Ulang Sekarang", "Resend Now")}
                 </Button>
               )}
 
               <details className="rounded-[16px] border border-neutral-100 bg-white p-3.5 dark:border-border dark:bg-card">
                 <summary className="cursor-pointer text-[12px] font-bold text-neutral-500 dark:text-muted-foreground">
-                  Info Teknis
+                  {t("Info Teknis", "Technical Info")}
                 </summary>
                 <div className="mt-3 space-y-2.5 text-[11.5px]">
                   <div>
@@ -593,7 +660,9 @@ export function PosSyncView({
                     </span>
                   </div>
                   <div>
-                    <span className="text-neutral-400">Percobaan: </span>
+                    <span className="text-neutral-400">
+                      {t("Percobaan: ", "Attempts: ")}
+                    </span>
                     <span className="font-mono text-neutral-700 dark:text-foreground">
                       {detailItem.retryCount}/{detailItem.maxRetries}
                     </span>

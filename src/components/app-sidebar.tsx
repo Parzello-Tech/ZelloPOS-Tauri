@@ -19,6 +19,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { localDb } from "@/lib/local-db-store"
+import { useI18n } from "@/hooks/use-app-lang"
 import { type PosMenuId } from "@/lib/pos-menu"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import { CachedImage } from "@/components/cached-image"
@@ -36,6 +37,7 @@ import {
   CrownIcon,
   HistoryIcon,
   HomeIcon,
+  LanguagesIcon,
   LayoutGridIcon,
   LogOutIcon,
   MenuIcon,
@@ -53,122 +55,141 @@ import {
 interface DrawerNavItem {
   id: string
   target: PosMenuId
-  label: string
+  labelId: string
+  labelEn: string
   icon: React.ComponentType<{ className?: string }>
   matchActive?: boolean
 }
 
 interface DrawerNavGroup {
-  title: string
+  titleId: string
+  titleEn: string
   items: DrawerNavItem[]
 }
 
 const DRAWER_GROUPS: DrawerNavGroup[] = [
   {
-    title: "Utama",
+    titleId: "Utama",
+    titleEn: "Main",
     items: [
       {
         id: "halaman-utama",
         target: "dashboard",
-        label: "Halaman Utama",
+        labelId: "Halaman Utama",
+        labelEn: "Home",
         icon: HomeIcon,
         matchActive: true,
       },
       {
         id: "riwayat-transaksi",
         target: "transaksi",
-        label: "Riwayat Transaksi",
+        labelId: "Riwayat Transaksi",
+        labelEn: "Transaction History",
         icon: HistoryIcon,
         matchActive: true,
       },
     ],
   },
   {
-    title: "Katalog & Stok",
+    titleId: "Katalog & Stok",
+    titleEn: "Catalog & Stock",
     items: [
       {
         id: "daftar-produk",
         target: "katalog",
-        label: "Daftar Produk",
+        labelId: "Daftar Produk",
+        labelEn: "Product List",
         icon: BoxIcon,
         matchActive: true,
       },
       {
         id: "kategori",
         target: "katalog",
-        label: "Kategori",
+        labelId: "Kategori",
+        labelEn: "Categories",
         icon: LayoutGridIcon,
       },
       {
         id: "kelola-stok",
         target: "stok",
-        label: "Kelola Stok",
+        labelId: "Kelola Stok",
+        labelEn: "Manage Stock",
         icon: BoxesIcon,
         matchActive: true,
       },
       {
         id: "riwayat-stok",
         target: "mutasi",
-        label: "Riwayat Stok",
+        labelId: "Riwayat Stok",
+        labelEn: "Stock History",
         icon: HistoryIcon,
         matchActive: true,
       },
     ],
   },
   {
-    title: "Analitik & Keuangan",
+    titleId: "Analitik & Keuangan",
+    titleEn: "Analytics & Finance",
     items: [
       {
         id: "laba-hpp",
         target: "laporan",
-        label: "Laba & HPP Toko",
+        labelId: "Laba & HPP Toko",
+        labelEn: "Profit & COGS",
         icon: CalculatorIcon,
         matchActive: true,
       },
     ],
   },
   {
-    title: "Operasional & Perangkat",
+    titleId: "Operasional & Perangkat",
+    titleEn: "Operations & Devices",
     items: [
       {
         id: "cetak-struk",
         target: "perangkat",
-        label: "Cetak & Struk",
+        labelId: "Cetak & Struk",
+        labelEn: "Printer & Receipt",
         icon: PrinterIcon,
         matchActive: true,
       },
       {
         id: "kustomisasi-struk",
         target: "struk",
-        label: "Kustomisasi Struk",
+        labelId: "Kustomisasi Struk",
+        labelEn: "Customize Receipt",
         icon: ReceiptTextIcon,
         matchActive: true,
       },
       {
         id: "manajemen-karyawan",
         target: "pengguna",
-        label: "Manajemen Karyawan",
+        labelId: "Manajemen Karyawan",
+        labelEn: "Staff Management",
         icon: UsersIcon,
         matchActive: true,
       },
       {
         id: "antrean-sync",
         target: "sync",
-        label: "Antrean Sync",
+        labelId: "Antrean Sync",
+        labelEn: "Sync Queue",
         icon: RefreshCwIcon,
         matchActive: true,
       },
       {
         id: "pengaturan-toko",
         target: "pengaturan",
-        label: "Pengaturan Toko",
+        labelId: "Pengaturan Toko",
+        labelEn: "Store Settings",
         icon: Settings2Icon,
         matchActive: true,
       },
       {
         id: "menu-lainnya",
         target: "menu",
-        label: "Menu",
+        labelId: "Menu",
+        labelEn: "Menu",
         icon: MenuIcon,
         matchActive: true,
       },
@@ -253,6 +274,7 @@ export function AppSidebar({
   onLogout?: () => void
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
+  const { lang, setLang, t } = useI18n()
   const { resolvedTheme, setTheme } = useTheme()
   const [themeMounted, setThemeMounted] = React.useState(false)
   React.useEffect(() => {
@@ -267,14 +289,14 @@ export function AppSidebar({
       plan?: { name?: string } | null
     }>("db_subscription", storeId)
   }, [storeId])
-  const subPlanName = activeSub?.plan?.name ?? "Kelola Langganan"
+  const subPlanName = activeSub?.plan?.name ?? t("Kelola Langganan", "Manage Subscription")
   const subStatusLabel =
     (activeSub?.status ?? "").toLowerCase() === "active"
-      ? "Aktif"
+      ? t("Aktif", "Active")
       : (activeSub?.status ?? "").toLowerCase() === "trial"
         ? "Trial"
         : (activeSub?.status ?? "").toLowerCase() === "expired"
-          ? "Berakhir"
+          ? t("Berakhir", "Expired")
           : null
   const [selectedOutlet, setSelectedOutlet] = React.useState(() => {
     try {
@@ -364,7 +386,10 @@ export function AppSidebar({
       return storedOutlets.map((o) => ({
         id: o.id,
         name: o.name,
-        subtitle: o.role === "OWNER" ? "Owner • Outlet" : "Karyawan • Outlet",
+        subtitle:
+          o.role === "OWNER"
+            ? t("Owner • Outlet", "Owner • Outlet")
+            : t("Karyawan • Outlet", "Staff • Outlet"),
         logoUrl: o.logoUrl ?? null,
         role: o.role,
         isMain: o.name === selectedOutlet,
@@ -374,13 +399,13 @@ export function AppSidebar({
       {
         id: "main",
         name: primaryOutlet,
-        subtitle: "Owner • Aktif",
+        subtitle: t("Owner • Aktif", "Owner • Active"),
         logoUrl: null,
         role: "OWNER" as const,
         isMain: true,
       },
     ]
-  }, [storedOutlets, primaryOutlet, selectedOutlet])
+  }, [storedOutlets, primaryOutlet, selectedOutlet, t])
 
   const activeOutletObj = React.useMemo(
     () => outlets.find((o) => o.name === selectedOutlet) ?? outlets[0],
@@ -408,12 +433,12 @@ export function AppSidebar({
       if (target && onSwitchStore) {
         onSwitchStore(target)
       }
-      toast.success(`Beralih ke outlet ${name}`)
+      toast.success(t(`Beralih ke outlet ${name}`, `Switched to outlet ${name}`))
       if (isMobile) {
         setOpenMobile(false)
       }
     },
-    [isMobile, onSwitchStore, setOpenMobile, storedOutlets]
+    [isMobile, onSwitchStore, setOpenMobile, storedOutlets, t]
   )
 
   const handleSelect = React.useCallback(
@@ -451,7 +476,7 @@ export function AppSidebar({
                 {selectedOutlet}
               </p>
               <p className="mt-0.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Tap untuk ganti outlet
+                {t("Tap untuk ganti outlet", "Tap to switch outlet")}
               </p>
             </div>
             <ChevronDownIcon className="size-4 shrink-0 text-neutral-400" />
@@ -463,7 +488,7 @@ export function AppSidebar({
           >
             <DropdownMenuGroup>
               <DropdownMenuLabel className="flex items-center justify-between px-2.5 py-1.5 text-[11px] font-bold tracking-[0.1em] text-neutral-400 uppercase dark:text-muted-foreground">
-                <span>Pilih Outlet</span>
+                <span>{t("Pilih Outlet", "Select Outlet")}</span>
                 <span className="rounded-full bg-[#EEF9CE] px-1.5 py-0.5 text-[10px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
                   {outlets.length}
                 </span>
@@ -522,7 +547,7 @@ export function AppSidebar({
               className="rounded-xl px-2.5 py-2.5 text-[13px] font-bold text-[#6FA800] focus:bg-[#F2F9E4] dark:text-lime-400"
             >
               <StoreIcon className="size-4 shrink-0" />
-              <span>Kelola &amp; Pilih Toko</span>
+              <span>{t("Kelola & Pilih Toko", "Manage & Switch Store")}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -547,10 +572,12 @@ export function AppSidebar({
           </div>
           <div className="min-w-0 flex-1">
             <span className="block truncate text-[14.5px] font-bold tracking-tight">
-              Kasir (POS)
+              {t("Kasir (POS)", "Cashier (POS)")}
             </span>
             <p className="truncate text-[11px] font-medium text-neutral-500 dark:text-muted-foreground">
-              {activeId === "kasir" ? "Aktif sekarang" : "Mulai transaksi baru"}
+              {activeId === "kasir"
+                ? t("Aktif sekarang", "Active now")
+                : t("Mulai transaksi baru", "Start new transaction")}
             </p>
           </div>
           <ArrowRightIcon className="size-4 shrink-0 text-[#6FA800] stroke-[2.1] transition-transform group-hover:translate-x-0.5 dark:text-lime-400" />
@@ -559,9 +586,9 @@ export function AppSidebar({
         {/* Grouped Navigation */}
         <div className="flex flex-col gap-6 pb-4">
           {DRAWER_GROUPS.map((group) => (
-            <div key={group.title} className="space-y-1.5">
+            <div key={group.titleId} className="space-y-1.5">
               <h3 className="px-2 pb-1 text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
-                {group.title}
+                {t(group.titleId, group.titleEn)}
               </h3>
               <ul className="flex flex-col gap-0.5">
                 {group.items.map((item) => {
@@ -609,7 +636,7 @@ export function AppSidebar({
                           )}
                         />
                         <span className="truncate text-[15px] font-bold tracking-tight">
-                          {item.label}
+                          {t(item.labelId, item.labelEn)}
                         </span>
                       </button>
                     </li>
@@ -619,59 +646,107 @@ export function AppSidebar({
             </div>
           ))}
 
-          {/* Theme Mode Toggle (Terang / Gelap) */}
-          <div className="border-t border-neutral-100 pt-4 dark:border-border">
-            <div className="mb-2 flex items-center justify-between px-2">
-              <span className="text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
-                Tampilan
-              </span>
-              <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
-                {isDark ? "Mode Gelap" : "Mode Terang"}
-              </span>
+          {/* Theme Mode Toggle (Terang / Gelap) & Language Toggle */}
+          <div className="space-y-4 border-t border-neutral-100 pt-4 dark:border-border">
+            <div>
+              <div className="mb-2 flex items-center justify-between px-2">
+                <span className="text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
+                  {t("Tampilan", "Appearance")}
+                </span>
+                <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+                  {isDark
+                    ? t("Mode Gelap", "Dark Mode")
+                    : t("Mode Terang", "Light Mode")}
+                </span>
+              </div>
+              <div
+                role="group"
+                aria-label={t("Pilih tema tampilan", "Choose appearance theme")}
+                className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#EEF1F4] p-1 dark:bg-muted"
+              >
+                <button
+                  type="button"
+                  aria-pressed={!isDark}
+                  onClick={() => setTheme("light")}
+                  className={cn(
+                    "flex items-center justify-center gap-2 rounded-[10px] px-3 py-2 text-[13px] font-bold transition-all active:scale-[0.98]",
+                    !isDark
+                      ? "bg-white text-neutral-950 shadow-xs"
+                      : "text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
+                  )}
+                >
+                  <SunIcon
+                    className={cn(
+                      "size-4 shrink-0 stroke-[2]",
+                      !isDark ? "text-[#78B700]" : "text-current"
+                    )}
+                  />
+                  <span>{t("Terang", "Light")}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={isDark}
+                  onClick={() => setTheme("dark")}
+                  className={cn(
+                    "flex items-center justify-center gap-2 rounded-[10px] px-3 py-2 text-[13px] font-bold transition-all active:scale-[0.98]",
+                    isDark
+                      ? "bg-[#131C26] text-[#9DE100] shadow-xs ring-1 ring-[#9DE100]/35"
+                      : "text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
+                  )}
+                >
+                  <MoonIcon
+                    className={cn(
+                      "size-4 shrink-0 stroke-[2]",
+                      isDark ? "text-[#9DE100]" : "text-current"
+                    )}
+                  />
+                  <span>{t("Gelap", "Dark")}</span>
+                </button>
+              </div>
             </div>
-            <div
-              role="group"
-              aria-label="Pilih tema tampilan"
-              className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#EEF1F4] p-1 dark:bg-muted"
-            >
-              <button
-                type="button"
-                aria-pressed={!isDark}
-                onClick={() => setTheme("light")}
-                className={cn(
-                  "flex items-center justify-center gap-2 rounded-[10px] px-3 py-2 text-[13px] font-bold transition-all active:scale-[0.98]",
-                  !isDark
-                    ? "bg-white text-neutral-950 shadow-xs"
-                    : "text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
-                )}
+
+            <div>
+              <div className="mb-2 flex items-center justify-between px-2">
+                <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
+                  <LanguagesIcon className="size-3.5" />
+                  {t("Bahasa", "Language")}
+                </span>
+                <span className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
+                  {lang === "ID" ? "Indonesia" : "English"}
+                </span>
+              </div>
+              <div
+                role="group"
+                aria-label={t("Pilih bahasa aplikasi", "Choose app language")}
+                className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#EEF1F4] p-1 dark:bg-muted"
               >
-                <SunIcon
+                <button
+                  type="button"
+                  aria-pressed={lang === "ID"}
+                  onClick={() => setLang("ID")}
                   className={cn(
-                    "size-4 shrink-0 stroke-[2]",
-                    !isDark ? "text-[#78B700]" : "text-current"
+                    "flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-[13px] font-bold transition-all active:scale-[0.98]",
+                    lang === "ID"
+                      ? "bg-white text-neutral-950 shadow-xs dark:bg-[#131C26] dark:text-[#9DE100] dark:ring-1 dark:ring-[#9DE100]/35"
+                      : "text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
                   )}
-                />
-                <span>Terang</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={isDark}
-                onClick={() => setTheme("dark")}
-                className={cn(
-                  "flex items-center justify-center gap-2 rounded-[10px] px-3 py-2 text-[13px] font-bold transition-all active:scale-[0.98]",
-                  isDark
-                    ? "bg-[#131C26] text-[#9DE100] shadow-xs ring-1 ring-[#9DE100]/35"
-                    : "text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
-                )}
-              >
-                <MoonIcon
+                >
+                  <span>Indonesia</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={lang === "EN"}
+                  onClick={() => setLang("EN")}
                   className={cn(
-                    "size-4 shrink-0 stroke-[2]",
-                    isDark ? "text-[#9DE100]" : "text-current"
+                    "flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-[13px] font-bold transition-all active:scale-[0.98]",
+                    lang === "EN"
+                      ? "bg-white text-neutral-950 shadow-xs dark:bg-[#131C26] dark:text-[#9DE100] dark:ring-1 dark:ring-[#9DE100]/35"
+                      : "text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
                   )}
-                />
-                <span>Gelap</span>
-              </button>
+                >
+                  <span>English</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -696,7 +771,10 @@ export function AppSidebar({
                 )}
               </div>
               <p className="mt-0.5 truncate text-[11.5px] text-neutral-300/80">
-                Kelola paket &amp; fitur langganan
+                {t(
+                  "Kelola paket & fitur langganan",
+                  "Manage plan & subscription features"
+                )}
               </p>
             </div>
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 transition-transform group-hover:translate-x-0.5">
@@ -733,7 +811,9 @@ export function AppSidebar({
                   {currentUser.name}
                 </span>
                 <span className="shrink-0 rounded-full bg-[#EEF9CE] px-2 py-0.5 text-[10.5px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
-                  {activeOutletObj?.role === "KARYAWAN" ? "Karyawan" : "Owner"}
+                  {activeOutletObj?.role === "KARYAWAN"
+                    ? t("Karyawan", "Staff")
+                    : "Owner"}
                 </span>
               </div>
               <p className="truncate text-[11.5px] text-neutral-500 dark:text-muted-foreground">
@@ -749,10 +829,15 @@ export function AppSidebar({
                 onLogout()
                 if (isMobile) setOpenMobile(false)
               } else {
-                toast.info("Keluar akun belum dihubungkan ke autentikasi.")
+                toast.info(
+                  t(
+                    "Keluar akun belum dihubungkan ke autentikasi.",
+                    "Sign out is not connected to authentication yet."
+                  )
+                )
               }
             }}
-            aria-label="Keluar akun"
+            aria-label={t("Keluar akun", "Sign out")}
             className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
           >
             <LogOutIcon className="size-5 stroke-[1.9]" />

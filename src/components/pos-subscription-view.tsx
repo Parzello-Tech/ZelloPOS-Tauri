@@ -1,6 +1,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 import { PageAppBar } from "@/components/page-app-bar"
+import { useI18n } from "@/hooks/use-app-lang"
 import { localDb } from "@/lib/local-db-store"
 import { formatRupiah } from "@/lib/pos-catalog"
 import { cn } from "@/lib/utils"
@@ -96,6 +97,7 @@ export function PosSubscriptionView({
   storeId?: string
   onBack?: () => void
 }) {
+  const { t, locale } = useI18n()
   const isAndroid = React.useMemo(() => detectAndroidMobile(), [])
   const [showHistory, setShowHistory] = React.useState(false)
 
@@ -116,26 +118,30 @@ export function PosSubscriptionView({
     [storeId]
   )
 
-  const planName = subscription?.plan?.name ?? "Belum Ada Paket"
+  const planName =
+    subscription?.plan?.name ?? t("Belum Ada Paket", "No Plan Yet")
   const planDesc =
     subscription?.plan?.description ??
-    "Data langganan akan muncul otomatis setelah sinkronisasi dengan Supabase."
+    t(
+      "Data langganan akan muncul otomatis setelah sinkronisasi dengan Supabase.",
+      "Subscription data will appear automatically after syncing with Supabase."
+    )
   const statusRaw = (subscription?.status ?? "").toLowerCase()
   const statusLabel =
     statusRaw === "active"
-      ? "Aktif"
+      ? t("Aktif", "Active")
       : statusRaw === "trial"
-        ? "Trial"
+        ? t("Trial", "Trial")
         : statusRaw === "expired"
-          ? "Kedaluwarsa"
-          : "Offline"
+          ? t("Kedaluwarsa", "Expired")
+          : t("Offline", "Offline")
   const endDateLabel = subscription?.end_date
-    ? new Date(subscription.end_date).toLocaleDateString("id-ID", {
+    ? new Date(subscription.end_date).toLocaleDateString(locale, {
         day: "numeric",
         month: "long",
         year: "numeric",
       })
-    : "Selamanya (Free)"
+    : t("Selamanya (Free)", "Lifetime (Free)")
   const features = React.useMemo(() => {
     const raw = subscription?.plan?.plan_features
     if (!Array.isArray(raw)) return []
@@ -149,16 +155,22 @@ export function PosSubscriptionView({
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-4 pb-8 lg:px-6">
         <PageAppBar
-          title="Riwayat Transaksi Langganan"
+          title={t("Riwayat Transaksi Langganan", "Subscription History")}
           centerTitle
           backIcon="arrow"
           onBack={() => setShowHistory(false)}
-          backAriaLabel="Kembali ke kelola langganan"
+          backAriaLabel={t(
+            "Kembali ke kelola langganan",
+            "Back to manage subscription"
+          )}
         />
 
         {historyRows.length === 0 ? (
           <div className="rounded-[20px] border border-dashed border-neutral-200 bg-white py-12 text-center text-sm text-muted-foreground dark:border-border dark:bg-card">
-            Belum ada riwayat transaksi langganan untuk toko ini.
+            {t(
+              "Belum ada riwayat transaksi langganan untuk toko ini.",
+              "No subscription transaction history for this store yet."
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-3">
@@ -168,7 +180,7 @@ export function PosSubscriptionView({
                 item.payload?.purchaseId ??
                 item.id.slice(0, 12).toUpperCase()
               const dateText = item.created_at
-                ? new Date(item.created_at).toLocaleString("id-ID", {
+                ? new Date(item.created_at).toLocaleString(locale, {
                     day: "numeric",
                     month: "long",
                     year: "numeric",
@@ -187,7 +199,7 @@ export function PosSubscriptionView({
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-[15px] font-extrabold text-neutral-950 dark:text-foreground">
-                        {item.plan?.name ?? "Langganan"}
+                        {item.plan?.name ?? t("Langganan", "Subscription")}
                       </p>
                       <p className="mt-0.5 truncate font-mono text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
                         {refId}
@@ -218,21 +230,29 @@ export function PosSubscriptionView({
   const handleUpgrade = () => {
     if (!isAndroid) {
       toast.info(
-        "Pembelian & perubahan langganan hanya tersedia di perangkat Mobile / Android melalui Google Play Store."
+        t(
+          "Pembelian & perubahan langganan hanya tersedia di perangkat Mobile / Android melalui Google Play Store.",
+          "Purchasing & changing subscriptions is only available on Mobile / Android via Google Play Store."
+        )
       )
       return
     }
-    toast.info("Membuka Google Play Billing untuk memilih paket...")
+    toast.info(
+      t(
+        "Membuka Google Play Billing untuk memilih paket...",
+        "Opening Google Play Billing to select a plan..."
+      )
+    )
   }
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-8 lg:px-6">
       <PageAppBar
-        title="Kelola Langganan"
+        title={t("Kelola Langganan", "Manage Subscription")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
-        backAriaLabel="Kembali"
+        backAriaLabel={t("Kembali", "Back")}
       />
 
       {/* Hero Status Langganan Card */}
@@ -243,7 +263,7 @@ export function PosSubscriptionView({
               <CrownIcon className="size-4.5 stroke-[2.2]" />
             </div>
             <span className="text-[13px] font-semibold text-neutral-300">
-              Status Langganan
+              {t("Status Langganan", "Subscription Status")}
             </span>
           </div>
           <span
@@ -267,11 +287,15 @@ export function PosSubscriptionView({
 
         <div className="space-y-2.5 text-[13px]">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-neutral-400">Masa Berlaku</span>
+            <span className="text-neutral-400">
+              {t("Masa Berlaku", "Valid Until")}
+            </span>
             <span className="font-bold text-white">{endDateLabel}</span>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-neutral-400">Metode Pembayaran</span>
+            <span className="text-neutral-400">
+              {t("Metode Pembayaran", "Payment Method")}
+            </span>
             <span className="inline-flex items-center gap-1.5 font-bold text-white">
               <GooglePlayMark />
               <span>Google Play Billing</span>
@@ -286,12 +310,16 @@ export function PosSubscriptionView({
           <SmartphoneIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div className="min-w-0">
             <p className="font-bold text-amber-800 dark:text-amber-300">
-              Hanya Tersedia di Mobile / Android
+              {t(
+                "Hanya Tersedia di Mobile / Android",
+                "Only Available on Mobile / Android"
+              )}
             </p>
             <p className="mt-0.5 leading-relaxed text-amber-700/90 dark:text-amber-200/80">
-              Upgrade atau perubahan paket langganan tidak dapat dilakukan di
-              Desktop. Silakan buka aplikasi di perangkat Android melalui Google
-              Play Store.
+              {t(
+                "Upgrade atau perubahan paket langganan tidak dapat dilakukan di Desktop. Silakan buka aplikasi di perangkat Android melalui Google Play Store.",
+                "Upgrading or changing subscription plans cannot be done on Desktop. Please open the app on an Android device via Google Play Store."
+              )}
             </p>
           </div>
         </div>
@@ -315,7 +343,7 @@ export function PosSubscriptionView({
           ) : (
             <LockIcon className="size-4 stroke-[2.2]" />
           )}
-          <span>Ganti / Upgrade Paket</span>
+          <span>{t("Ganti / Upgrade Paket", "Change / Upgrade Plan")}</span>
         </button>
 
         <button
@@ -324,18 +352,21 @@ export function PosSubscriptionView({
           className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] border border-neutral-200/80 bg-white text-[13.5px] font-bold text-neutral-900 transition-colors hover:bg-neutral-50 active:scale-[0.99] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
         >
           <HistoryIcon className="size-4 stroke-[2]" />
-          <span>Riwayat Transaksi Langganan</span>
+          <span>{t("Riwayat Transaksi Langganan", "Subscription History")}</span>
         </button>
       </div>
 
       {/* Fitur Paket Anda Saat Ini */}
       <div className="space-y-2.5 pt-1">
         <h3 className="px-0.5 text-[14.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-          Fitur Paket Anda Saat Ini
+          {t("Fitur Paket Anda Saat Ini", "Your Current Plan Features")}
         </h3>
         {features.length === 0 ? (
           <div className="rounded-[22px] border border-dashed border-neutral-200 bg-white p-5 text-center text-sm text-muted-foreground dark:border-border dark:bg-card">
-            Daftar fitur akan dimuat saat toko tersinkronisasi dengan Supabase.
+            {t(
+              "Daftar fitur akan dimuat saat toko tersinkronisasi dengan Supabase.",
+              "Feature list will load once the store syncs with Supabase."
+            )}
           </div>
         ) : (
           <div className="space-y-3 rounded-[22px] border border-neutral-100 bg-white p-5 dark:border-border dark:bg-card">
@@ -358,13 +389,16 @@ export function PosSubscriptionView({
         <InfoIcon className="mt-0.5 size-4.5 shrink-0 text-[#2563EB] dark:text-blue-400" />
         <div className="min-w-0">
           <p className="text-[13px] font-bold text-[#1D4ED8] dark:text-blue-300">
-            Tentang Langganan Google Play
+            {t(
+              "Tentang Langganan Google Play",
+              "About Google Play Subscriptions"
+            )}
           </p>
           <p className="mt-1 text-[12px] leading-relaxed text-neutral-600 dark:text-muted-foreground">
-            Langganan dikelola langsung oleh akun Google Play Store Anda. Anda
-            dapat menghentikan atau mengubah perpanjangan otomatis kapan saja
-            melalui menu Langganan di aplikasi Google Play Store pada perangkat
-            Android.
+            {t(
+              "Langganan dikelola langsung oleh akun Google Play Store Anda. Anda dapat menghentikan atau mengubah perpanjangan otomatis kapan saja melalui menu Langganan di aplikasi Google Play Store pada perangkat Android.",
+              "Subscriptions are managed directly by your Google Play Store account. You can cancel or change auto-renewal anytime via the Subscriptions menu in the Google Play Store app on your Android device."
+            )}
           </p>
         </div>
       </div>

@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
+import { useI18n } from "@/hooks/use-app-lang"
 import { ensureAndroidPermission } from "@/lib/android-permissions"
 import { registerBackHandler } from "@/lib/back-handler"
 import { generateUuid } from "@/lib/local-db"
@@ -129,14 +130,14 @@ function parsePriceInput(raw: string): number {
 }
 
 const QUICK_CATEGORY_SUGGESTIONS = [
-  "Makanan",
-  "Minuman",
-  "Kopi & Teh",
-  "Snack & Camilan",
-  "Paket Hemat",
-  "Pakaian",
-  "Aksesoris",
-  "Jasa",
+  { id: "Makanan", en: "Food" },
+  { id: "Minuman", en: "Drinks" },
+  { id: "Kopi & Teh", en: "Coffee & Tea" },
+  { id: "Snack & Camilan", en: "Snacks" },
+  { id: "Paket Hemat", en: "Value Bundles" },
+  { id: "Pakaian", en: "Apparel" },
+  { id: "Aksesoris", en: "Accessories" },
+  { id: "Jasa", en: "Services" },
 ] as const
 
 function getCategoryVisual(rawName: string): {
@@ -238,6 +239,7 @@ export function PosCatalogView({
   subPageKey?: number
   onSubPageChange?: (subPage: "list" | "product-form" | "categories") => void
 }) {
+  const { t, locale, isEn } = useI18n()
   const [searchQuery, setSearchQuery] = React.useState("")
   const [categoryFilter, setCategoryFilter] = React.useState<string>("Semua")
   const [statusFilter, setStatusFilter] = React.useState<
@@ -372,11 +374,18 @@ export function PosCatalogView({
     if (!file) return
 
     if (!file.type.startsWith("image/")) {
-      toast.error("File harus berupa gambar (PNG, JPG, WEBP, atau SVG)")
+      toast.error(
+        t(
+          "File harus berupa gambar (PNG, JPG, WEBP, atau SVG)",
+          "File must be an image (PNG, JPG, WEBP, or SVG)"
+        )
+      )
       return
     }
     if (file.size > 2 * 1024 * 1024) {
-      toast.error("Ukuran gambar maksimal 2 MB")
+      toast.error(
+        t("Ukuran gambar maksimal 2 MB", "Maximum image size is 2 MB")
+      )
       return
     }
 
@@ -387,10 +396,19 @@ export function PosCatalogView({
               const reader = new FileReader()
               reader.onload = () => {
                 if (typeof reader.result === "string") resolve(reader.result)
-                else reject(new Error("Gagal membaca file gambar"))
+                else
+                  reject(
+                    new Error(
+                      t("Gagal membaca file gambar", "Failed to read image file")
+                    )
+                  )
               }
               reader.onerror = () =>
-                reject(new Error("Gagal membaca file gambar"))
+                reject(
+                  new Error(
+                    t("Gagal membaca file gambar", "Failed to read image file")
+                  )
+                )
               reader.readAsDataURL(file)
             })
           : await compressImageToDataUrl(file)
@@ -398,10 +416,13 @@ export function PosCatalogView({
       pendingImageFileRef.current = file
       setForm((prev) => ({ ...prev, image: previewUrl }))
       toast.success(
-        `Foto "${file.name}" siap diunggah saat produk disimpan`
+        t(
+          `Foto "${file.name}" siap diunggah saat produk disimpan`,
+          `Photo "${file.name}" is ready to upload when saved`
+        )
       )
     } catch {
-      toast.error("Gagal memuat gambar")
+      toast.error(t("Gagal memuat gambar", "Failed to load image"))
     }
   }
 
@@ -417,7 +438,12 @@ export function PosCatalogView({
       pendingImageFileRef.current = null
     }
     setForm((prev) => ({ ...prev, image: dataUrl }))
-    toast.success("Foto produk siap diunggah saat produk disimpan")
+    toast.success(
+      t(
+        "Foto produk siap diunggah saat produk disimpan",
+        "Product photo is ready to upload when saved"
+      )
+    )
   }
 
   const stats = React.useMemo(() => {
@@ -469,7 +495,7 @@ export function PosCatalogView({
     const factor = sortDir === "asc" ? 1 : -1
     return [...list].sort((a, b) => {
       if (sortField === "name") {
-        return a.name.localeCompare(b.name, "id") * factor
+        return a.name.localeCompare(b.name, locale) * factor
       }
       if (sortField === "price") {
         return (a.price - b.price) * factor
@@ -534,7 +560,9 @@ export function PosCatalogView({
     enabled: subPage === "list" && cameraMode === null,
     onScan: (code) => {
       setSearchQuery(code)
-      toast.info(`Mencari barcode: ${code}`)
+      toast.info(
+        t(`Mencari barcode: ${code}`, `Searching barcode: ${code}`)
+      )
     },
   })
 
@@ -595,7 +623,7 @@ export function PosCatalogView({
         ...prev.variants,
         {
           id: generateUuid(),
-          name: `Varian ${idx}`,
+          name: t(`Varian ${idx}`, `Variant ${idx}`),
           sku: prev.sku ? `${prev.sku}-V${idx}` : `VAR-${idx}`,
           barcode: prev.barcode ? `${prev.barcode}${idx}` : "",
           price: prev.price || 0,
@@ -625,11 +653,11 @@ export function PosCatalogView({
   const handleSaveProduct = async () => {
     if (isSavingProduct) return
     if (!form.name.trim()) {
-      toast.error("Nama produk wajib diisi")
+      toast.error(t("Nama produk wajib diisi", "Product name is required"))
       return
     }
     if (!form.sku.trim()) {
-      toast.error("SKU produk wajib diisi")
+      toast.error(t("SKU produk wajib diisi", "Product SKU is required"))
       return
     }
 
@@ -638,7 +666,9 @@ export function PosCatalogView({
       let finalImage = form.image || undefined
       const pendingFile = pendingImageFileRef.current
       if (pendingFile && form.image.startsWith("data:")) {
-        const uploadToastId = toast.loading("Mengunggah foto produk...")
+        const uploadToastId = toast.loading(
+          t("Mengunggah foto produk...", "Uploading product photo...")
+        )
         try {
           const uploaded = await uploadImageAsset({
             bucket: "product-images",
@@ -647,9 +677,15 @@ export function PosCatalogView({
           })
           finalImage = uploaded.url
           if (uploaded.uploadedToCloud) {
-            toast.success("Foto produk diunggah ke cloud", {
-              id: uploadToastId,
-            })
+            toast.success(
+              t(
+                "Foto produk diunggah ke cloud",
+                "Product photo uploaded to cloud"
+              ),
+              {
+                id: uploadToastId,
+              }
+            )
           } else {
             toast.dismiss(uploadToastId)
           }
@@ -693,11 +729,21 @@ export function PosCatalogView({
             isNew: false,
           }).then((res) => {
             if (res.error) {
-              toast.info(`Disimpan lokal (antre sync): ${res.error}`)
+              toast.info(
+                t(
+                  `Disimpan lokal (antre sync): ${res.error}`,
+                  `Saved locally (queued for sync): ${res.error}`
+                )
+              )
             }
           })
         }
-        toast.success(`Produk "${updatedProduct.name}" diperbarui`)
+        toast.success(
+          t(
+            `Produk "${updatedProduct.name}" diperbarui`,
+            `Product "${updatedProduct.name}" updated`
+          )
+        )
       } else {
         const newProduct: PosProduct = {
           id: generateUuid(),
@@ -721,11 +767,21 @@ export function PosCatalogView({
             isNew: true,
           }).then((res) => {
             if (res.error) {
-              toast.info(`Disimpan lokal (antre sync): ${res.error}`)
+              toast.info(
+                t(
+                  `Disimpan lokal (antre sync): ${res.error}`,
+                  `Saved locally (queued for sync): ${res.error}`
+                )
+              )
             }
           })
         }
-        toast.success(`Produk "${newProduct.name}" ditambahkan ke katalog`)
+        toast.success(
+          t(
+            `Produk "${newProduct.name}" ditambahkan ke katalog`,
+            `Product "${newProduct.name}" added to catalog`
+          )
+        )
       }
 
       setSubPage("list")
@@ -750,8 +806,14 @@ export function PosCatalogView({
     }
     toast.info(
       nextArchived
-        ? `"${product.name}" diarsipkan dari kasir`
-        : `"${product.name}" diaktifkan kembali`
+        ? t(
+            `"${product.name}" diarsipkan dari kasir`,
+            `"${product.name}" archived from POS`
+          )
+        : t(
+            `"${product.name}" diaktifkan kembali`,
+            `"${product.name}" restored`
+          )
     )
   }
 
@@ -778,11 +840,18 @@ export function PosCatalogView({
     if (categoryDrawerMode === "create") {
       const nextName = editingCategoryValue.trim()
       if (!nextName) {
-        toast.error("Nama kategori tidak boleh kosong")
+        toast.error(
+          t("Nama kategori tidak boleh kosong", "Category name cannot be empty")
+        )
         return
       }
       if (categories.some((c) => c.toLowerCase() === nextName.toLowerCase())) {
-        toast.error(`Kategori "${nextName}" sudah ada`)
+        toast.error(
+          t(
+            `Kategori "${nextName}" sudah ada`,
+            `Category "${nextName}" already exists`
+          )
+        )
         return
       }
       setIsSavingCategory(true)
@@ -793,7 +862,12 @@ export function PosCatalogView({
           assignedProductIds,
         })
         if (res.error) {
-          toast.error(`Gagal menyimpan kategori ke Supabase: ${res.error}`)
+          toast.error(
+            t(
+              `Gagal menyimpan kategori ke Supabase: ${res.error}`,
+              `Failed to save category to Supabase: ${res.error}`
+            )
+          )
           return
         }
         setCategories((prev) => [...prev, nextName])
@@ -808,8 +882,14 @@ export function PosCatalogView({
         }
         toast.success(
           assignedProductIds.length > 0
-            ? `Kategori "${nextName}" ditambahkan (${assignedProductIds.length} produk)`
-            : `Kategori "${nextName}" ditambahkan`
+            ? t(
+                `Kategori "${nextName}" ditambahkan (${assignedProductIds.length} produk)`,
+                `Category "${nextName}" added (${assignedProductIds.length} products)`
+              )
+            : t(
+                `Kategori "${nextName}" ditambahkan`,
+                `Category "${nextName}" added`
+              )
         )
         setCategoryDrawerMode(null)
       } finally {
@@ -825,7 +905,9 @@ export function PosCatalogView({
       : editingCategoryValue.trim()
 
     if (!nextName) {
-      toast.error("Nama kategori wajib diisi")
+      toast.error(
+        t("Nama kategori wajib diisi", "Category name is required")
+      )
       return
     }
     if (
@@ -833,7 +915,12 @@ export function PosCatalogView({
       nextName.toLowerCase() !== editingCategory.toLowerCase() &&
       categories.some((c) => c.toLowerCase() === nextName.toLowerCase())
     ) {
-      toast.error(`Kategori "${nextName}" sudah ada`)
+      toast.error(
+        t(
+          `Kategori "${nextName}" sudah ada`,
+          `Category "${nextName}" already exists`
+        )
+      )
       return
     }
 
@@ -857,7 +944,12 @@ export function PosCatalogView({
         unassignedProductIds,
       })
       if (res.error) {
-        toast.error(`Gagal memperbarui kategori di Supabase: ${res.error}`)
+        toast.error(
+          t(
+            `Gagal memperbarui kategori di Supabase: ${res.error}`,
+            `Failed to update category in Supabase: ${res.error}`
+          )
+        )
         return
       }
 
@@ -889,8 +981,14 @@ export function PosCatalogView({
 
       toast.success(
         isDefault
-          ? `${assignedProductIds.length} produk diperbarui di "Tanpa Kategori"`
-          : `Kategori "${nextName}" disimpan (${assignedProductIds.length} produk)`
+          ? t(
+              `${assignedProductIds.length} produk diperbarui di "Tanpa Kategori"`,
+              `${assignedProductIds.length} products updated in "Uncategorized"`
+            )
+          : t(
+              `Kategori "${nextName}" disimpan (${assignedProductIds.length} produk)`,
+              `Category "${nextName}" saved (${assignedProductIds.length} products)`
+            )
       )
       setCategoryDrawerMode(null)
       setEditingCategory(null)
@@ -928,7 +1026,12 @@ export function PosCatalogView({
     try {
       const res = await deleteCategoryInSupabase({ storeId, name: cat })
       if (res.error) {
-        toast.error(`Gagal menghapus kategori di Supabase: ${res.error}`)
+        toast.error(
+          t(
+            `Gagal menghapus kategori di Supabase: ${res.error}`,
+            `Failed to delete category in Supabase: ${res.error}`
+          )
+        )
         return
       }
       setCategories((prev) => {
@@ -955,8 +1058,11 @@ export function PosCatalogView({
       }
       toast.info(
         usedCount > 0
-          ? `Kategori "${cat}" dihapus. ${usedCount} produk dipindahkan ke "Tanpa Kategori".`
-          : `Kategori "${cat}" dihapus`
+          ? t(
+              `Kategori "${cat}" dihapus. ${usedCount} produk dipindahkan ke "Tanpa Kategori".`,
+              `Category "${cat}" deleted. ${usedCount} products moved to "Uncategorized".`
+            )
+          : t(`Kategori "${cat}" dihapus`, `Category "${cat}" deleted`)
       )
     } finally {
       setIsSavingCategory(false)
@@ -971,11 +1077,21 @@ export function PosCatalogView({
         productId: product.id,
       }).then((res) => {
         if (res.error) {
-          toast.info(`Dihapus lokal (antre sync): ${res.error}`)
+          toast.info(
+            t(
+              `Dihapus lokal (antre sync): ${res.error}`,
+              `Deleted locally (queued for sync): ${res.error}`
+            )
+          )
         }
       })
     }
-    toast.success(`Produk "${product.name}" dihapus`)
+    toast.success(
+      t(
+        `Produk "${product.name}" dihapus`,
+        `Product "${product.name}" deleted`
+      )
+    )
   }
 
   return (
@@ -989,7 +1105,7 @@ export function PosCatalogView({
             <button
               type="button"
               onClick={onBack}
-              aria-label="Kembali"
+              aria-label={t("Kembali", "Back")}
               className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
             >
               <ChevronLeftIcon className="size-5 stroke-[2.2]" />
@@ -997,10 +1113,10 @@ export function PosCatalogView({
           )}
           <div className="min-w-0">
             <h1 className="truncate text-[18px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-              Katalog Produk
+              {t("Katalog Produk", "Product Catalog")}
             </h1>
             <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-              Kelola produk, harga &amp; stok
+              {t("Kelola produk, harga & stok", "Manage products, prices & stock")}
             </p>
           </div>
         </div>
@@ -1015,13 +1131,16 @@ export function PosCatalogView({
             }
             aria-label={
               statusFilter === "archived"
-                ? "Kembali ke produk aktif"
-                : "Lihat produk diarsipkan"
+                ? t("Kembali ke produk aktif", "Back to active products")
+                : t("Lihat produk diarsipkan", "View archived products")
             }
             title={
               statusFilter === "archived"
-                ? "Kembali ke produk aktif"
-                : `Produk diarsipkan (${stats.archivedCount})`
+                ? t("Kembali ke produk aktif", "Back to active products")
+                : t(
+                    `Produk diarsipkan (${stats.archivedCount})`,
+                    `Archived products (${stats.archivedCount})`
+                  )
             }
             className={cn(
               "relative flex size-10 shrink-0 items-center justify-center rounded-full transition-colors active:scale-95",
@@ -1040,8 +1159,8 @@ export function PosCatalogView({
           <button
             type="button"
             onClick={() => setSubPage("categories")}
-            aria-label="Kelola kategori"
-            title="Kelola Kategori"
+            aria-label={t("Kelola kategori", "Manage categories")}
+            title={t("Kelola Kategori", "Manage Categories")}
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
           >
             <LayoutGridIcon className="size-5 stroke-[1.9]" />
@@ -1056,14 +1175,14 @@ export function PosCatalogView({
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama atau SKU..."
+            placeholder={t("Cari nama atau SKU...", "Search name or SKU...")}
             className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              aria-label="Hapus pencarian"
+              aria-label={t("Hapus pencarian", "Clear search")}
               className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
             >
               <XIcon className="size-3.5 stroke-[2.2]" />
@@ -1082,16 +1201,16 @@ export function PosCatalogView({
             <SelectTrigger className="w-[92px] rounded-[14px] border-neutral-200/80 bg-white px-3 text-[13px] font-bold text-neutral-800 data-[size=default]:h-11 dark:border-border dark:bg-card dark:text-foreground">
               <SelectValue>
                 {sortField === "name"
-                  ? "Nama"
+                  ? t("Nama", "Name")
                   : sortField === "price"
-                    ? "Harga"
-                    : "Stok"}
+                    ? t("Harga", "Price")
+                    : t("Stok", "Stock")}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="name">Nama</SelectItem>
-              <SelectItem value="price">Harga</SelectItem>
-              <SelectItem value="stock">Stok</SelectItem>
+              <SelectItem value="name">{t("Nama", "Name")}</SelectItem>
+              <SelectItem value="price">{t("Harga", "Price")}</SelectItem>
+              <SelectItem value="stock">{t("Stok", "Stock")}</SelectItem>
             </SelectContent>
           </Select>
 
@@ -1100,10 +1219,20 @@ export function PosCatalogView({
             onClick={handleToggleSortDir}
             aria-label={
               sortDir === "asc"
-                ? "Urutan menaik (klik untuk menurun)"
-                : "Urutan menurun (klik untuk menaik)"
+                ? t(
+                    "Urutan menaik (klik untuk menurun)",
+                    "Ascending order (click for descending)"
+                  )
+                : t(
+                    "Urutan menurun (klik untuk menaik)",
+                    "Descending order (click for ascending)"
+                  )
             }
-            title={sortDir === "asc" ? "Menaik (ASC)" : "Menurun (DESC)"}
+            title={
+              sortDir === "asc"
+                ? t("Menaik (ASC)", "Ascending (ASC)")
+                : t("Menurun (DESC)", "Descending (DESC)")
+            }
             className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-neutral-200/80 bg-white text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
           >
             {sortDir === "asc" ? (
@@ -1128,7 +1257,7 @@ export function PosCatalogView({
               : "border-[#B5E354] bg-white font-semibold text-neutral-800 hover:bg-[#F6FDEA] dark:border-lime-500/40 dark:bg-card dark:text-lime-300"
           )}
         >
-          <span>Semua</span>
+          <span>{t("Semua", "All")}</span>
           <span
             className={cn(
               "rounded-full px-1.5 py-0.5 text-[10.5px] font-bold leading-none tabular-nums",
@@ -1186,7 +1315,7 @@ export function PosCatalogView({
                 : "border-dashed border-neutral-300 bg-neutral-50 font-semibold text-neutral-500 hover:bg-neutral-100 dark:border-border dark:bg-muted/50 dark:text-muted-foreground"
             )}
           >
-            <span>Uncategorized</span>
+            <span>{t("Tanpa Kategori", "Uncategorized")}</span>
             <span
               className={cn(
                 "rounded-full px-1.5 py-0.5 text-[10.5px] font-bold leading-none tabular-nums",
@@ -1212,10 +1341,13 @@ export function PosCatalogView({
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14px] font-extrabold leading-tight text-neutral-950 dark:text-foreground">
-            Tambah Produk Baru
+            {t("Tambah Produk Baru", "Add New Product")}
           </p>
           <p className="mt-0.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Tambahkan menu, harga &amp; stok ke katalog
+            {t(
+              "Tambahkan menu, harga & stok ke katalog",
+              "Add items, prices & stock to catalog"
+            )}
           </p>
         </div>
       </button>
@@ -1228,13 +1360,19 @@ export function PosCatalogView({
           </div>
           <p className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
             {statusFilter === "archived"
-              ? "Belum ada produk diarsipkan"
-              : "Tidak ada produk ditemukan"}
+              ? t("Belum ada produk diarsipkan", "No archived products yet")
+              : t("Tidak ada produk ditemukan", "No products found")}
           </p>
           <p className="mt-1 max-w-[260px] text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
             {statusFilter === "archived"
-              ? "Produk yang Anda arsipkan akan tampil di sini."
-              : "Coba ubah kata kunci pencarian atau reset filter kategori."}
+              ? t(
+                  "Produk yang Anda arsipkan akan tampil di sini.",
+                  "Products you archive will appear here."
+                )
+              : t(
+                  "Coba ubah kata kunci pencarian atau reset filter kategori.",
+                  "Try changing your search keywords or resetting the category filter."
+                )}
           </p>
           {(searchQuery.trim() !== "" ||
             categoryFilter !== "Semua" ||
@@ -1249,7 +1387,7 @@ export function PosCatalogView({
               className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-[#B5E354] bg-[#F2FBE0] px-4 text-[12.5px] font-bold text-neutral-950 transition-colors hover:bg-[#E7F6C8] active:scale-95 dark:border-lime-500/40 dark:bg-lime-500/15 dark:text-lime-200"
             >
               <RotateCcwIcon className="size-3.5 stroke-[2.2]" />
-              <span>Reset Filter</span>
+              <span>{t("Reset Filter", "Reset Filter")}</span>
             </button>
           )}
         </div>
@@ -1272,7 +1410,10 @@ export function PosCatalogView({
                     setPreviewProduct(product)
                   }
                 }}
-                aria-label={`Lihat detail ${product.name}`}
+                aria-label={t(
+                  `Lihat detail ${product.name}`,
+                  `View details for ${product.name}`
+                )}
                 className="flex cursor-pointer items-center gap-3.5 rounded-[18px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#B5E354]/80 hover:shadow-[0_6px_20px_rgba(163,230,13,0.12)] focus-visible:ring-2 focus-visible:ring-[#A3E60D] focus-visible:outline-none active:scale-[0.99] dark:border-border dark:bg-card dark:hover:border-lime-500/40 dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
               >
                 <div className="flex size-[58px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-[#F5F7F9] dark:bg-muted">
@@ -1295,7 +1436,7 @@ export function PosCatalogView({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
                       {product.category === UNCATEGORIZED_CATEGORY
-                        ? "Tanpa Kategori"
+                        ? t("Tanpa Kategori", "Uncategorized")
                         : product.category}
                     </span>
                     <span
@@ -1311,12 +1452,15 @@ export function PosCatalogView({
                       )}
                     >
                       {product.isInfiniteStock
-                        ? "Stok: ∞"
-                        : `Stok: ${product.stock}`}
+                        ? t("Stok: ∞", "Stock: ∞")
+                        : t(`Stok: ${product.stock}`, `Stock: ${product.stock}`)}
                     </span>
                     {product.variants && product.variants.length > 0 && (
                       <span className="rounded-full bg-purple-50 px-2 py-0.5 text-[10.5px] font-bold text-purple-700 dark:bg-purple-500/15 dark:text-purple-300">
-                        {product.variants.length} varian
+                        {t(
+                          `${product.variants.length} varian`,
+                          `${product.variants.length} variants`
+                        )}
                       </span>
                     )}
                   </div>
@@ -1330,7 +1474,7 @@ export function PosCatalogView({
                         e.stopPropagation()
                         setBarcodeProduct(product)
                       }}
-                      title="Lihat barcode produk"
+                      title={t("Lihat barcode produk", "View product barcode")}
                       className="inline-flex items-center gap-1 rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-neutral-600 transition-colors hover:bg-[#E7F8C8] hover:text-neutral-900 active:scale-95 dark:bg-muted dark:text-muted-foreground dark:hover:bg-lime-500/20"
                     >
                       <ScanBarcodeIcon className="size-3 text-neutral-400" />
@@ -1346,8 +1490,11 @@ export function PosCatalogView({
                       e.stopPropagation()
                       openEditForm(product)
                     }}
-                    aria-label={`Edit ${product.name}`}
-                    title="Edit produk"
+                    aria-label={t(
+                      `Edit ${product.name}`,
+                      `Edit ${product.name}`
+                    )}
+                    title={t("Edit produk", "Edit product")}
                     className="flex size-8 items-center justify-center rounded-xl text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
                   >
                     <SquarePenIcon className="size-[17px] stroke-[1.9]" />
@@ -1360,11 +1507,19 @@ export function PosCatalogView({
                     }}
                     aria-label={
                       product.archived
-                        ? `Aktifkan ${product.name}`
-                        : `Arsipkan ${product.name}`
+                        ? t(
+                            `Aktifkan ${product.name}`,
+                            `Restore ${product.name}`
+                          )
+                        : t(
+                            `Arsipkan ${product.name}`,
+                            `Archive ${product.name}`
+                          )
                     }
                     title={
-                      product.archived ? "Aktifkan produk" : "Arsipkan produk"
+                      product.archived
+                        ? t("Aktifkan produk", "Restore product")
+                        : t("Arsipkan produk", "Archive product")
                     }
                     className={cn(
                       "flex size-8 items-center justify-center rounded-xl transition-colors active:scale-95",
@@ -1385,8 +1540,11 @@ export function PosCatalogView({
                       e.stopPropagation()
                       setConfirmDeleteProduct(product)
                     }}
-                    aria-label={`Hapus ${product.name}`}
-                    title="Hapus permanen"
+                    aria-label={t(
+                      `Hapus ${product.name}`,
+                      `Delete ${product.name}`
+                    )}
+                    title={t("Hapus permanen", "Delete permanently")}
                     className="flex size-8 items-center justify-center rounded-xl text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:hover:bg-red-500/10"
                   >
                     <Trash2Icon className="size-[17px] stroke-[1.9]" />
@@ -1402,9 +1560,12 @@ export function PosCatalogView({
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <span className="truncate font-medium tabular-nums">
                 {startItem}–{endItem}
-                <span className="hidden sm:inline"> dari</span>
+                <span className="hidden sm:inline"> {t("dari", "of")}</span>
                 <span className="sm:hidden">/</span> {filteredProducts.length}
-                <span className="hidden sm:inline"> produk</span>
+                <span className="hidden sm:inline">
+                  {" "}
+                  {t("produk", "products")}
+                </span>
               </span>
               <Select
                 value={String(pageSize)}
@@ -1415,14 +1576,18 @@ export function PosCatalogView({
                 <SelectTrigger className="h-7 w-[68px] shrink-0 rounded-lg px-2 text-xs font-semibold sm:w-[92px]">
                   <SelectValue>
                     <span className="sm:hidden">{pageSize}</span>
-                    <span className="hidden sm:inline">{pageSize} / hal</span>
+                    <span className="hidden sm:inline">
+                      {t(`${pageSize} / hal`, `${pageSize} / page`)}
+                    </span>
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="10">10 / hal</SelectItem>
-                  <SelectItem value="20">20 / hal</SelectItem>
-                  <SelectItem value="50">50 / hal</SelectItem>
-                  <SelectItem value="100">100 / hal</SelectItem>
+                  <SelectItem value="10">{t("10 / hal", "10 / page")}</SelectItem>
+                  <SelectItem value="20">{t("20 / hal", "20 / page")}</SelectItem>
+                  <SelectItem value="50">{t("50 / hal", "50 / page")}</SelectItem>
+                  <SelectItem value="100">
+                    {t("100 / hal", "100 / page")}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1432,7 +1597,7 @@ export function PosCatalogView({
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                aria-label="Halaman sebelumnya"
+                aria-label={t("Halaman sebelumnya", "Previous page")}
                 className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
               >
                 <ChevronLeftIcon className="size-3.5" />
@@ -1444,12 +1609,15 @@ export function PosCatalogView({
                 }}
                 className="flex items-center gap-1 px-0.5 text-xs font-bold text-neutral-900 whitespace-nowrap tabular-nums dark:text-foreground"
               >
-                <span className="hidden sm:inline">Hal</span>
+                <span className="hidden sm:inline">{t("Hal", "Page")}</span>
                 <input
                   type="text"
                   inputMode="numeric"
-                  aria-label="Lompat ke halaman"
-                  title="Ketik nomor halaman lalu tekan Enter"
+                  aria-label={t("Lompat ke halaman", "Jump to page")}
+                  title={t(
+                    "Ketik nomor halaman lalu tekan Enter",
+                    "Type page number and press Enter"
+                  )}
                   value={pageInputValue}
                   onChange={(e) =>
                     setPageInputValue(e.target.value.replace(/\D/g, ""))
@@ -1474,7 +1642,7 @@ export function PosCatalogView({
                 onClick={() =>
                   setCurrentPage((p) => Math.min(totalPages, p + 1))
                 }
-                aria-label="Halaman berikutnya"
+                aria-label={t("Halaman berikutnya", "Next page")}
                 className="flex size-7 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
               >
                 <ChevronRightIcon className="size-3.5" />
@@ -1488,8 +1656,8 @@ export function PosCatalogView({
       <button
         type="button"
         onClick={openCreateForm}
-        aria-label="Tambah produk baru"
-        title="Tambah Produk"
+        aria-label={t("Tambah produk baru", "Add new product")}
+        title={t("Tambah Produk", "Add Product")}
         className="fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-all hover:scale-105 hover:bg-[#95D60A] active:scale-95 md:right-8 md:bottom-8"
       >
         <PlusIcon className="size-7 stroke-[2.3]" />
@@ -1505,19 +1673,27 @@ export function PosCatalogView({
               <button
                 type="button"
                 onClick={handleAttemptBack}
-                aria-label="Kembali ke katalog"
+                aria-label={t("Kembali ke katalog", "Back to catalog")}
                 className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
               >
                 <ChevronLeftIcon className="size-5 stroke-[2.2]" />
               </button>
               <div className="min-w-0">
                 <h1 className="truncate text-[18px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-                  {form.id ? "Edit Produk" : "Tambah Produk"}
+                  {form.id
+                    ? t("Edit Produk", "Edit Product")
+                    : t("Tambah Produk", "Add Product")}
                 </h1>
                 <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
                   {form.id
-                    ? "Perbarui informasi produk, harga & stok"
-                    : "Isi detail produk baru untuk katalog & kasir"}
+                    ? t(
+                        "Perbarui informasi produk, harga & stok",
+                        "Update product info, prices & stock"
+                      )
+                    : t(
+                        "Isi detail produk baru untuk katalog & kasir",
+                        "Fill in new product details for catalog & POS"
+                      )}
                 </p>
               </div>
             </div>
@@ -1525,8 +1701,8 @@ export function PosCatalogView({
               type="button"
               disabled={!isFormDirty || isSavingProduct}
               onClick={() => void handleSaveProduct()}
-              aria-label="Simpan produk"
-              title="Simpan"
+              aria-label={t("Simpan produk", "Save product")}
+              title={t("Simpan", "Save")}
               className={cn(
                 "flex size-10 shrink-0 items-center justify-center rounded-full transition-all",
                 isFormDirty && !isSavingProduct
@@ -1546,12 +1722,12 @@ export function PosCatalogView({
                   <PackageIcon className="size-4 stroke-[2]" />
                 </div>
                 <h2 className="text-[12px] font-bold tracking-[0.12em] text-neutral-700 uppercase dark:text-muted-foreground">
-                  Informasi Produk
+                  {t("Informasi Produk", "Product Information")}
                 </h2>
               </div>
 
               <div className="space-y-1.5">
-                <Label>Foto Produk</Label>
+                <Label>{t("Foto Produk", "Product Photo")}</Label>
                 <div className="rounded-[18px] border border-dashed border-neutral-200/90 bg-[#F8FAF6] p-3.5 dark:border-border dark:bg-muted/30">
                   <input
                     ref={fileInputRef}
@@ -1567,27 +1743,36 @@ export function PosCatalogView({
                         void ensureAndroidPermission("storage").then((ok) => {
                           if (!ok) {
                             toast.error(
-                              "Izin akses media/penyimpanan belum diberikan."
+                              t(
+                                "Izin akses media/penyimpanan belum diberikan.",
+                                "Media/storage access permission has not been granted."
+                              )
                             )
                             return
                           }
                           fileInputRef.current?.click()
                         })
                       }}
-                      title="Klik untuk upload foto produk"
+                      title={t(
+                        "Klik untuk upload foto produk",
+                        "Click to upload product photo"
+                      )}
                       className="group relative flex size-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[16px] border border-neutral-200/80 bg-white shadow-xs transition-colors hover:border-[#A3E60D] sm:size-24 dark:border-border dark:bg-muted"
                     >
                       {form.image ? (
                         <CachedImage
                           src={form.image}
-                          alt={form.name || "Preview produk"}
+                          alt={
+                            form.name ||
+                            t("Preview produk", "Product preview")
+                          }
                           className="h-full w-full object-cover"
                         />
                       ) : (
                         <div className="flex flex-col items-center gap-1 text-neutral-400 transition-colors group-hover:text-[#6FA800]">
                           <PackageIcon className="size-6 stroke-[1.75]" />
                           <span className="text-[10px] font-semibold">
-                            Foto
+                            {t("Foto", "Photo")}
                           </span>
                         </div>
                       )}
@@ -1596,11 +1781,17 @@ export function PosCatalogView({
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                       <p className="text-[13px] font-bold text-neutral-800 dark:text-foreground">
                         {form.image
-                          ? "Foto produk siap digunakan"
-                          : "Belum ada foto produk"}
+                          ? t(
+                              "Foto produk siap digunakan",
+                              "Product photo is ready"
+                            )
+                          : t("Belum ada foto produk", "No product photo yet")}
                       </p>
                       <p className="text-[12px] leading-relaxed text-neutral-500 dark:text-muted-foreground">
-                        Format PNG, JPG, atau WEBP. Maksimal 2 MB.
+                        {t(
+                          "Format PNG, JPG, atau WEBP. Maksimal 2 MB.",
+                          "PNG, JPG, or WEBP format. Maximum 2 MB."
+                        )}
                       </p>
                       {form.image && (
                         <button
@@ -1612,7 +1803,7 @@ export function PosCatalogView({
                           className="mt-0.5 inline-flex w-fit items-center gap-1 text-[12px] font-semibold text-red-500 transition-colors hover:text-red-600 active:scale-95"
                         >
                           <Trash2Icon className="size-3.5" />
-                          Hapus Foto
+                          {t("Hapus Foto", "Remove Photo")}
                         </button>
                       )}
                     </div>
@@ -1627,7 +1818,10 @@ export function PosCatalogView({
                         void ensureAndroidPermission("storage").then((ok) => {
                           if (!ok) {
                             toast.error(
-                              "Izin akses media/penyimpanan belum diberikan."
+                              t(
+                                "Izin akses media/penyimpanan belum diberikan.",
+                                "Media/storage access permission has not been granted."
+                              )
                             )
                             return
                           }
@@ -1636,7 +1830,9 @@ export function PosCatalogView({
                       }}
                     >
                       <UploadIcon className="size-4 stroke-[2.2]" />
-                      {form.image ? "Ganti Foto" : "Upload Foto"}
+                      {form.image
+                        ? t("Ganti Foto", "Change Photo")
+                        : t("Upload Foto", "Upload Photo")}
                     </Button>
                     <Button
                       type="button"
@@ -1644,13 +1840,13 @@ export function PosCatalogView({
                       onClick={() => setProductCameraOpen(true)}
                     >
                       <CameraIcon className="size-4 stroke-[2.2]" />
-                      Ambil Foto
+                      {t("Ambil Foto", "Take Photo")}
                     </Button>
                   </div>
 
                   <div className="mt-3 space-y-1.5 border-t border-neutral-200/70 pt-3 dark:border-border/70">
                     <span className="block text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
-                      Atau pilih ikon preset
+                      {t("Atau pilih ikon preset", "Or choose a preset icon")}
                     </span>
                     <Select
                       value={
@@ -1666,7 +1862,12 @@ export function PosCatalogView({
                       }}
                     >
                       <SelectTrigger className="w-full rounded-[12px] bg-white text-[13px] data-[size=default]:h-10 dark:bg-card">
-                        <SelectValue placeholder="Pilih ikon preset produk..." />
+                        <SelectValue
+                          placeholder={t(
+                            "Pilih ikon preset produk...",
+                            "Select a preset product icon..."
+                          )}
+                        />
                       </SelectTrigger>
                       <SelectContent>
                         {PRODUCT_IMAGE_PRESETS.map((img) => (
@@ -1683,7 +1884,7 @@ export function PosCatalogView({
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="prod-name">
-                    Nama Produk{" "}
+                    {t("Nama Produk", "Product Name")}{" "}
                     <span aria-hidden="true" className="text-red-500">
                       *
                     </span>
@@ -1694,13 +1895,16 @@ export function PosCatalogView({
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, name: e.target.value }))
                     }
-                    placeholder="Contoh: Kopi Susu Gula Aren"
+                    placeholder={t(
+                      "Contoh: Kopi Susu Gula Aren",
+                      "Example: Iced Palm Sugar Latte"
+                    )}
                     className="h-11 rounded-[14px]"
                   />
                 </div>
 
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label>Kategori</Label>
+                  <Label>{t("Kategori", "Category")}</Label>
                   <Select
                     value={form.category}
                     onValueChange={(val) => {
@@ -1710,7 +1914,7 @@ export function PosCatalogView({
                     <SelectTrigger className="w-full rounded-[14px] data-[size=default]:h-11">
                       <SelectValue>
                         {form.category === UNCATEGORIZED_CATEGORY
-                          ? "Tanpa Kategori"
+                          ? t("Tanpa Kategori", "Uncategorized")
                           : form.category}
                       </SelectValue>
                     </SelectTrigger>
@@ -1718,7 +1922,7 @@ export function PosCatalogView({
                       {categories.map((cat) => (
                         <SelectItem key={cat} value={cat}>
                           {cat === UNCATEGORIZED_CATEGORY
-                            ? "Tanpa Kategori"
+                            ? t("Tanpa Kategori", "Uncategorized")
                             : cat}
                         </SelectItem>
                       ))}
@@ -1735,13 +1939,15 @@ export function PosCatalogView({
                   <TagIcon className="size-4 stroke-[2]" />
                 </div>
                 <h2 className="text-[12px] font-bold tracking-[0.12em] text-neutral-700 uppercase dark:text-muted-foreground">
-                  Harga &amp; Stok
+                  {t("Harga & Stok", "Price & Stock")}
                 </h2>
               </div>
 
               <div className="grid grid-cols-2 gap-3.5">
                 <div className="col-span-2 space-y-1.5">
-                  <Label htmlFor="prod-price">Harga Jual (Rp)</Label>
+                  <Label htmlFor="prod-price">
+                    {t("Harga Jual (Rp)", "Selling Price (Rp)")}
+                  </Label>
                   <div className="relative">
                     <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-bold text-neutral-400">
                       Rp
@@ -1773,7 +1979,9 @@ export function PosCatalogView({
                 </div>
 
                 <div className="col-span-2 space-y-1.5">
-                  <Label htmlFor="prod-cost">Harga Modal / HPP (Rp)</Label>
+                  <Label htmlFor="prod-cost">
+                    {t("Harga Modal / HPP (Rp)", "Cost Price / COGS (Rp)")}
+                  </Label>
                   <div className="relative">
                     <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-semibold text-neutral-400">
                       Rp
@@ -1789,14 +1997,16 @@ export function PosCatalogView({
                           costPrice: parsePriceInput(e.target.value),
                         }))
                       }}
-                      placeholder="Opsional"
+                      placeholder={t("Opsional", "Optional")}
                       className="h-11 rounded-[14px] pl-10 tabular-nums"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="prod-stock">Stok Saat Ini</Label>
+                  <Label htmlFor="prod-stock">
+                    {t("Stok Saat Ini", "Current Stock")}
+                  </Label>
                   <Input
                     id="prod-stock"
                     type="number"
@@ -1826,7 +2036,9 @@ export function PosCatalogView({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="prod-min-stock">Stok Minimum</Label>
+                  <Label htmlFor="prod-min-stock">
+                    {t("Stok Minimum", "Minimum Stock")}
+                  </Label>
                   <Input
                     id="prod-min-stock"
                     type="number"
@@ -1891,8 +2103,8 @@ export function PosCatalogView({
                 </div>
                 <button
                   type="button"
-                  title="Generate SKU acak"
-                  aria-label="Generate SKU acak"
+                  title={t("Generate SKU acak", "Generate random SKU")}
+                  aria-label={t("Generate SKU acak", "Generate random SKU")}
                   onClick={() => {
                     const generated = generateSkuCode()
                     setForm((prev) => ({
@@ -1907,8 +2119,14 @@ export function PosCatalogView({
                     }))
                     toast.success(
                       form.variants.length > 0
-                        ? `Kode baru dibuat: ${generated} (${form.variants.length} varian disesuaikan)`
-                        : `Kode baru dibuat: ${generated}`
+                        ? t(
+                            `Kode baru dibuat: ${generated} (${form.variants.length} varian disesuaikan)`,
+                            `New code generated: ${generated} (${form.variants.length} variants updated)`
+                          )
+                        : t(
+                            `Kode baru dibuat: ${generated}`,
+                            `New code generated: ${generated}`
+                          )
                     )
                   }}
                   className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#F1F5F9] text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
@@ -1917,8 +2135,14 @@ export function PosCatalogView({
                 </button>
                 <button
                   type="button"
-                  title="Scan barcode dengan kamera"
-                  aria-label="Scan barcode dengan kamera"
+                  title={t(
+                    "Scan barcode dengan kamera",
+                    "Scan barcode with camera"
+                  )}
+                  aria-label={t(
+                    "Scan barcode dengan kamera",
+                    "Scan barcode with camera"
+                  )}
                   onClick={() => setCameraMode("form-barcode")}
                   className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#F1F5F9] text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
                 >
@@ -1939,15 +2163,15 @@ export function PosCatalogView({
               )}
               <span>
                 {showBarcodePreview
-                  ? "Sembunyikan Preview Barcode"
-                  : "Tampilkan Preview Barcode"}
+                  ? t("Sembunyikan Preview Barcode", "Hide Barcode Preview")
+                  : t("Tampilkan Preview Barcode", "Show Barcode Preview")}
               </span>
             </button>
 
             {showBarcodePreview && (
               <div className="mx-auto w-full max-w-md rounded-[18px] border border-neutral-200/80 bg-white px-4 py-4 dark:border-border dark:bg-card">
                 <p className="text-center text-[13.5px] font-extrabold tracking-wide text-neutral-950 uppercase dark:text-foreground">
-                  {form.name.trim() || "NAMA PRODUK"}
+                  {form.name.trim() || t("NAMA PRODUK", "PRODUCT NAME")}
                 </p>
                 <div className="mx-auto mt-3 flex w-full max-w-[320px] items-center justify-center rounded-lg bg-white px-1 py-1">
                   <BarcodeSvg
@@ -1967,22 +2191,38 @@ export function PosCatalogView({
                       try {
                         const res = await saveBarcodeAsImage({
                           value: code,
-                          title: form.name.trim() || "NAMA PRODUK",
+                          title:
+                            form.name.trim() || t("NAMA PRODUK", "PRODUCT NAME"),
                           subtitle: form.category,
                         })
                         if (res === "saved") {
-                          toast.success("Gambar barcode berhasil disimpan")
+                          toast.success(
+                            t(
+                              "Gambar barcode berhasil disimpan",
+                              "Barcode image saved successfully"
+                            )
+                          )
                         } else if (res === "downloaded") {
-                          toast.success("Gambar barcode diunduh")
+                          toast.success(
+                            t(
+                              "Gambar barcode diunduh",
+                              "Barcode image downloaded"
+                            )
+                          )
                         }
                       } catch {
-                        toast.error("Gagal menyimpan gambar barcode")
+                        toast.error(
+                          t(
+                            "Gagal menyimpan gambar barcode",
+                            "Failed to save barcode image"
+                          )
+                        )
                       }
                     }}
                     className="inline-flex items-center gap-1.5 font-bold text-neutral-900 transition-colors hover:text-[#6FA800] active:scale-95 dark:text-foreground"
                   >
                     <DownloadIcon className="size-3.5 stroke-[2.2]" />
-                    <span>Simpan Gambar</span>
+                    <span>{t("Simpan Gambar", "Save Image")}</span>
                   </button>
                 </div>
               </div>
@@ -1998,10 +2238,13 @@ export function PosCatalogView({
                 </div>
                 <div>
                   <h2 className="text-[12px] font-bold tracking-[0.12em] text-neutral-700 uppercase dark:text-muted-foreground">
-                    Varian Produk
+                    {t("Varian Produk", "Product Variants")}
                   </h2>
                   <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-                    Opsional (mis. Hot/Ice, Regular/Large)
+                    {t(
+                      "Opsional (mis. Hot/Ice, Regular/Large)",
+                      "Optional (e.g., Hot/Iced, Regular/Large)"
+                    )}
                   </p>
                 </div>
               </div>
@@ -2013,7 +2256,7 @@ export function PosCatalogView({
                 onClick={addVariantRow}
               >
                 <PlusIcon className="size-3.5" />
-                Tambah Varian
+                {t("Tambah Varian", "Add Variant")}
               </Button>
             </div>
 
@@ -2026,7 +2269,9 @@ export function PosCatalogView({
                   >
                     <div className="flex items-end gap-2">
                       <div className="min-w-0 flex-1 space-y-1">
-                        <Label className="text-[11px]">Nama Varian</Label>
+                        <Label className="text-[11px]">
+                          {t("Nama Varian", "Variant Name")}
+                        </Label>
                         <Input
                           value={variant.name}
                           onChange={(e) =>
@@ -2034,14 +2279,17 @@ export function PosCatalogView({
                               name: e.target.value,
                             })
                           }
-                          placeholder="Contoh: Large / Iced"
+                          placeholder={t(
+                            "Contoh: Large / Iced",
+                            "Example: Large / Iced"
+                          )}
                           className="h-9 rounded-xl bg-white text-xs dark:bg-card"
                         />
                       </div>
                       <button
                         type="button"
-                        aria-label="Hapus varian"
-                        title="Hapus varian"
+                        aria-label={t("Hapus varian", "Remove variant")}
+                        title={t("Hapus varian", "Remove variant")}
                         onClick={() => removeVariantRow(variant.id)}
                         className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-red-200/80 bg-white text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
                       >
@@ -2050,7 +2298,9 @@ export function PosCatalogView({
                     </div>
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                       <div className="space-y-1">
-                        <Label className="text-[11px]">SKU Varian</Label>
+                        <Label className="text-[11px]">
+                          {t("SKU Varian", "Variant SKU")}
+                        </Label>
                         <Input
                           value={variant.sku}
                           onChange={(e) =>
@@ -2074,7 +2324,9 @@ export function PosCatalogView({
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-[11px]">Harga (Rp)</Label>
+                        <Label className="text-[11px]">
+                          {t("Harga (Rp)", "Price (Rp)")}
+                        </Label>
                         <Input
                           type="text"
                           inputMode="numeric"
@@ -2089,7 +2341,9 @@ export function PosCatalogView({
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-[11px]">Stok</Label>
+                        <Label className="text-[11px]">
+                          {t("Stok", "Stock")}
+                        </Label>
                         <Input
                           type="number"
                           inputMode="numeric"
@@ -2120,7 +2374,7 @@ export function PosCatalogView({
                 onClick={handleAttemptBack}
                 className="h-12 flex-1 rounded-[14px] font-bold"
               >
-                Batal
+                {t("Batal", "Cancel")}
               </Button>
               <Button
                 type="button"
@@ -2134,10 +2388,10 @@ export function PosCatalogView({
                 )}
               >
                 {isSavingProduct
-                  ? "Menyimpan..."
+                  ? t("Menyimpan...", "Saving...")
                   : form.id
-                    ? "Simpan Perubahan"
-                    : "Simpan Produk"}
+                    ? t("Simpan Perubahan", "Save Changes")
+                    : t("Simpan Produk", "Save Product")}
               </Button>
             </div>
           </div>
@@ -2158,7 +2412,9 @@ export function PosCatalogView({
         const visibleCategories = q
           ? sortedCategories.filter((cat) => {
               const displayName =
-                cat === UNCATEGORIZED_CATEGORY ? "Tanpa Kategori" : cat
+                cat === UNCATEGORIZED_CATEGORY
+                  ? t("Tanpa Kategori", "Uncategorized")
+                  : cat
               return (
                 displayName.toLowerCase().includes(q) ||
                 cat.toLowerCase().includes(q)
@@ -2180,7 +2436,9 @@ export function PosCatalogView({
                   }
                 }}
                 aria-label={
-                  onCategoriesBack ? "Kembali ke Home" : "Kembali ke katalog"
+                  onCategoriesBack
+                    ? t("Kembali ke Home", "Back to Home")
+                    : t("Kembali ke katalog", "Back to catalog")
                 }
                 className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
               >
@@ -2188,10 +2446,13 @@ export function PosCatalogView({
               </button>
               <div className="min-w-0">
                 <h1 className="truncate text-[18px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-                  Kelola Kategori
+                  {t("Kelola Kategori", "Manage Categories")}
                 </h1>
                 <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                  Kelola pengelompokan produk &amp; etalase
+                  {t(
+                    "Kelola pengelompokan produk & etalase",
+                    "Manage product grouping & catalog sections"
+                  )}
                 </p>
               </div>
             </div>
@@ -2201,7 +2462,7 @@ export function PosCatalogView({
               className="h-10 shrink-0 rounded-full bg-[#A3E60D] px-4 text-[13.5px] font-extrabold text-neutral-950 shadow-[0_4px_14px_rgba(163,230,13,0.3)] hover:bg-[#95D60A] active:scale-95"
             >
               <PlusIcon className="size-4 stroke-[2.5]" />
-              Tambah
+              {t("Tambah", "Add")}
             </Button>
           </div>
 
@@ -2211,14 +2472,17 @@ export function PosCatalogView({
             <Input
               value={categorySearchQuery}
               onChange={(e) => setCategorySearchQuery(e.target.value)}
-              placeholder="Cari kategori..."
+              placeholder={t("Cari kategori...", "Search categories...")}
               className="h-12 rounded-[16px] border-neutral-200/80 bg-white pr-10 pl-11 text-[14px] shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card"
             />
             {categorySearchQuery && (
               <button
                 type="button"
                 onClick={() => setCategorySearchQuery("")}
-                aria-label="Hapus pencarian kategori"
+                aria-label={t(
+                  "Hapus pencarian kategori",
+                  "Clear category search"
+                )}
                 className="absolute top-1/2 right-2.5 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-muted dark:hover:text-foreground"
               >
                 <XIcon className="size-4" />
@@ -2237,7 +2501,7 @@ export function PosCatalogView({
                   {nonDefaultCount}
                 </p>
                 <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                  Kategori
+                  {t("Kategori", "Categories")}
                 </p>
               </div>
             </div>
@@ -2250,7 +2514,7 @@ export function PosCatalogView({
                   {totalProductCount}
                 </p>
                 <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                  Total Produk
+                  {t("Total Produk", "Total Products")}
                 </p>
               </div>
             </div>
@@ -2259,11 +2523,14 @@ export function PosCatalogView({
           {/* Daftar Kategori */}
           <div className="space-y-2.5 pb-20 md:pb-24">
             <h2 className="px-1 text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
-              Daftar Kategori ({visibleCategories.length})
+              {t(
+                `Daftar Kategori (${visibleCategories.length})`,
+                `Category List (${visibleCategories.length})`
+              )}
             </h2>
             {visibleCategories.length === 0 ? (
               <div className="rounded-[18px] border border-dashed border-neutral-200 bg-white px-4 py-10 text-center text-sm text-neutral-500 dark:border-border dark:bg-card dark:text-muted-foreground">
-                Kategori tidak ditemukan.
+                {t("Kategori tidak ditemukan.", "No categories found.")}
               </div>
             ) : (
             <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 2xl:grid-cols-3">
@@ -2272,7 +2539,9 @@ export function PosCatalogView({
                   (p) => p.category === cat
                 ).length
                 const isDefault = cat === UNCATEGORIZED_CATEGORY
-                const displayName = isDefault ? "Tanpa Kategori" : cat
+                const displayName = isDefault
+                  ? t("Tanpa Kategori", "Uncategorized")
+                  : cat
                 const visual = getCategoryVisual(cat)
                 const CatIcon = visual.Icon
 
@@ -2307,8 +2576,11 @@ export function PosCatalogView({
                         </div>
                         <p className="mt-0.5 text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
                           {isDefault
-                            ? `${usedCount} Produk · Default sistem`
-                            : `${usedCount} Produk`}
+                            ? t(
+                                `${usedCount} Produk · Default sistem`,
+                                `${usedCount} Products · System default`
+                              )
+                            : t(`${usedCount} Produk`, `${usedCount} Products`)}
                         </p>
                       </div>
                       <ChevronRightIcon className="size-4 shrink-0 text-neutral-400" />
@@ -2318,8 +2590,14 @@ export function PosCatalogView({
                         <>
                           <button
                             type="button"
-                            aria-label={`Edit kategori ${displayName}`}
-                            title="Edit & assign produk"
+                            aria-label={t(
+                              `Edit kategori ${displayName}`,
+                              `Edit category ${displayName}`
+                            )}
+                            title={t(
+                              "Edit & assign produk",
+                              "Edit & assign products"
+                            )}
                             onClick={() => openEditCategoryDrawer(cat)}
                             className="flex size-9 cursor-pointer items-center justify-center rounded-xl text-neutral-600 hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
                           >
@@ -2327,7 +2605,10 @@ export function PosCatalogView({
                           </button>
                           <button
                             type="button"
-                            aria-label={`Hapus kategori ${displayName}`}
+                            aria-label={t(
+                              `Hapus kategori ${displayName}`,
+                              `Delete category ${displayName}`
+                            )}
                             onClick={() =>
                               setConfirmDeleteCategory({
                                 name: cat,
@@ -2352,8 +2633,8 @@ export function PosCatalogView({
           <button
             type="button"
             onClick={openCreateCategoryDrawer}
-            aria-label="Tambah kategori baru"
-            title="Tambah Kategori"
+            aria-label={t("Tambah kategori baru", "Add new category")}
+            title={t("Tambah Kategori", "Add Category")}
             className="fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-all hover:scale-105 hover:bg-[#95D60A] active:scale-95 md:right-8 md:bottom-8"
           >
             <PlusIcon className="size-7 stroke-[2.3]" />
@@ -2401,18 +2682,24 @@ export function PosCatalogView({
                   <div className="min-w-0">
                     <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
                       {categoryDrawerMode === "create"
-                        ? "Tambah Kategori"
-                        : "Edit Kategori"}
+                        ? t("Tambah Kategori", "Add Category")
+                        : t("Edit Kategori", "Edit Category")}
                     </DrawerTitle>
                     <DrawerDescription className="text-[12px] text-neutral-500 dark:text-muted-foreground">
                       {categoryDrawerMode === "create"
-                        ? "Ikon menyesuaikan otomatis sesuai nama"
-                        : "Ubah nama & pilih produk untuk kategori ini"}
+                        ? t(
+                            "Ikon menyesuaikan otomatis sesuai nama",
+                            "Icon adjusts automatically based on name"
+                          )
+                        : t(
+                            "Ubah nama & pilih produk untuk kategori ini",
+                            "Rename & select products for this category"
+                          )}
                     </DrawerDescription>
                   </div>
                 </div>
                 <DrawerClose
-                  aria-label="Tutup"
+                  aria-label={t("Tutup", "Close")}
                   className="flex size-8 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-muted dark:text-foreground"
                 >
                   <XIcon className="size-4" />
@@ -2421,7 +2708,9 @@ export function PosCatalogView({
 
               <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-category-name">Nama Kategori</Label>
+                  <Label htmlFor="edit-category-name">
+                    {t("Nama Kategori", "Category Name")}
+                  </Label>
                   <Input
                     id="edit-category-name"
                     disabled={
@@ -2430,7 +2719,10 @@ export function PosCatalogView({
                     }
                     value={editingCategoryValue}
                     onChange={(e) => setEditingCategoryValue(e.target.value)}
-                    placeholder="Contoh: Makanan, Minuman Dingin..."
+                    placeholder={t(
+                      "Contoh: Makanan, Minuman Dingin...",
+                      "Example: Food, Cold Drinks..."
+                    )}
                     className="h-11 rounded-[14px]"
                   />
                 </div>
@@ -2441,15 +2733,17 @@ export function PosCatalogView({
                 ) && (
                   <div className="space-y-2">
                     <span className="text-[12px] font-semibold text-neutral-500 dark:text-muted-foreground">
-                      Saran Kategori Cepat:
+                      {t("Saran Kategori Cepat:", "Quick Category Suggestions:")}
                     </span>
                     {/* Desktop: Dropdown */}
                     <div className="hidden md:block">
                       <Select
                         value={
-                          QUICK_CATEGORY_SUGGESTIONS.find(
-                            (s) =>
-                              s.toLowerCase() ===
+                          QUICK_CATEGORY_SUGGESTIONS.map((s) =>
+                            isEn ? s.en : s.id
+                          ).find(
+                            (label) =>
+                              label.toLowerCase() ===
                               editingCategoryValue.trim().toLowerCase()
                           ) ?? ""
                         }
@@ -2458,14 +2752,20 @@ export function PosCatalogView({
                         }}
                       >
                         <SelectTrigger className="w-full rounded-[14px] data-[size=default]:h-10">
-                          <SelectValue placeholder="Pilih saran kategori..." />
+                          <SelectValue
+                            placeholder={t(
+                              "Pilih saran kategori...",
+                              "Choose a suggested category..."
+                            )}
+                          />
                         </SelectTrigger>
                         <SelectContent>
                           {QUICK_CATEGORY_SUGGESTIONS.map((suggestion) => {
-                            const chipVisual = getCategoryVisual(suggestion)
+                            const label = isEn ? suggestion.en : suggestion.id
+                            const chipVisual = getCategoryVisual(suggestion.id)
                             const ChipIcon = chipVisual.Icon
                             return (
-                              <SelectItem key={suggestion} value={suggestion}>
+                              <SelectItem key={suggestion.id} value={label}>
                                 <span className="inline-flex items-center gap-2">
                                   <ChipIcon
                                     className={cn(
@@ -2473,7 +2773,7 @@ export function PosCatalogView({
                                       chipVisual.iconClass
                                     )}
                                   />
-                                  {suggestion}
+                                  {label}
                                 </span>
                               </SelectItem>
                             )
@@ -2484,16 +2784,17 @@ export function PosCatalogView({
                     {/* Mobile: Scrollable Horizontal Chips */}
                     <div className="no-scrollbar -mx-5 flex items-center gap-2 overflow-x-auto px-5 pb-0.5 md:hidden">
                       {QUICK_CATEGORY_SUGGESTIONS.map((suggestion) => {
-                        const chipVisual = getCategoryVisual(suggestion)
+                        const label = isEn ? suggestion.en : suggestion.id
+                        const chipVisual = getCategoryVisual(suggestion.id)
                         const ChipIcon = chipVisual.Icon
                         const isSelected =
                           editingCategoryValue.trim().toLowerCase() ===
-                          suggestion.toLowerCase()
+                          label.toLowerCase()
                         return (
                           <button
-                            key={suggestion}
+                            key={suggestion.id}
                             type="button"
-                            onClick={() => setEditingCategoryValue(suggestion)}
+                            onClick={() => setEditingCategoryValue(label)}
                             className={cn(
                               "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-bold whitespace-nowrap transition-all active:scale-95",
                               isSelected
@@ -2504,7 +2805,7 @@ export function PosCatalogView({
                             <ChipIcon
                               className={cn("size-3.5", chipVisual.iconClass)}
                             />
-                            {suggestion}
+                            {label}
                           </button>
                         )
                       })}
@@ -2515,7 +2816,10 @@ export function PosCatalogView({
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11.5px] font-bold tracking-[0.12em] text-neutral-500 uppercase dark:text-muted-foreground">
-                      Assign Produk ({assignedProductIds.length})
+                      {t(
+                        `Assign Produk (${assignedProductIds.length})`,
+                        `Assign Products (${assignedProductIds.length})`
+                      )}
                     </span>
                   </div>
 
@@ -2524,14 +2828,14 @@ export function PosCatalogView({
                     <Input
                       value={assignSearchQuery}
                       onChange={(e) => setAssignSearchQuery(e.target.value)}
-                      placeholder="Cari produk..."
+                      placeholder={t("Cari produk...", "Search products...")}
                       className="h-10 rounded-[12px] pr-9 pl-9 text-sm"
                     />
                     {assignSearchQuery && (
                       <button
                         type="button"
                         onClick={() => setAssignSearchQuery("")}
-                        aria-label="Hapus pencarian"
+                        aria-label={t("Hapus pencarian", "Clear search")}
                         className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
                       >
                         <XIcon className="size-3.5 stroke-[2.2]" />
@@ -2542,7 +2846,7 @@ export function PosCatalogView({
                   <div className="max-h-[300px] space-y-1.5 overflow-y-auto pr-0.5">
                     {assignableProducts.length === 0 ? (
                       <p className="py-6 text-center text-xs text-muted-foreground">
-                        Produk tidak ditemukan.
+                        {t("Produk tidak ditemukan.", "No products found.")}
                       </p>
                     ) : (
                       assignableProducts.map((product) => {
@@ -2584,8 +2888,10 @@ export function PosCatalogView({
                                 {product.name}
                               </p>
                               <p className="truncate text-[11px] text-neutral-500 dark:text-muted-foreground">
-                                {product.sku} &bull; Saat ini:{" "}
-                                {product.category}
+                                {product.sku} &bull; {t("Saat ini:", "Current:")}{" "}
+                                {product.category === UNCATEGORIZED_CATEGORY
+                                  ? t("Tanpa Kategori", "Uncategorized")
+                                  : product.category}
                               </p>
                             </div>
                           </label>
@@ -2606,7 +2912,7 @@ export function PosCatalogView({
                     />
                   }
                 >
-                  Batal
+                  {t("Batal", "Cancel")}
                 </DrawerClose>
                 <Button
                   type="button"
@@ -2616,10 +2922,10 @@ export function PosCatalogView({
                 >
                   <CheckIcon className="size-4 stroke-[2.4]" />
                   {isSavingCategory
-                    ? "Menyimpan..."
+                    ? t("Menyimpan...", "Saving...")
                     : categoryDrawerMode === "create"
-                      ? "Tambah"
-                      : "Simpan Perubahan"}
+                      ? t("Tambah", "Add")
+                      : t("Simpan Perubahan", "Save Changes")}
                 </Button>
               </DrawerFooter>
             </>
@@ -2636,11 +2942,13 @@ export function PosCatalogView({
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
           <DrawerHeader className="px-4 pt-4 pb-2 text-left">
             <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Buang Perubahan?
+              {t("Buang Perubahan?", "Discard Changes?")}
             </DrawerTitle>
             <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
-              Ada perubahan pada form produk yang belum disimpan. Jika keluar
-              sekarang, perubahan tersebut akan hilang.
+              {t(
+                "Ada perubahan pada form produk yang belum disimpan. Jika keluar sekarang, perubahan tersebut akan hilang.",
+                "There are unsaved changes in the product form. If you leave now, those changes will be lost."
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-row gap-2.5 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -2653,7 +2961,7 @@ export function PosCatalogView({
                 />
               }
             >
-              Lanjut Edit
+              {t("Lanjut Edit", "Keep Editing")}
             </DrawerClose>
             <Button
               type="button"
@@ -2664,7 +2972,7 @@ export function PosCatalogView({
               }}
               className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
             >
-              Buang Perubahan
+              {t("Buang Perubahan", "Discard Changes")}
             </Button>
           </DrawerFooter>
         </DrawerContent>
@@ -2682,11 +2990,13 @@ export function PosCatalogView({
             <>
               <DrawerHeader className="px-4 pt-4 pb-2 text-left">
                 <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                  Hapus Produk Permanen?
+                  {t("Hapus Produk Permanen?", "Delete Product Permanently?")}
                 </DrawerTitle>
                 <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
-                  Tindakan ini tidak dapat dibatalkan. Jika hanya ingin
-                  menyembunyikan dari Kasir, gunakan tombol Arsipkan.
+                  {t(
+                    "Tindakan ini tidak dapat dibatalkan. Jika hanya ingin menyembunyikan dari Kasir, gunakan tombol Arsipkan.",
+                    "This action cannot be undone. If you only want to hide it from the POS, use the Archive button."
+                  )}
                 </DrawerDescription>
               </DrawerHeader>
 
@@ -2725,7 +3035,7 @@ export function PosCatalogView({
                     />
                   }
                 >
-                  Batal
+                  {t("Batal", "Cancel")}
                 </DrawerClose>
                 <Button
                   type="button"
@@ -2736,7 +3046,7 @@ export function PosCatalogView({
                   className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
                 >
                   <Trash2Icon className="size-4" />
-                  Hapus Permanen
+                  {t("Hapus Permanen", "Delete Permanently")}
                 </Button>
               </DrawerFooter>
             </>
@@ -2756,12 +3066,18 @@ export function PosCatalogView({
             <>
               <DrawerHeader className="px-4 pt-4 pb-2 text-left">
                 <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                  Hapus Kategori?
+                  {t("Hapus Kategori?", "Delete Category?")}
                 </DrawerTitle>
                 <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
                   {confirmDeleteCategory.usedCount > 0
-                    ? `${confirmDeleteCategory.usedCount} produk di kategori ini akan dipindahkan ke "${UNCATEGORIZED_CATEGORY}".`
-                    : "Kategori ini tidak memiliki produk. Tindakan ini tidak dapat dibatalkan."}
+                    ? t(
+                        `${confirmDeleteCategory.usedCount} produk di kategori ini akan dipindahkan ke "Tanpa Kategori".`,
+                        `${confirmDeleteCategory.usedCount} products in this category will be moved to "Uncategorized".`
+                      )
+                    : t(
+                        "Kategori ini tidak memiliki produk. Tindakan ini tidak dapat dibatalkan.",
+                        "This category has no products. This action cannot be undone."
+                      )}
                 </DrawerDescription>
               </DrawerHeader>
 
@@ -2775,7 +3091,10 @@ export function PosCatalogView({
                       {confirmDeleteCategory.name}
                     </p>
                     <p className="mt-0.5 text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-                      {confirmDeleteCategory.usedCount} produk terhubung
+                      {t(
+                        `${confirmDeleteCategory.usedCount} produk terhubung`,
+                        `${confirmDeleteCategory.usedCount} products linked`
+                      )}
                     </p>
                   </div>
                 </div>
@@ -2791,7 +3110,7 @@ export function PosCatalogView({
                     />
                   }
                 >
-                  Batal
+                  {t("Batal", "Cancel")}
                 </DrawerClose>
                 <Button
                   type="button"
@@ -2806,7 +3125,9 @@ export function PosCatalogView({
                   className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
                 >
                   <Trash2Icon className="size-4" />
-                  {isSavingCategory ? "Menghapus..." : "Hapus Kategori"}
+                  {isSavingCategory
+                    ? t("Menghapus...", "Deleting...")
+                    : t("Hapus Kategori", "Delete Category")}
                 </Button>
               </DrawerFooter>
             </>
@@ -2828,7 +3149,7 @@ export function PosCatalogView({
             const CatIcon = catVisual.Icon
             const categoryLabel =
               previewProduct.category === UNCATEGORIZED_CATEGORY
-                ? "Tanpa Kategori"
+                ? t("Tanpa Kategori", "Uncategorized")
                 : previewProduct.category
             const isOut =
               !previewProduct.isInfiniteStock && previewProduct.stock <= 0
@@ -2850,14 +3171,17 @@ export function PosCatalogView({
                 <DrawerHeader className="flex flex-row items-center justify-between border-b px-5 pt-3 pb-3">
                   <div className="min-w-0 text-left">
                     <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                      Detail Produk
+                      {t("Detail Produk", "Product Details")}
                     </DrawerTitle>
                     <DrawerDescription className="text-[12px] text-neutral-500 dark:text-muted-foreground">
-                      Pratinjau informasi, harga, stok &amp; barcode
+                      {t(
+                        "Pratinjau informasi, harga, stok & barcode",
+                        "Preview information, price, stock & barcode"
+                      )}
                     </DrawerDescription>
                   </div>
                   <DrawerClose
-                    aria-label="Tutup"
+                    aria-label={t("Tutup", "Close")}
                     className="flex size-8 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
                   >
                     <XIcon className="size-4" />
@@ -2888,7 +3212,9 @@ export function PosCatalogView({
                               : "bg-[#E7F8EE] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
                           )}
                         >
-                          {previewProduct.archived ? "Diarsipkan" : "Aktif"}
+                          {previewProduct.archived
+                            ? t("Diarsipkan", "Archived")
+                            : t("Aktif", "Active")}
                         </span>
                         <span
                           className={cn(
@@ -2903,12 +3229,12 @@ export function PosCatalogView({
                           )}
                         >
                           {previewProduct.isInfiniteStock
-                            ? "Stok Tak Terbatas"
+                            ? t("Stok Tak Terbatas", "Unlimited Stock")
                             : isOut
-                              ? "Stok Habis"
+                              ? t("Stok Habis", "Out of Stock")
                               : isLow
-                                ? "Stok Menipis"
-                                : "Stok Aman"}
+                                ? t("Stok Menipis", "Low Stock")
+                                : t("Stok Aman", "In Stock")}
                         </span>
                       </div>
                       <h3 className="text-[17px] leading-snug font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
@@ -2944,16 +3270,16 @@ export function PosCatalogView({
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
                       <p className="text-[11px] font-semibold text-neutral-500 uppercase dark:text-muted-foreground">
-                        Harga Jual
+                        {t("Harga Jual", "Selling Price")}
                       </p>
                       <p className="mt-1 text-[16px] font-extrabold tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
-                        {hasVariants ? "Mulai " : ""}
+                        {hasVariants ? t("Mulai ", "From ") : ""}
                         {formatRupiah(previewProduct.price)}
                       </p>
                     </div>
                     <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
                       <p className="text-[11px] font-semibold text-neutral-500 uppercase dark:text-muted-foreground">
-                        Harga Modal (HPP)
+                        {t("Harga Modal (HPP)", "Cost Price (COGS)")}
                       </p>
                       <p className="mt-1 text-[15px] font-bold tracking-tight text-neutral-900 tabular-nums dark:text-foreground">
                         {previewProduct.costPrice && previewProduct.costPrice > 0
@@ -2969,13 +3295,13 @@ export function PosCatalogView({
                               : "text-red-600 dark:text-red-400"
                           )}
                         >
-                          Margin: {formatRupiah(profitMargin)}
+                          {t("Margin:", "Margin:")} {formatRupiah(profitMargin)}
                         </p>
                       )}
                     </div>
                     <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
                       <p className="text-[11px] font-semibold text-neutral-500 uppercase dark:text-muted-foreground">
-                        Stok Saat Ini
+                        {t("Stok Saat Ini", "Current Stock")}
                       </p>
                       <p className="mt-1 text-[16px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
                         {previewProduct.isInfiniteStock
@@ -2985,7 +3311,7 @@ export function PosCatalogView({
                     </div>
                     <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-3 shadow-[0_1px_6px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
                       <p className="text-[11px] font-semibold text-neutral-500 uppercase dark:text-muted-foreground">
-                        Stok Minimum
+                        {t("Stok Minimum", "Minimum Stock")}
                       </p>
                       <p className="mt-1 text-[16px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
                         {previewProduct.isInfiniteStock
@@ -3001,7 +3327,10 @@ export function PosCatalogView({
                       <div className="flex items-center gap-2">
                         <LayersIcon className="size-4 text-purple-600 dark:text-purple-400" />
                         <span className="text-[12px] font-bold tracking-[0.08em] text-neutral-700 uppercase dark:text-muted-foreground">
-                          Varian Produk ({previewProduct.variants.length})
+                          {t(
+                            `Varian Produk (${previewProduct.variants.length})`,
+                            `Product Variants (${previewProduct.variants.length})`
+                          )}
                         </span>
                       </div>
                       <div className="space-y-1.5">
@@ -3037,7 +3366,10 @@ export function PosCatalogView({
                                         : "bg-[#E7F8EE] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
                                   )}
                                 >
-                                  Stok: {variant.stock}
+                                  {t(
+                                    `Stok: ${variant.stock}`,
+                                    `Stock: ${variant.stock}`
+                                  )}
                                 </span>
                               </div>
                             </div>
@@ -3062,15 +3394,22 @@ export function PosCatalogView({
                           onClick={async () => {
                             try {
                               await navigator.clipboard.writeText(barcodeCode)
-                              toast.success(`SKU "${barcodeCode}" disalin`)
+                              toast.success(
+                                t(
+                                  `SKU "${barcodeCode}" disalin`,
+                                  `SKU "${barcodeCode}" copied`
+                                )
+                              )
                             } catch {
-                              toast.error("Gagal menyalin kode")
+                              toast.error(
+                                t("Gagal menyalin kode", "Failed to copy code")
+                              )
                             }
                           }}
                           className="inline-flex h-7 items-center gap-1 rounded-lg bg-neutral-100 px-2.5 text-[11px] font-bold text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
                         >
                           <CopyIcon className="size-3" />
-                          Salin
+                          {t("Salin", "Copy")}
                         </button>
                         <button
                           type="button"
@@ -3078,7 +3417,7 @@ export function PosCatalogView({
                           className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#F2FBE0] px-2.5 text-[11px] font-bold text-[#4D7C0F] transition-colors hover:bg-[#E7F6C8] active:scale-95 dark:bg-lime-500/15 dark:text-lime-300"
                         >
                           <QrCodeIcon className="size-3" />
-                          Perbesar
+                          {t("Perbesar", "Enlarge")}
                         </button>
                       </div>
                     </div>
@@ -3105,8 +3444,11 @@ export function PosCatalogView({
                       setPreviewProduct(null)
                       setConfirmDeleteProduct(target)
                     }}
-                    aria-label={`Hapus ${previewProduct.name}`}
-                    title="Hapus permanen"
+                    aria-label={t(
+                      `Hapus ${previewProduct.name}`,
+                      `Delete ${previewProduct.name}`
+                    )}
+                    title={t("Hapus permanen", "Delete permanently")}
                     className="size-11 shrink-0 rounded-[14px] border-red-200 p-0 text-[#EF4444] hover:bg-red-50 hover:text-red-600 dark:border-red-500/30 dark:hover:bg-red-500/10"
                   >
                     <Trash2Icon className="size-4.5 stroke-[2]" />
@@ -3130,12 +3472,12 @@ export function PosCatalogView({
                     {previewProduct.archived ? (
                       <>
                         <ArchiveRestoreIcon className="size-4 stroke-[2]" />
-                        Aktifkan
+                        {t("Aktifkan", "Restore")}
                       </>
                     ) : (
                       <>
                         <ArchiveIcon className="size-4 stroke-[2]" />
-                        Arsipkan
+                        {t("Arsipkan", "Archive")}
                       </>
                     )}
                   </Button>
@@ -3149,7 +3491,7 @@ export function PosCatalogView({
                     className="h-11 flex-[1.4] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
                   >
                     <SquarePenIcon className="size-4 stroke-[2.2]" />
-                    Edit Produk
+                    {t("Edit Produk", "Edit Product")}
                   </Button>
                 </DrawerFooter>
               </>
@@ -3171,10 +3513,10 @@ export function PosCatalogView({
             <>
               <DrawerHeader className="flex flex-row items-center justify-between px-5 pt-3 pb-2">
                 <DrawerTitle className="text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                  Barcode Produk
+                  {t("Barcode Produk", "Product Barcode")}
                 </DrawerTitle>
                 <DrawerClose
-                  aria-label="Tutup"
+                  aria-label={t("Tutup", "Close")}
                   className="flex size-8 items-center justify-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-muted-foreground dark:hover:bg-accent"
                 >
                   <XIcon className="size-5" />
@@ -3187,7 +3529,9 @@ export function PosCatalogView({
                     {barcodeProduct.name}
                   </p>
                   <p className="mt-0.5 text-[11.5px] font-bold tracking-[0.12em] text-neutral-400 uppercase dark:text-muted-foreground">
-                    {barcodeProduct.category}
+                    {barcodeProduct.category === UNCATEGORIZED_CATEGORY
+                      ? t("Tanpa Kategori", "Uncategorized")
+                      : barcodeProduct.category}
                   </p>
 
                   <div className="mt-5 w-full rounded-xl bg-white px-2 py-2">
@@ -3210,15 +3554,19 @@ export function PosCatalogView({
                       const code = barcodeProduct.sku || barcodeProduct.barcode
                       try {
                         await navigator.clipboard.writeText(code)
-                        toast.success(`SKU "${code}" disalin`)
+                        toast.success(
+                          t(`SKU "${code}" disalin`, `SKU "${code}" copied`)
+                        )
                       } catch {
-                        toast.error("Gagal menyalin kode")
+                        toast.error(
+                          t("Gagal menyalin kode", "Failed to copy code")
+                        )
                       }
                     }}
                     className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-neutral-200 bg-white text-[14px] font-bold text-[#8AD000] transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-lime-400"
                   >
                     <CopyIcon className="size-4 stroke-[2.2]" />
-                    <span>Salin SKU</span>
+                    <span>{t("Salin SKU", "Copy SKU")}</span>
                   </button>
 
                   <button
@@ -3232,18 +3580,33 @@ export function PosCatalogView({
                           subtitle: barcodeProduct.category,
                         })
                         if (res === "saved") {
-                          toast.success("Gambar barcode berhasil disimpan")
+                          toast.success(
+                            t(
+                              "Gambar barcode berhasil disimpan",
+                              "Barcode image saved successfully"
+                            )
+                          )
                         } else if (res === "downloaded") {
-                          toast.success("Gambar barcode diunduh")
+                          toast.success(
+                            t(
+                              "Gambar barcode diunduh",
+                              "Barcode image downloaded"
+                            )
+                          )
                         }
                       } catch {
-                        toast.error("Gagal menyimpan gambar barcode")
+                        toast.error(
+                          t(
+                            "Gagal menyimpan gambar barcode",
+                            "Failed to save barcode image"
+                          )
+                        )
                       }
                     }}
                     className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-[#A3E60D] text-[14px] font-bold text-neutral-950 shadow-[0_4px_14px_rgba(163,230,13,0.3)] transition-colors hover:bg-[#95D60A] active:scale-[0.98]"
                   >
                     <DownloadIcon className="size-4 stroke-[2.2]" />
-                    <span>Simpan Gambar</span>
+                    <span>{t("Simpan Gambar", "Save Image")}</span>
                   </button>
                 </div>
               </div>
@@ -3255,7 +3618,7 @@ export function PosCatalogView({
       <CameraCaptureSheet
         open={productCameraOpen}
         onOpenChange={setProductCameraOpen}
-        title="Foto Produk"
+        title={t("Foto Produk", "Product Photo")}
         onCapture={(dataUrl) => {
           void handleCapturedProductPhoto(dataUrl)
         }}
@@ -3270,7 +3633,9 @@ export function PosCatalogView({
           if (cameraMode === "form-barcode") {
             setForm((prev) => ({ ...prev, sku: code, barcode: code }))
             setCameraMode(null)
-            toast.success(`Barcode diisi: ${code}`)
+            toast.success(
+              t(`Barcode diisi: ${code}`, `Barcode filled: ${code}`)
+            )
           } else {
             setSearchQuery(code)
             setCameraMode(null)

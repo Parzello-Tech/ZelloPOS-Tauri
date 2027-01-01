@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useI18n } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 import {
   AlertTriangleIcon,
@@ -23,7 +24,8 @@ type BroadcastType = "pengumuman" | "penting" | "promo" | "pemeliharaan"
 
 const BROADCAST_TYPES: {
   id: BroadcastType
-  label: string
+  labelId: string
+  labelEn: string
   icon: React.ComponentType<{ className?: string }>
   iconColor: string
   iconBg: string
@@ -33,7 +35,8 @@ const BROADCAST_TYPES: {
 }[] = [
   {
     id: "pengumuman",
-    label: "Pengumuman",
+    labelId: "Pengumuman",
+    labelEn: "Announcement",
     icon: MegaphoneIcon,
     iconColor: "text-blue-600 dark:text-blue-400",
     iconBg: "bg-blue-50 dark:bg-blue-500/15",
@@ -44,7 +47,8 @@ const BROADCAST_TYPES: {
   },
   {
     id: "penting",
-    label: "Penting / Mendesak",
+    labelId: "Penting / Mendesak",
+    labelEn: "Important / Urgent",
     icon: AlertTriangleIcon,
     iconColor: "text-red-500 dark:text-red-400",
     iconBg: "bg-red-50 dark:bg-red-500/15",
@@ -54,7 +58,8 @@ const BROADCAST_TYPES: {
   },
   {
     id: "promo",
-    label: "Promo & Info",
+    labelId: "Promo & Info",
+    labelEn: "Promo & Info",
     icon: TagIcon,
     iconColor: "text-[#6FA800] dark:text-lime-400",
     iconBg: "bg-[#F2FBE0] dark:bg-lime-500/15",
@@ -65,7 +70,8 @@ const BROADCAST_TYPES: {
   },
   {
     id: "pemeliharaan",
-    label: "Pemeliharaan",
+    labelId: "Pemeliharaan",
+    labelEn: "Maintenance",
     icon: WrenchIcon,
     iconColor: "text-amber-600 dark:text-amber-400",
     iconBg: "bg-amber-50 dark:bg-amber-500/15",
@@ -88,13 +94,14 @@ export function PosBroadcastView({
   storeId?: string
   onBack?: () => void
 }) {
+  const { t } = useI18n()
   const [type, setType] = React.useState<BroadcastType>("pengumuman")
   const [title, setTitle] = React.useState("")
   const [message, setMessage] = React.useState("")
   const [sending, setSending] = React.useState(false)
 
   const activeMeta =
-    BROADCAST_TYPES.find((t) => t.id === type) ?? BROADCAST_TYPES[0]
+    BROADCAST_TYPES.find((item) => item.id === type) ?? BROADCAST_TYPES[0]
   const ActiveIcon = activeMeta.icon
 
   const handleSend = async () => {
@@ -102,11 +109,15 @@ export function PosBroadcastView({
     const cleanTitle = title.trim()
     const cleanMessage = message.trim()
     if (!cleanTitle) {
-      toast.error("Judul notifikasi wajib diisi")
+      toast.error(
+        t("Judul notifikasi wajib diisi", "Notification title is required")
+      )
       return
     }
     if (!cleanMessage) {
-      toast.error("Pesan notifikasi wajib diisi")
+      toast.error(
+        t("Pesan notifikasi wajib diisi", "Notification message is required")
+      )
       return
     }
 
@@ -121,11 +132,21 @@ export function PosBroadcastView({
 
     const supabase = getSupabaseClient()
     if (!supabase || !isValidUuid(storeId)) {
-      toast.error("Toko belum terhubung ke Supabase untuk mengirim broadcast.")
+      toast.error(
+        t(
+          "Toko belum terhubung ke Supabase untuk mengirim broadcast.",
+          "Store is not connected to Supabase to send a broadcast."
+        )
+      )
       return
     }
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      toast.error("Koneksi internet diperlukan untuk mengirim broadcast ke staf.")
+      toast.error(
+        t(
+          "Koneksi internet diperlukan untuk mengirim broadcast ke staf.",
+          "An internet connection is required to send a broadcast to staff."
+        )
+      )
       return
     }
 
@@ -145,7 +166,12 @@ export function PosBroadcastView({
       }
       const { error } = await supabase.from("notifications").insert(row)
       if (error) {
-        toast.error(`Gagal mengirim broadcast: ${error.message}`)
+        toast.error(
+          t(
+            `Gagal mengirim broadcast: ${error.message}`,
+            `Failed to send broadcast: ${error.message}`
+          )
+        )
         return
       }
       const prev =
@@ -154,7 +180,12 @@ export function PosBroadcastView({
           storeId
         ) ?? []
       localDb.writeStoreScopedJson("db_notifications", storeId, [row, ...prev])
-      toast.success(`Broadcast "${cleanTitle}" terkirim ke seluruh staf toko`)
+      toast.success(
+        t(
+          `Broadcast "${cleanTitle}" terkirim ke seluruh staf toko`,
+          `Broadcast "${cleanTitle}" sent to all store staff`
+        )
+      )
       setTitle("")
       setMessage("")
     } finally {
@@ -165,21 +196,23 @@ export function PosBroadcastView({
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pb-8 lg:px-6">
       <PageAppBar
-        title="Kirim Broadcast"
+        title={t("Kirim Broadcast", "Send Broadcast")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
-        backAriaLabel="Kembali"
+        backAriaLabel={t("Kembali", "Back")}
       />
 
       {/* Intro */}
       <div className="space-y-1">
         <h2 className="text-[22px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-          Broadcast Notifikasi
+          {t("Broadcast Notifikasi", "Broadcast Notification")}
         </h2>
         <p className="text-[13.5px] leading-relaxed text-neutral-500 dark:text-muted-foreground">
-          Kirim notifikasi real-time yang akan langsung muncul di perangkat
-          seluruh staf toko.
+          {t(
+            "Kirim notifikasi real-time yang akan langsung muncul di perangkat seluruh staf toko.",
+            "Send a real-time notification that appears immediately on all store staff devices."
+          )}
         </p>
       </div>
 
@@ -187,7 +220,12 @@ export function PosBroadcastView({
       <div className="space-y-2.5">
         <div className="flex items-center gap-1.5 px-0.5 text-[11px] font-bold tracking-[0.1em] text-neutral-500 uppercase dark:text-muted-foreground">
           <EyeIcon className="size-3.5" />
-          <span>Pratinjau Notifikasi (Live Preview)</span>
+          <span>
+            {t(
+              "Pratinjau Notifikasi (Live Preview)",
+              "Notification Preview (Live Preview)"
+            )}
+          </span>
         </div>
 
         <div
@@ -216,7 +254,8 @@ export function PosBroadcastView({
                     : "text-neutral-300 dark:text-muted-foreground/50"
                 )}
               >
-                {title.trim() || "Judul Notifikasi Anda"}
+                {title.trim() ||
+                  t("Judul Notifikasi Anda", "Your Notification Title")}
               </p>
               <span
                 className={cn(
@@ -235,12 +274,15 @@ export function PosBroadcastView({
               )}
             >
               {message.trim() ||
-                "Isi pesan broadcast yang akan Anda kirim ke seluruh staf toko akan muncul di sini..."}
+                t(
+                  "Isi pesan broadcast yang akan Anda kirim ke seluruh staf toko akan muncul di sini...",
+                  "The broadcast message you send to all store staff will appear here..."
+                )}
             </p>
 
             <div className="mt-2.5 flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium text-neutral-400">
-                Baru Saja
+                {t("Baru Saja", "Just Now")}
               </span>
               <span
                 className={cn(
@@ -248,7 +290,7 @@ export function PosBroadcastView({
                   activeMeta.badgeClass
                 )}
               >
-                {activeMeta.label}
+                {t(activeMeta.labelId, activeMeta.labelEn)}
               </span>
             </div>
           </div>
@@ -259,7 +301,7 @@ export function PosBroadcastView({
       <div className="space-y-4">
         <div className="space-y-1.5">
           <Label className="text-[13px] font-bold text-neutral-900 dark:text-foreground">
-            Tipe Pemberitahuan
+            {t("Tipe Pemberitahuan", "Notification Type")}
           </Label>
           <Select
             value={type}
@@ -278,7 +320,7 @@ export function PosBroadcastView({
               <SelectValue>
                 <span className="flex items-center gap-2">
                   <ActiveIcon className={cn("size-4", activeMeta.iconColor)} />
-                  <span>{activeMeta.label}</span>
+                  <span>{t(activeMeta.labelId, activeMeta.labelEn)}</span>
                 </span>
               </SelectValue>
             </SelectTrigger>
@@ -289,7 +331,7 @@ export function PosBroadcastView({
                   <SelectItem key={opt.id} value={opt.id}>
                     <span className="flex items-center gap-2">
                       <OptIcon className={cn("size-4", opt.iconColor)} />
-                      <span>{opt.label}</span>
+                      <span>{t(opt.labelId, opt.labelEn)}</span>
                     </span>
                   </SelectItem>
                 )
@@ -303,13 +345,16 @@ export function PosBroadcastView({
             htmlFor="broadcast-title"
             className="text-[13px] font-bold text-neutral-900 dark:text-foreground"
           >
-            Judul Notifikasi
+            {t("Judul Notifikasi", "Notification Title")}
           </Label>
           <Input
             id="broadcast-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Masukkan judul pemberitahuan"
+            placeholder={t(
+              "Masukkan judul pemberitahuan",
+              "Enter notification title"
+            )}
             className="h-11 rounded-[14px] border-neutral-200/80 bg-white text-sm dark:border-border dark:bg-card"
           />
         </div>
@@ -319,14 +364,17 @@ export function PosBroadcastView({
             htmlFor="broadcast-message"
             className="text-[13px] font-bold text-neutral-900 dark:text-foreground"
           >
-            Pesan / Isi Notifikasi
+            {t("Pesan / Isi Notifikasi", "Message / Notification Body")}
           </Label>
           <textarea
             id="broadcast-message"
             rows={4}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Ketik pesan yang ingin Anda sampaikan..."
+            placeholder={t(
+              "Ketik pesan yang ingin Anda sampaikan...",
+              "Type the message you want to send..."
+            )}
             className="flex w-full resize-none rounded-[14px] border border-neutral-200/80 bg-white px-3.5 py-3 text-sm leading-relaxed text-neutral-950 outline-none placeholder:text-neutral-400 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:border-border dark:bg-card dark:text-foreground"
           />
         </div>
@@ -340,7 +388,11 @@ export function PosBroadcastView({
         className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-[#A3E60D] text-[14.5px] font-extrabold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.99] disabled:opacity-60"
       >
         <MegaphoneIcon className="size-4.5 stroke-[2.2]" />
-        <span>{sending ? "Mengirim..." : "Kirim Broadcast Sekarang"}</span>
+        <span>
+          {sending
+            ? t("Mengirim...", "Sending...")
+            : t("Kirim Broadcast Sekarang", "Send Broadcast Now")}
+        </span>
       </button>
     </div>
   )

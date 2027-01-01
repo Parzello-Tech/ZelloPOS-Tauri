@@ -5,7 +5,7 @@ export type AppLang = "ID" | "EN"
 const STORAGE_LANG_KEY = "tauri-pos-login-lang"
 const LANG_EVENT = "tauri-pos-lang-change"
 
-function readStoredLang(): AppLang {
+export function getAppLang(): AppLang {
   try {
     const saved = localStorage.getItem(STORAGE_LANG_KEY)
     if (saved === "ID" || saved === "EN") return saved
@@ -15,8 +15,32 @@ function readStoredLang(): AppLang {
   return "ID"
 }
 
+export function setAppLangGlobal(next: AppLang) {
+  try {
+    localStorage.setItem(STORAGE_LANG_KEY, next)
+  } catch {
+    // Abaikan error localStorage
+  }
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = next === "EN" ? "en" : "id"
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent<AppLang>(LANG_EVENT, { detail: next }))
+  }
+}
+
+export function tr(idText: string, enText: string, lang?: AppLang): string {
+  return (lang ?? getAppLang()) === "EN" ? enText : idText
+}
+
 export function useAppLang(): [AppLang, (next: AppLang) => void] {
-  const [lang, setLangState] = React.useState<AppLang>(readStoredLang)
+  const [lang, setLangState] = React.useState<AppLang>(getAppLang)
+
+  React.useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = lang === "EN" ? "en" : "id"
+    }
+  }, [lang])
 
   React.useEffect(() => {
     const handleCustom = (event: Event) => {
@@ -43,13 +67,19 @@ export function useAppLang(): [AppLang, (next: AppLang) => void] {
 
   const setLang = React.useCallback((next: AppLang) => {
     setLangState(next)
-    try {
-      localStorage.setItem(STORAGE_LANG_KEY, next)
-    } catch {
-      // Abaikan error localStorage
-    }
-    window.dispatchEvent(new CustomEvent<AppLang>(LANG_EVENT, { detail: next }))
+    setAppLangGlobal(next)
   }, [])
 
   return [lang, setLang]
+}
+
+export function useI18n() {
+  const [lang, setLang] = useAppLang()
+  const isEn = lang === "EN"
+  const locale = isEn ? "en-US" : "id-ID"
+  const t = React.useCallback(
+    (idText: string, enText: string) => (lang === "EN" ? enText : idText),
+    [lang]
+  )
+  return { lang, setLang, isEn, locale, t }
 }

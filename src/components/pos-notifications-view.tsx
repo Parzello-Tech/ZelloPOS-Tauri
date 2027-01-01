@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useI18n } from "@/hooks/use-app-lang"
 import { localDb } from "@/lib/local-db-store"
 import { notifyApp } from "@/lib/native-notification"
 import { type PosProduct } from "@/lib/pos-catalog"
@@ -66,11 +67,15 @@ function mapDbTypeToKind(rawType: string): NotifKind {
   return "info"
 }
 
-function formatDateGroup(iso: string | null | undefined): string {
+function formatDateGroup(
+  iso: string | null | undefined,
+  locale: string,
+  todayFallback: string
+): string {
   const dt = iso ? new Date(iso) : new Date()
-  if (Number.isNaN(dt.getTime())) return "HARI INI"
+  if (Number.isNaN(dt.getTime())) return todayFallback
   return dt
-    .toLocaleDateString("id-ID", {
+    .toLocaleDateString(locale, {
       weekday: "long",
       day: "numeric",
       month: "long",
@@ -129,6 +134,7 @@ export function PosNotificationsView({
   onNavigate?: (id: PosMenuId) => void
 }) {
   const { setTheme } = useTheme()
+  const { t, locale } = useI18n()
   const [activeTab, setActiveTab] = React.useState<NotifTab>("toko")
   const [tokoFilter, setTokoFilter] = React.useState<TokoFilter>("all")
   const [dbNotifications, setDbNotifications] = React.useState<DbNotification[]>(
@@ -171,7 +177,11 @@ export function PosNotificationsView({
       window.removeEventListener("tauri-pos-reminders-changed", onChanged)
   }, [storeId])
 
-  const todayGroup = React.useMemo(() => formatDateGroup(new Date().toISOString()), [])
+  const todayFallback = t("HARI INI", "TODAY")
+  const todayGroup = React.useMemo(
+    () => formatDateGroup(new Date().toISOString(), locale, todayFallback),
+    [locale, todayFallback]
+  )
 
   // Gabungkan notifikasi DB Supabase dengan alert stok menipis & sync lokal real-time
   const allNotifications = React.useMemo(() => {
@@ -181,7 +191,7 @@ export function PosNotificationsView({
       const dt = n.created_at ? new Date(n.created_at) : null
       const timeLabel =
         dt && !Number.isNaN(dt.getTime())
-          ? dt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+          ? dt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
           : "-"
       return {
         id: n.id,
@@ -189,7 +199,7 @@ export function PosNotificationsView({
         kind,
         title: n.title,
         message: n.message,
-        dateGroup: formatDateGroup(n.created_at),
+        dateGroup: formatDateGroup(n.created_at, locale, todayFallback),
         timeLabel,
         read: Boolean(n.is_read) || readIds.includes(n.id),
         isDbRow: true,
@@ -213,8 +223,14 @@ export function PosNotificationsView({
         id: `low-${p.id}`,
         tab: "toko" as NotifTab,
         kind: "low-stock" as NotifKind,
-        title: p.stock <= 0 ? "Stok Habis!" : "Stok Menipis!",
-        message: `Produk "${p.name}" sisa ${p.stock}. Segera lakukan restock.`,
+        title:
+          p.stock <= 0
+            ? t("Stok Habis!", "Out of Stock!")
+            : t("Stok Menipis!", "Low Stock!"),
+        message: t(
+          `Produk "${p.name}" sisa ${p.stock}. Segera lakukan restock.`,
+          `Product "${p.name}" has ${p.stock} left. Please restock soon.`
+        ),
         dateGroup: todayGroup,
         timeLabel: "Real-time",
         read: readIds.includes(`low-${p.id}`),
@@ -228,8 +244,11 @@ export function PosNotificationsView({
               id: "sync-pending",
               tab: "toko",
               kind: "info",
-              title: "Antrean Sinkronisasi",
-              message: `${pendingSyncCount} data lokal menunggu diunggah ke cloud.`,
+              title: t("Antrean Sinkronisasi", "Sync Queue"),
+              message: t(
+                `${pendingSyncCount} data lokal menunggu diunggah ke cloud.`,
+                `${pendingSyncCount} local items waiting to upload to the cloud.`
+              ),
               dateGroup: todayGroup,
               timeLabel: "Real-time",
               read: readIds.includes("sync-pending"),
@@ -246,6 +265,9 @@ export function PosNotificationsView({
     readIds,
     todayGroup,
     reminders,
+    locale,
+    todayFallback,
+    t,
   ])
 
   const filteredNotifications = React.useMemo(() => {
@@ -315,7 +337,12 @@ export function PosNotificationsView({
           .in("id", dbUnreadIds)
       }
     }
-    toast.success("Semua notifikasi ditandai sudah dibaca")
+    toast.success(
+      t(
+        "Semua notifikasi ditandai sudah dibaca",
+        "All notifications marked as read"
+      )
+    )
   }
 
   const clearAll = () => {
@@ -327,20 +354,21 @@ export function PosNotificationsView({
     if (supabase && navigator.onLine && idsToDelete.length > 0) {
       void supabase.from("notifications").delete().in("id", idsToDelete)
     }
-    toast.info("Semua notifikasi dibersihkan")
+    toast.info(t("Semua notifikasi dibersihkan", "All notifications cleared"))
   }
 
   return (
     <div className="flex flex-col gap-3.5 px-4 lg:px-6">
       <PageAppBar
-        title="Pusat Notifikasi"
+        title={t("Pusat Notifikasi", "Notification Center")}
         centerTitle
         backIcon="arrow"
         onBack={() => (onBack ? onBack() : onNavigate?.("dashboard"))}
+        backAriaLabel={t("Kembali", "Back")}
         right={
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label="Opsi notifikasi"
+              aria-label={t("Opsi notifikasi", "Notification options")}
               className="flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-800 outline-none transition-colors hover:bg-neutral-100 active:scale-95 dark:text-foreground dark:hover:bg-accent"
             >
               <MoreVerticalIcon className="size-5 stroke-[2]" />
@@ -348,20 +376,28 @@ export function PosNotificationsView({
             <DropdownMenuContent align="end" className="w-56 rounded-2xl p-1.5">
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-                  Aksi Notifikasi
+                  {t("Aksi Notifikasi", "Notification Actions")}
                 </DropdownMenuLabel>
                 <DropdownMenuItem
                   onClick={() => {
                     void notifyApp({
-                      title: "Notifikasi ZelloPOS",
-                      body: "Notifikasi perangkat aktif dan siap digunakan.",
+                      title: t("Notifikasi ZelloPOS", "ZelloPOS Notification"),
+                      body: t(
+                        "Notifikasi perangkat aktif dan siap digunakan.",
+                        "Device notifications are active and ready to use."
+                      ),
                       variant: "success",
                     }).then((sentNative) => {
                       if (sentNative) {
-                        toast.success("Notifikasi sistem dikirim")
+                        toast.success(
+                          t("Notifikasi sistem dikirim", "System notification sent")
+                        )
                       } else {
                         toast.warning(
-                          "Izin notifikasi perangkat belum aktif. Menampilkan notifikasi dalam aplikasi."
+                          t(
+                            "Izin notifikasi perangkat belum aktif. Menampilkan notifikasi dalam aplikasi.",
+                            "Device notification permission is not enabled. Showing in-app notification."
+                          )
                         )
                       }
                     })
@@ -369,48 +405,48 @@ export function PosNotificationsView({
                   className="rounded-xl py-2"
                 >
                   <BellIcon className="size-4 text-[#6FA800]" />
-                  <span>Tes Notifikasi</span>
+                  <span>{t("Tes Notifikasi", "Test Notification")}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={markAllRead}
                   className="rounded-xl py-2"
                 >
                   <CheckCheckIcon className="size-4 text-[#6FA800]" />
-                  <span>Tandai Semua Dibaca</span>
+                  <span>{t("Tandai Semua Dibaca", "Mark All as Read")}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={clearAll}
                   className="rounded-xl py-2 text-red-500 focus:text-red-600"
                 >
                   <Trash2Icon className="size-4" />
-                  <span>Hapus Semua</span>
+                  <span>{t("Hapus Semua", "Clear All")}</span>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-                  Tema Tampilan
+                  {t("Tema Tampilan", "Display Theme")}
                 </DropdownMenuLabel>
                 <DropdownMenuItem
                   onClick={() => setTheme("light")}
                   className="rounded-xl"
                 >
                   <SunIcon className="size-4" />
-                  <span>Mode Terang</span>
+                  <span>{t("Mode Terang", "Light Mode")}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setTheme("dark")}
                   className="rounded-xl"
                 >
                   <MoonIcon className="size-4" />
-                  <span>Mode Gelap</span>
+                  <span>{t("Mode Gelap", "Dark Mode")}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setTheme("system")}
                   className="rounded-xl"
                 >
                   <MonitorIcon className="size-4" />
-                  <span>Ikuti Sistem</span>
+                  <span>{t("Ikuti Sistem", "Follow System")}</span>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>
@@ -421,7 +457,7 @@ export function PosNotificationsView({
       {/* Segmented Tabs: Toko / Mailbox Akun */}
       <div
         role="tablist"
-        aria-label="Kategori notifikasi"
+        aria-label={t("Kategori notifikasi", "Notification categories")}
         className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#EEF1F4] p-1 dark:bg-muted"
       >
         <button
@@ -437,7 +473,7 @@ export function PosNotificationsView({
           )}
         >
           <StoreIcon className="size-4" />
-          <span>Toko</span>
+          <span>{t("Toko", "Store")}</span>
         </button>
 
         <button
@@ -453,7 +489,7 @@ export function PosNotificationsView({
           )}
         >
           <MailIcon className="size-4" />
-          <span>Mailbox Akun</span>
+          <span>{t("Mailbox Akun", "Account Mailbox")}</span>
         </button>
       </div>
 
@@ -461,10 +497,10 @@ export function PosNotificationsView({
       {activeTab === "toko" && (
         <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
           {[
-            { id: "all" as TokoFilter, label: "Semua" },
-            { id: "unread" as TokoFilter, label: "Belum Dibaca" },
-            { id: "low-stock" as TokoFilter, label: "Stok Tipis" },
-            { id: "void" as TokoFilter, label: "Void Kasir" },
+            { id: "all" as TokoFilter, label: t("Semua", "All") },
+            { id: "unread" as TokoFilter, label: t("Belum Dibaca", "Unread") },
+            { id: "low-stock" as TokoFilter, label: t("Stok Tipis", "Low Stock") },
+            { id: "void" as TokoFilter, label: t("Void Kasir", "Cashier Void") },
           ].map((chip) => {
             const isActive = tokoFilter === chip.id
             return (
@@ -493,10 +529,13 @@ export function PosNotificationsView({
             <BellOffIcon className="size-8 stroke-[1.75]" />
           </div>
           <p className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-            Tidak ada notifikasi
+            {t("Tidak ada notifikasi", "No notifications")}
           </p>
           <p className="mt-1 max-w-[260px] text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Semua peringatan dan pesan sudah terbaca atau dibersihkan.
+            {t(
+              "Semua peringatan dan pesan sudah terbaca atau dibersihkan.",
+              "All alerts and messages have been read or cleared."
+            )}
           </p>
         </div>
       ) : (

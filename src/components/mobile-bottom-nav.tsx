@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-app-lang"
 import { type PosMenuId } from "@/lib/pos-menu"
 import { cn } from "@/lib/utils"
 import {
@@ -9,12 +10,13 @@ import {
 
 const MAIN_NAV_ITEMS: {
   id: PosMenuId
-  label: string
+  labelId: string
+  labelEn: string
   icon: React.ComponentType<{ className?: string }>
 }[] = [
-  { id: "dashboard", label: "Home", icon: ChartPieIcon },
-  { id: "kasir", label: "Kasir", icon: ShoppingCartIcon },
-  { id: "transaksi", label: "Riwayat", icon: HistoryIcon },
+  { id: "dashboard", labelId: "Home", labelEn: "Home", icon: ChartPieIcon },
+  { id: "kasir", labelId: "Kasir", labelEn: "Cashier", icon: ShoppingCartIcon },
+  { id: "transaksi", labelId: "Riwayat", labelEn: "History", icon: HistoryIcon },
 ]
 
 export function MobileBottomNav({
@@ -24,17 +26,19 @@ export function MobileBottomNav({
   activeId: PosMenuId
   onSelect: (id: PosMenuId) => void
 }) {
+  const { t } = useI18n()
   const isMenuActive = activeId === "menu"
 
   return (
     <nav
-      aria-label="Navigasi bawah mobile"
+      aria-label={t("Navigasi bawah mobile", "Mobile bottom navigation")}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-5 pb-[calc(1.125rem+env(safe-area-inset-bottom))] md:hidden"
     >
       <div className="pointer-events-auto flex h-[68px] w-full max-w-[400px] items-center justify-between rounded-full bg-[#0E1011] px-3 shadow-[0_14px_34px_rgba(0,0,0,0.28)] ring-1 ring-white/[0.06]">
         {MAIN_NAV_ITEMS.map((item) => {
           const Icon = item.icon
           const isActive = activeId === item.id
+          const label = t(item.labelId, item.labelEn)
 
           return (
             <button
@@ -42,7 +46,7 @@ export function MobileBottomNav({
               type="button"
               onClick={() => onSelect(item.id)}
               aria-current={isActive ? "page" : undefined}
-              aria-label={item.label}
+              aria-label={label}
               className={cn(
                 "flex h-[46px] items-center justify-center gap-2 rounded-full transition-all duration-200 active:scale-95",
                 isActive
@@ -58,7 +62,7 @@ export function MobileBottomNav({
               />
               {isActive && (
                 <span className="text-[14px] font-semibold leading-none tracking-tight whitespace-nowrap">
-                  {item.label}
+                  {label}
                 </span>
               )}
             </button>
@@ -69,7 +73,7 @@ export function MobileBottomNav({
           type="button"
           onClick={() => onSelect("menu")}
           aria-current={isMenuActive ? "page" : undefined}
-          aria-label="Menu"
+          aria-label={t("Menu", "Menu")}
           className={cn(
             "flex h-[46px] items-center justify-center gap-2 rounded-full transition-all duration-200 active:scale-95",
             isMenuActive
@@ -85,7 +89,7 @@ export function MobileBottomNav({
           />
           {isMenuActive && (
             <span className="text-[14px] font-semibold leading-none tracking-tight whitespace-nowrap">
-              Menu
+              {t("Menu", "Menu")}
             </span>
           )}
         </button>

@@ -32,6 +32,7 @@ import {
   type RoundingMode,
   type TaxMode,
 } from "@/lib/pos-settings"
+import { useI18n } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 import {
   CameraIcon,
@@ -65,7 +66,30 @@ const PROVINCE_CITIES: Record<string, string[]> = Object.fromEntries(
 
 const PROVINCES = Object.keys(PROVINCE_CITIES)
 
+function dayDisplayLabel(
+  day: (typeof DAYS)[number],
+  t: (idText: string, enText: string) => string
+): string {
+  switch (day) {
+    case "Sen":
+      return t("Sen", "Mon")
+    case "Sel":
+      return t("Sel", "Tue")
+    case "Rab":
+      return t("Rab", "Wed")
+    case "Kam":
+      return t("Kam", "Thu")
+    case "Jum":
+      return t("Jum", "Fri")
+    case "Sab":
+      return t("Sab", "Sat")
+    case "Min":
+      return t("Min", "Sun")
+  }
+}
+
 function StoreLogoMark({ src }: { src?: string }) {
+  const { t } = useI18n()
   const [imgError, setImgError] = React.useState(false)
 
   React.useEffect(() => {
@@ -76,7 +100,7 @@ function StoreLogoMark({ src }: { src?: string }) {
     return (
       <CachedImage
         src={src}
-        alt="Logo toko"
+        alt={t("Logo toko", "Store logo")}
         loading="eager"
         onError={() => setImgError(true)}
         className="size-full object-cover"
@@ -128,6 +152,7 @@ export function PosSettingsView({
   onStoreDeleted?: () => void
   onBack?: () => void
 }) {
+  const { t } = useI18n()
   const [draft, setDraft] = React.useState<PosStoreSettings>(() =>
     normalizeSettings(settings)
   )
@@ -169,14 +194,18 @@ export function PosSettingsView({
     e.target.value = ""
     if (!file) return
     if (!file.type.startsWith("image/")) {
-      toast.error("File harus berupa gambar")
+      toast.error(t("File harus berupa gambar", "File must be an image"))
       return
     }
     if (file.size > 2 * 1024 * 1024) {
-      toast.error("Ukuran logo maksimal 2 MB")
+      toast.error(
+        t("Ukuran logo maksimal 2 MB", "Maximum logo size is 2 MB")
+      )
       return
     }
-    const toastId = toast.loading("Mengunggah logo toko...")
+    const toastId = toast.loading(
+      t("Mengunggah logo toko...", "Uploading store logo...")
+    )
     try {
       const uploaded = await uploadImageAsset({
         bucket: "store-assets",
@@ -186,12 +215,20 @@ export function PosSettingsView({
       setDraft((prev) => ({ ...prev, logo: uploaded.url }))
       toast.success(
         uploaded.uploadedToCloud
-          ? "Logo diunggah — tekan Simpan Perubahan"
-          : "Logo dimuat lokal — tekan Simpan Perubahan",
+          ? t(
+              "Logo diunggah — tekan Simpan Perubahan",
+              "Logo uploaded — tap Save Changes"
+            )
+          : t(
+              "Logo dimuat lokal — tekan Simpan Perubahan",
+              "Logo loaded locally — tap Save Changes"
+            ),
         { id: toastId }
       )
     } catch {
-      toast.error("Gagal memuat logo toko", { id: toastId })
+      toast.error(t("Gagal memuat logo toko", "Failed to load store logo"), {
+        id: toastId,
+      })
     }
   }
 
@@ -202,14 +239,18 @@ export function PosSettingsView({
     e.target.value = ""
     if (!file) return
     if (!file.type.startsWith("image/")) {
-      toast.error("File harus berupa gambar")
+      toast.error(t("File harus berupa gambar", "File must be an image"))
       return
     }
     if (file.size > 3 * 1024 * 1024) {
-      toast.error("Ukuran gambar QRIS maksimal 3 MB")
+      toast.error(
+        t("Ukuran gambar QRIS maksimal 3 MB", "Maximum QRIS image size is 3 MB")
+      )
       return
     }
-    const toastId = toast.loading("Mengunggah gambar QRIS...")
+    const toastId = toast.loading(
+      t("Mengunggah gambar QRIS...", "Uploading QRIS image...")
+    )
     try {
       const uploaded = await uploadImageAsset({
         bucket: "store-assets",
@@ -219,22 +260,38 @@ export function PosSettingsView({
       setDraft((prev) => ({ ...prev, qrisImage: uploaded.url }))
       toast.success(
         uploaded.uploadedToCloud
-          ? "Gambar QRIS diunggah — tekan Simpan Perubahan"
-          : "Gambar QRIS dimuat lokal — tekan Simpan Perubahan",
+          ? t(
+              "Gambar QRIS diunggah — tekan Simpan Perubahan",
+              "QRIS image uploaded — tap Save Changes"
+            )
+          : t(
+              "Gambar QRIS dimuat lokal — tekan Simpan Perubahan",
+              "QRIS image loaded locally — tap Save Changes"
+            ),
         { id: toastId }
       )
     } catch {
-      toast.error("Gagal memuat gambar QRIS", { id: toastId })
+      toast.error(
+        t("Gagal memuat gambar QRIS", "Failed to load QRIS image"),
+        { id: toastId }
+      )
     }
   }
 
   const handleSave = () => {
     if (!draft.storeName.trim()) {
-      toast.error("Nama toko tidak boleh kosong")
+      toast.error(
+        t("Nama toko tidak boleh kosong", "Store name cannot be empty")
+      )
       return
     }
     if (operatingDays.length === 0) {
-      toast.error("Pilih minimal 1 hari operasional buka")
+      toast.error(
+        t(
+          "Pilih minimal 1 hari operasional buka",
+          "Select at least 1 operating day"
+        )
+      )
       return
     }
     const next: PosStoreSettings = {
@@ -244,17 +301,19 @@ export function PosSettingsView({
       address: draft.address.trim(),
     }
     onSaveSettings(next)
-    toast.success("Informasi toko berhasil disimpan")
+    toast.success(
+      t("Informasi toko berhasil disimpan", "Store information saved")
+    )
   }
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-8 lg:px-6">
       <PageAppBar
-        title="Informasi Toko"
+        title={t("Informasi Toko", "Store Information")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
-        backAriaLabel="Kembali"
+        backAriaLabel={t("Kembali", "Back")}
       />
 
       {/* Card 1: Identitas & Logo Toko */}
@@ -264,13 +323,18 @@ export function PosSettingsView({
           onClick={() => {
             void ensureAndroidPermission("storage").then((ok) => {
               if (!ok) {
-                toast.error("Izin akses media/penyimpanan belum diberikan.")
+                toast.error(
+                  t(
+                    "Izin akses media/penyimpanan belum diberikan.",
+                    "Media/storage permission has not been granted."
+                  )
+                )
                 return
               }
               fileInputRef.current?.click()
             })
           }}
-          aria-label="Ubah logo toko"
+          aria-label={t("Ubah logo toko", "Change store logo")}
           className="relative flex size-[68px] shrink-0 items-center justify-center overflow-hidden rounded-[18px] bg-[#0B0D12] shadow-sm transition-transform active:scale-95"
         >
           <StoreLogoMark src={draft.logo} />
@@ -289,7 +353,7 @@ export function PosSettingsView({
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-            {draft.storeName.trim() || "Nama Toko"}
+            {draft.storeName.trim() || t("Nama Toko", "Store Name")}
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-[10.5px] font-bold tracking-[0.06em] text-neutral-600 uppercase dark:border-border dark:bg-muted dark:text-muted-foreground">
@@ -299,17 +363,22 @@ export function PosSettingsView({
             <button
               type="button"
               onClick={() => {
-            void ensureAndroidPermission("storage").then((ok) => {
-              if (!ok) {
-                toast.error("Izin akses media/penyimpanan belum diberikan.")
-                return
-              }
-              fileInputRef.current?.click()
-            })
-          }}
+                void ensureAndroidPermission("storage").then((ok) => {
+                  if (!ok) {
+                    toast.error(
+                      t(
+                        "Izin akses media/penyimpanan belum diberikan.",
+                        "Media/storage permission has not been granted."
+                      )
+                    )
+                    return
+                  }
+                  fileInputRef.current?.click()
+                })
+              }}
               className="text-[12.5px] font-bold text-[#2563EB] transition-colors hover:underline dark:text-blue-400"
             >
-              Ubah Logo
+              {t("Ubah Logo", "Change Logo")}
             </button>
           </div>
         </div>
@@ -320,7 +389,7 @@ export function PosSettingsView({
         <div className="flex items-center gap-2">
           <InfoIcon className="size-4.5 text-neutral-800 stroke-[2] dark:text-foreground" />
           <h2 className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-            Detail Informasi Toko
+            {t("Detail Informasi Toko", "Store Details")}
           </h2>
         </div>
 
@@ -331,7 +400,7 @@ export function PosSettingsView({
               htmlFor="store-name"
               className="text-[12.5px] font-bold text-neutral-800 dark:text-foreground"
             >
-              Nama Toko
+              {t("Nama Toko", "Store Name")}
             </Label>
             <div className="relative">
               <StoreIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
@@ -341,7 +410,7 @@ export function PosSettingsView({
                 onChange={(e) =>
                   setDraft((prev) => ({ ...prev, storeName: e.target.value }))
                 }
-                placeholder="Nama toko Anda"
+                placeholder={t("Nama toko Anda", "Your store name")}
                 className="h-11 rounded-[14px] border-neutral-200/80 bg-white pl-10 text-sm dark:border-border dark:bg-background"
               />
             </div>
@@ -353,7 +422,7 @@ export function PosSettingsView({
               htmlFor="store-phone"
               className="text-[12.5px] font-bold text-neutral-800 dark:text-foreground"
             >
-              Nomor Telepon / WhatsApp
+              {t("Nomor Telepon / WhatsApp", "Phone / WhatsApp Number")}
             </Label>
             <div className="relative">
               <PhoneIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400" />
@@ -375,7 +444,7 @@ export function PosSettingsView({
               htmlFor="store-address"
               className="text-[12.5px] font-bold text-neutral-800 dark:text-foreground"
             >
-              Alamat Lengkap
+              {t("Alamat Lengkap", "Full Address")}
             </Label>
             <div className="relative">
               <MapPinIcon className="pointer-events-none absolute top-3.5 left-3.5 size-4 text-neutral-400" />
@@ -386,7 +455,10 @@ export function PosSettingsView({
                 onChange={(e) =>
                   setDraft((prev) => ({ ...prev, address: e.target.value }))
                 }
-                placeholder="Jalan, nomor, kelurahan..."
+                placeholder={t(
+                  "Jalan, nomor, kelurahan...",
+                  "Street, number, district..."
+                )}
                 className="flex w-full resize-none rounded-[14px] border border-neutral-200/80 bg-white py-2.5 pr-3.5 pl-10 text-sm leading-relaxed text-neutral-950 outline-none placeholder:text-neutral-400 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:border-border dark:bg-background dark:text-foreground"
               />
             </div>
@@ -395,7 +467,7 @@ export function PosSettingsView({
           {/* Provinsi */}
           <div className="space-y-1.5">
             <Label className="text-[12.5px] font-bold text-neutral-800 dark:text-foreground">
-              Provinsi
+              {t("Provinsi", "Province")}
             </Label>
             <div className="relative">
               <MapIcon className="pointer-events-none absolute top-1/2 left-3.5 z-10 size-4 -translate-y-1/2 text-neutral-400" />
@@ -428,7 +500,7 @@ export function PosSettingsView({
           {/* Kota / Kabupaten */}
           <div className="space-y-1.5">
             <Label className="text-[12.5px] font-bold text-neutral-800 dark:text-foreground">
-              Kota / Kabupaten
+              {t("Kota / Kabupaten", "City / Regency")}
             </Label>
             <div className="relative">
               <MapPinIcon className="pointer-events-none absolute top-1/2 left-3.5 z-10 size-4 -translate-y-1/2 text-neutral-400" />
@@ -461,22 +533,25 @@ export function PosSettingsView({
             <div className="flex items-center gap-2">
               <ClockIcon className="size-4.5 text-neutral-800 stroke-[2] dark:text-foreground" />
               <h2 className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                Jadwal &amp; Jam Operasional
+                {t("Jadwal & Jam Operasional", "Operating Days & Hours")}
               </h2>
             </div>
             <span className="shrink-0 rounded-full bg-[#EEF9CE] px-2.5 py-0.5 text-[11px] font-bold text-[#3F6212] tabular-nums dark:bg-lime-500/20 dark:text-lime-300">
-              {operatingDays.length}/7 Hari
+              {operatingDays.length}/7 {t("Hari", "Days")}
             </span>
           </div>
           <p className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Jadwal buka toko untuk operasional dan laporan penjualan
+            {t(
+              "Jadwal buka toko untuk operasional dan laporan penjualan",
+              "Store opening schedule for operations and sales reports"
+            )}
           </p>
         </div>
 
         {/* Hari Operasional Buka */}
         <div className="space-y-2">
           <p className="text-[12.5px] font-bold text-neutral-800 dark:text-foreground">
-            Hari Operasional Buka
+            {t("Hari Operasional Buka", "Operating Days")}
           </p>
           <div className="grid grid-cols-7 gap-1.5">
             {DAYS.map((day) => {
@@ -494,7 +569,7 @@ export function PosSettingsView({
                       : "border border-neutral-200/80 bg-neutral-50 text-neutral-500 hover:bg-neutral-100 dark:border-border dark:bg-muted/50 dark:text-muted-foreground"
                   )}
                 >
-                  {day}
+                  {dayDisplayLabel(day, t)}
                 </button>
               )
             })}
@@ -504,12 +579,12 @@ export function PosSettingsView({
         {/* Jam Operasional Harian */}
         <div className="space-y-2">
           <p className="text-[12.5px] font-bold text-neutral-800 dark:text-foreground">
-            Jam Operasional Harian
+            {t("Jam Operasional Harian", "Daily Operating Hours")}
           </p>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <span className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Buka Pukul
+                {t("Buka Pukul", "Opens At")}
               </span>
               <Select
                 value={draft.openTime ?? "08:00"}
@@ -521,9 +596,9 @@ export function PosSettingsView({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {TIME_OPTIONS.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t}
+                  {TIME_OPTIONS.map((timeOpt) => (
+                    <SelectItem key={timeOpt} value={timeOpt}>
+                      {timeOpt}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -532,7 +607,7 @@ export function PosSettingsView({
 
             <div className="space-y-1">
               <span className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Tutup Pukul
+                {t("Tutup Pukul", "Closes At")}
               </span>
               <Select
                 value={draft.closeTime ?? "21:00"}
@@ -544,9 +619,9 @@ export function PosSettingsView({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {TIME_OPTIONS.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t}
+                  {TIME_OPTIONS.map((timeOpt) => (
+                    <SelectItem key={timeOpt} value={timeOpt}>
+                      {timeOpt}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -560,10 +635,13 @@ export function PosSettingsView({
       <div className="space-y-4 rounded-[22px] border border-neutral-100 bg-white p-5 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
         <div>
           <h2 className="text-[15.5px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-            Pajak &amp; Preferensi Kasir
+            {t("Pajak & Preferensi Kasir", "Tax & Cashier Preferences")}
           </h2>
           <p className="mt-0.5 text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Tarif PPN, pembulatan total, dan perilaku otomatis di layar kasir
+            {t(
+              "Tarif PPN, pembulatan total, dan perilaku otomatis di layar kasir",
+              "VAT rate, total rounding, and automatic cashier behavior"
+            )}
           </p>
         </div>
 
@@ -571,10 +649,13 @@ export function PosSettingsView({
           <label className="flex cursor-pointer items-center justify-between gap-3">
             <div>
               <p className="text-[13px] font-bold text-neutral-900 dark:text-foreground">
-                Aktifkan Pajak (PPN)
+                {t("Aktifkan Pajak (PPN)", "Enable Tax (VAT)")}
               </p>
               <p className="text-[11.5px] text-neutral-500">
-                Terapkan pajak otomatis pada transaksi kasir baru
+                {t(
+                  "Terapkan pajak otomatis pada transaksi kasir baru",
+                  "Automatically apply tax to new cashier transactions"
+                )}
               </p>
             </div>
             <Checkbox
@@ -589,7 +670,7 @@ export function PosSettingsView({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="store-tax-rate" className="text-[12px] font-bold">
-                  Tarif Pajak (%)
+                  {t("Tarif Pajak (%)", "Tax Rate (%)")}
                 </Label>
                 <Input
                   id="store-tax-rate"
@@ -608,7 +689,9 @@ export function PosSettingsView({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-[12px] font-bold">Mode Pajak</Label>
+                <Label className="text-[12px] font-bold">
+                  {t("Mode Pajak", "Tax Mode")}
+                </Label>
                 <Select
                   value={draft.taxMode}
                   onValueChange={(val) => {
@@ -621,8 +704,12 @@ export function PosSettingsView({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="exclusive">Eksklusif (ditambah)</SelectItem>
-                    <SelectItem value="inclusive">Inklusif (termasuk)</SelectItem>
+                    <SelectItem value="exclusive">
+                      {t("Eksklusif (ditambah)", "Exclusive (added)")}
+                    </SelectItem>
+                    <SelectItem value="inclusive">
+                      {t("Inklusif (termasuk)", "Inclusive (included)")}
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -630,7 +717,9 @@ export function PosSettingsView({
           )}
 
           <div className="space-y-1.5">
-            <Label className="text-[12px] font-bold">Pembulatan Total</Label>
+            <Label className="text-[12px] font-bold">
+              {t("Pembulatan Total", "Total Rounding")}
+            </Label>
             <Select
               value={draft.roundingMode}
               onValueChange={(val) => {
@@ -651,17 +740,28 @@ export function PosSettingsView({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">Tanpa pembulatan</SelectItem>
-                <SelectItem value="100">Kelipatan Rp 100</SelectItem>
-                <SelectItem value="500">Kelipatan Rp 500</SelectItem>
-                <SelectItem value="1000">Kelipatan Rp 1.000</SelectItem>
+                <SelectItem value="none">
+                  {t("Tanpa pembulatan", "No rounding")}
+                </SelectItem>
+                <SelectItem value="100">
+                  {t("Kelipatan Rp 100", "Nearest Rp 100")}
+                </SelectItem>
+                <SelectItem value="500">
+                  {t("Kelipatan Rp 500", "Nearest Rp 500")}
+                </SelectItem>
+                <SelectItem value="1000">
+                  {t("Kelipatan Rp 1.000", "Nearest Rp 1,000")}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <label className="flex cursor-pointer items-center justify-between gap-3">
             <span className="text-[13px] font-semibold text-neutral-800 dark:text-foreground">
-              Cetak struk otomatis setelah bayar
+              {t(
+                "Cetak struk otomatis setelah bayar",
+                "Auto-print receipt after payment"
+              )}
             </span>
             <Checkbox
               checked={draft.autoPrintReceipt}
@@ -673,7 +773,10 @@ export function PosSettingsView({
 
           <label className="flex cursor-pointer items-center justify-between gap-3">
             <span className="text-[13px] font-semibold text-neutral-800 dark:text-foreground">
-              Izinkan jual saat stok habis (Overstock)
+              {t(
+                "Izinkan jual saat stok habis (Overstock)",
+                "Allow selling when out of stock (Overstock)"
+              )}
             </span>
             <Checkbox
               checked={draft.allowOverstock}
@@ -694,10 +797,13 @@ export function PosSettingsView({
             </div>
             <div>
               <h2 className="text-[14.5px] font-extrabold text-neutral-950 dark:text-foreground">
-                Kode QRIS Pembayaran
+                {t("Kode QRIS Pembayaran", "QRIS Payment Code")}
               </h2>
               <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                Ditampilkan otomatis saat kasir memilih metode QRIS
+                {t(
+                  "Ditampilkan otomatis saat kasir memilih metode QRIS",
+                  "Shown automatically when cashier selects QRIS"
+                )}
               </p>
             </div>
           </div>
@@ -717,7 +823,7 @@ export function PosSettingsView({
               <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white p-2 shadow-2xs">
                 <CachedImage
                   src={draft.qrisImage}
-                  alt="Gambar QRIS Toko"
+                  alt={t("Gambar QRIS Toko", "Store QRIS Image")}
                   className="max-h-56 w-auto object-contain"
                 />
               </div>
@@ -727,7 +833,12 @@ export function PosSettingsView({
                   onClick={async () => {
                     const ok = await ensureAndroidPermission("storage")
                     if (!ok) {
-                      toast.error("Izin akses galeri/media diperlukan.")
+                      toast.error(
+                        t(
+                          "Izin akses galeri/media diperlukan.",
+                          "Gallery/media permission is required."
+                        )
+                      )
                       return
                     }
                     qrisInputRef.current?.click()
@@ -735,12 +846,12 @@ export function PosSettingsView({
                   className="flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground"
                 >
                   <CameraIcon className="size-4 stroke-[2]" />
-                  <span>Ganti QRIS</span>
+                  <span>{t("Ganti QRIS", "Change QRIS")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setDraft((prev) => ({ ...prev, qrisImage: "" }))}
-                  aria-label="Hapus gambar QRIS"
+                  aria-label={t("Hapus gambar QRIS", "Delete QRIS image")}
                   className="flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
                 >
                   <Trash2Icon className="size-4 stroke-[2]" />
@@ -753,7 +864,12 @@ export function PosSettingsView({
               onClick={async () => {
                 const ok = await ensureAndroidPermission("storage")
                 if (!ok) {
-                  toast.error("Izin akses galeri/media diperlukan.")
+                  toast.error(
+                    t(
+                      "Izin akses galeri/media diperlukan.",
+                      "Gallery/media permission is required."
+                    )
+                  )
                   return
                 }
                 qrisInputRef.current?.click()
@@ -765,10 +881,13 @@ export function PosSettingsView({
               </div>
               <div>
                 <p className="text-[13.5px] font-bold text-neutral-900 dark:text-foreground">
-                  Upload Gambar QRIS
+                  {t("Upload Gambar QRIS", "Upload QRIS Image")}
                 </p>
                 <p className="mt-0.5 text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-                  Format PNG/JPG, maksimal 3 MB
+                  {t(
+                    "Format PNG/JPG, maksimal 3 MB",
+                    "PNG/JPG format, max 3 MB"
+                  )}
                 </p>
               </div>
             </button>
@@ -784,10 +903,13 @@ export function PosSettingsView({
           </div>
           <div className="min-w-0">
             <p className="truncate text-[14px] font-extrabold text-[#DC2626] dark:text-red-400">
-              Hapus Toko Ini
+              {t("Hapus Toko Ini", "Delete This Store")}
             </p>
             <p className="truncate text-[12px] font-medium text-red-500/90 dark:text-red-300/80">
-              Hapus toko dan sembunyikan dari staf
+              {t(
+                "Hapus toko dan sembunyikan dari staf",
+                "Delete store and hide it from staff"
+              )}
             </p>
           </div>
         </div>
@@ -796,7 +918,7 @@ export function PosSettingsView({
           onClick={() => setConfirmDeleteOpen(true)}
           className="h-9 shrink-0 rounded-[11px] bg-[#EF4444] px-4 text-[13px] font-bold text-white shadow-sm transition-colors hover:bg-[#DC2626] active:scale-95"
         >
-          Hapus
+          {t("Hapus", "Delete")}
         </button>
       </div>
 
@@ -813,7 +935,7 @@ export function PosSettingsView({
         )}
       >
         <SaveIcon className="size-4 stroke-[2.2]" />
-        <span>Simpan Perubahan</span>
+        <span>{t("Simpan Perubahan", "Save Changes")}</span>
       </button>
 
       {/* Konfirmasi Hapus Toko */}
@@ -821,14 +943,14 @@ export function PosSettingsView({
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
           <DrawerHeader className="px-5 pt-4 pb-2 text-left">
             <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Hapus Toko Ini?
+              {t("Hapus Toko Ini?", "Delete This Store?")}
             </DrawerTitle>
             <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
-              Tindakan ini akan menyembunyikan toko{" "}
+              {t("Tindakan ini akan menyembunyikan toko ", "This action will hide store ")}
               <span className="font-bold text-neutral-900 dark:text-foreground">
-                {draft.storeName || "ini"}
+                {draft.storeName || t("ini", "this store")}
               </span>{" "}
-              dari daftar staf.
+              {t("dari daftar staf.", "from the staff list.")}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-row gap-2.5 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -841,7 +963,7 @@ export function PosSettingsView({
                 />
               }
             >
-              Batal
+              {t("Batal", "Cancel")}
             </DrawerClose>
             <Button
               type="button"
@@ -851,11 +973,18 @@ export function PosSettingsView({
                 try {
                   const res = await softDeleteStoreInSupabase(storeId)
                   if (res.error) {
-                    toast.error(`Gagal menghapus toko: ${res.error}`)
+                    toast.error(
+                      t(
+                        `Gagal menghapus toko: ${res.error}`,
+                        `Failed to delete store: ${res.error}`
+                      )
+                    )
                     return
                   }
                   setConfirmDeleteOpen(false)
-                  toast.success("Toko berhasil dihapus")
+                  toast.success(
+                    t("Toko berhasil dihapus", "Store deleted successfully")
+                  )
                   onStoreDeleted?.()
                 } finally {
                   setDeletingStore(false)
@@ -863,7 +992,9 @@ export function PosSettingsView({
               }}
               className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
             >
-              {deletingStore ? "Menghapus..." : "Ya, Hapus"}
+              {deletingStore
+                ? t("Menghapus...", "Deleting...")
+                : t("Ya, Hapus", "Yes, Delete")}
             </Button>
           </DrawerFooter>
         </DrawerContent>

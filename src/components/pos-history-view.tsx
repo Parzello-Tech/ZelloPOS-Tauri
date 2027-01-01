@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { formatRupiah, type PosProduct } from "@/lib/pos-catalog"
+import { useI18n } from "@/hooks/use-app-lang"
 import { type PosHardwareSettings } from "@/lib/pos-hardware"
 import {
   DEFAULT_RECEIPT_SETTINGS,
@@ -149,6 +150,7 @@ function ReceiptBrandMark({
   logoUrl?: string | null
   storeName?: string
 }) {
+  const { t } = useI18n()
   const [imgError, setImgError] = React.useState(false)
 
   React.useEffect(() => {
@@ -159,7 +161,7 @@ function ReceiptBrandMark({
     return (
       <CachedImage
         src={logoUrl}
-        alt={storeName || "Logo Toko"}
+        alt={storeName || t("Logo Toko", "Store Logo")}
         loading="eager"
         onError={() => setImgError(true)}
         className={cn(
@@ -239,6 +241,24 @@ export function PosHistoryView({
   initialReceiptOpen?: boolean
   onViewStateChange?: (txId: string | null, receiptOpen: boolean) => void
 }) {
+  const { t, locale } = useI18n()
+  const getMethodLabel = (method: string) =>
+    method === "Tunai"
+      ? t("Tunai", "Cash")
+      : method === "Kartu"
+        ? t("Kartu", "Card")
+        : method === "Semua"
+          ? t("Semua", "All")
+          : method
+  const getStatusLabel = (status: TransactionRecord["status"]) =>
+    status === "BERHASIL"
+      ? t("Berhasil", "Success")
+      : status === "PENDING"
+        ? t("Pending", "Pending")
+        : status === "REFUND"
+          ? t("Refund", "Refund")
+          : t("Void", "Void")
+
   const [localTxLimit, setLocalTxLimit] = React.useState(300)
   const [dbTransactions, setDbTransactions] = React.useState<
     TransactionRecord[]
@@ -302,13 +322,13 @@ export function PosHistoryView({
       const dt = new Date(createdAtIso)
       const dateKey = dt.toISOString().slice(0, 10)
       const dateLabel = dt
-        .toLocaleDateString("en-GB", {
+        .toLocaleDateString(locale, {
           day: "2-digit",
           month: "short",
           year: "numeric",
         })
         .toUpperCase()
-      const time = dt.toLocaleTimeString("id-ID", {
+      const time = dt.toLocaleTimeString(locale, {
         hour: "2-digit",
         minute: "2-digit",
       })
@@ -319,8 +339,8 @@ export function PosHistoryView({
             ? "PENDING"
             : "BERHASIL"
       const cashierName = transaction.cashier_id
-        ? (userNameById.get(transaction.cashier_id) ?? "Kasir")
-        : "Kasir"
+        ? (userNameById.get(transaction.cashier_id) ?? t("Kasir", "Cashier"))
+        : t("Kasir", "Cashier")
       const amount = Number(transaction.total_amount || 0)
       return {
         id:
@@ -349,7 +369,7 @@ export function PosHistoryView({
       }
     })
     setDbTransactions(mapped)
-  }, [storeId, userNameById, localTxLimit])
+  }, [storeId, userNameById, localTxLimit, locale, t])
 
   React.useEffect(() => {
     if (!isActive) return
@@ -402,16 +422,27 @@ export function PosHistoryView({
       setHasMoreOlder(res.hasMore)
 
       if (res.error) {
-        toast.error(`Gagal memuat arsip: ${res.error}`)
+        toast.error(t(`Gagal memuat arsip: ${res.error}`, `Failed to load archive: ${res.error}`))
       } else if (res.cancelled) {
         toast.info(
-          `Dijeda. ${res.pulledTotal.toLocaleString("id-ID")} transaksi sudah tersimpan & bisa dilanjutkan kapan saja.`
+          t(
+            `Dijeda. ${res.pulledTotal.toLocaleString(locale)} transaksi sudah tersimpan & bisa dilanjutkan kapan saja.`,
+            `Paused. ${res.pulledTotal.toLocaleString(locale)} transactions saved & can be resumed anytime.`
+          )
         )
       } else if (res.pulledTotal === 0) {
-        toast.info("Tidak ada transaksi lebih lama pada rentang ini.")
+        toast.info(
+          t(
+            "Tidak ada transaksi lebih lama pada rentang ini.",
+            "No older transactions found in this range."
+          )
+        )
       } else {
         toast.success(
-          `${res.pulledTotal.toLocaleString("id-ID")} transaksi lama tersimpan di lokal.`
+          t(
+            `${res.pulledTotal.toLocaleString(locale)} transaksi lama tersimpan di lokal.`,
+            `${res.pulledTotal.toLocaleString(locale)} older transactions saved locally.`
+          )
         )
       }
     } finally {
@@ -465,7 +496,12 @@ export function PosHistoryView({
         prev && prev.uuid === tx.uuid ? { ...prev, status: "VOID" } : prev
       )
       invalidateAnalyticsCache(storeId)
-      toast.success(`Transaksi ${tx.id} dibatalkan (Void)`)
+      toast.success(
+        t(
+          `Transaksi ${tx.id} dibatalkan (Void)`,
+          `Transaction ${tx.id} cancelled (Void)`
+        )
+      )
     } finally {
       setVoidingTx(false)
     }
@@ -582,16 +618,16 @@ export function PosHistoryView({
         )
         toast.success(
           nextUrl
-            ? "Bukti transfer berhasil disimpan"
-            : "Bukti transfer dihapus"
+            ? t("Bukti transfer berhasil disimpan", "Transfer proof saved successfully")
+            : t("Bukti transfer dihapus", "Transfer proof deleted")
         )
       } catch {
-        toast.error("Gagal menyimpan bukti transfer")
+        toast.error(t("Gagal menyimpan bukti transfer", "Failed to save transfer proof"))
       } finally {
         setSavingProof(false)
       }
     },
-    [selectedTx, storeId]
+    [selectedTx, storeId, t]
   )
 
   const handleProofFileChange = React.useCallback(
@@ -600,7 +636,12 @@ export function PosHistoryView({
       e.target.value = ""
       if (!file) return
       if (!file.type.startsWith("image/")) {
-        toast.error("File bukti transfer harus berupa gambar")
+        toast.error(
+          t(
+            "File bukti transfer harus berupa gambar",
+            "Transfer proof file must be an image"
+          )
+        )
         return
       }
       try {
@@ -610,10 +651,15 @@ export function PosHistoryView({
         })
         await handleSaveTransferProof(compressed)
       } catch {
-        toast.error("Gagal memproses foto bukti transfer")
+        toast.error(
+          t(
+            "Gagal memproses foto bukti transfer",
+            "Failed to process transfer proof photo"
+          )
+        )
       }
     },
-    [handleSaveTransferProof]
+    [handleSaveTransferProof, t]
   )
 
   const handledInitialTxIdRef = React.useRef<string | null>(null)
@@ -705,7 +751,7 @@ export function PosHistoryView({
       await navigator.clipboard.writeText(text)
       toast.success(label)
     } catch {
-      toast.error("Gagal menyalin teks")
+      toast.error(t("Gagal menyalin teks", "Failed to copy text"))
     }
   }
 
@@ -793,17 +839,17 @@ export function PosHistoryView({
   const analytics = React.useMemo(() => {
     const subtitle =
       analyticsPeriod === "hari_ini"
-        ? "HARIAN"
+        ? t("HARIAN", "DAILY")
         : analyticsPeriod === "minggu_ini"
-          ? "MINGGUAN"
+          ? t("MINGGUAN", "WEEKLY")
           : analyticsPeriod === "bulan_ini"
-            ? "30 HARI TERAKHIR"
-            : "KESELURUHAN"
+            ? t("30 HARI TERAKHIR", "LAST 30 DAYS")
+            : t("KESELURUHAN", "ALL TIME")
 
     if (rpcAnalytics) {
       return {
-        subtitle: `${subtitle} • ${rpcAnalytics.total_transactions.toLocaleString("id-ID")} TRANSAKSI`,
-        sourceLabel: "Cloud RPC" as const,
+        subtitle: `${subtitle} • ${rpcAnalytics.total_transactions.toLocaleString(locale)} ${t("TRANSAKSI", "TRANSACTIONS")}`,
+        sourceLabel: t("Cloud RPC", "Cloud RPC"),
         points: rpcAnalytics.series.map((row) => ({
           label: formatReportBucketLabel(row.bucket, rpcAnalytics.bucket),
           value: row.net_total,
@@ -820,18 +866,18 @@ export function PosHistoryView({
       const label =
         analyticsPeriod === "hari_ini"
           ? `${String(dt.getHours()).padStart(2, "0")}:00`
-          : dt.toLocaleDateString("id-ID", { day: "2-digit", month: "short" })
+          : dt.toLocaleDateString(locale, { day: "2-digit", month: "short" })
       buckets.set(label, (buckets.get(label) ?? 0) + tx.amount)
     }
     return {
-      subtitle: `${subtitle} • ${sortedAsc.length.toLocaleString("id-ID")} TRANSAKSI`,
-      sourceLabel: "Data Lokal" as const,
+      subtitle: `${subtitle} • ${sortedAsc.length.toLocaleString(locale)} ${t("TRANSAKSI", "TRANSACTIONS")}`,
+      sourceLabel: t("Data Lokal", "Local Data"),
       points: Array.from(buckets.entries()).map(([label, value]) => ({
         label,
         value,
       })),
     }
-  }, [analyticsFilteredTxs, analyticsPeriod, rpcAnalytics])
+  }, [analyticsFilteredTxs, analyticsPeriod, rpcAnalytics, t, locale])
 
   const topProducts = React.useMemo(() => {
     const prodById = new Map(products.map((p) => [p.id, p]))
@@ -891,22 +937,22 @@ export function PosHistoryView({
     const receiptText = [
       displayStore,
       receiptSettings.showAddress ? receiptSettings.storeAddress : "",
-      receiptSettings.showPhone ? `Telp: ${receiptSettings.storePhone}` : "",
+      receiptSettings.showPhone ? `${t("Telp", "Phone")}: ${receiptSettings.storePhone}` : "",
       receiptSettings.showHeaderMessage ? receiptSettings.headerMessage : "",
       "------------------------",
-      `No. Transaksi: ${displayTxNo}`,
-      `Tanggal: ${selectedTx.dateLabel}, ${selectedTx.time}`,
-      receiptSettings.showCashier ? `Kasir: ${selectedTx.cashier}` : "",
-      receiptSettings.showPaymentMethod ? `Metode: ${selectedTx.method}` : "",
+      `${t("No. Transaksi", "Transaction No.")}: ${displayTxNo}`,
+      `${t("Tanggal", "Date")}: ${selectedTx.dateLabel}, ${selectedTx.time}`,
+      receiptSettings.showCashier ? `${t("Kasir", "Cashier")}: ${selectedTx.cashier}` : "",
+      receiptSettings.showPaymentMethod ? `${t("Metode", "Method")}: ${getMethodLabel(selectedTx.method)}` : "",
       "------------------------",
       ...selectedTx.items.map(
         (item) =>
           `${item.name}\n${item.qty} x ${formatRupiah(item.price)}  ${formatRupiah(item.qty * item.price)}`
       ),
       "------------------------",
-      `Total Belanja: ${formatRupiah(selectedTx.amount)}`,
-      `Bayar: ${formatRupiah(selectedTx.cashPaid)}`,
-      `Kembalian: ${formatRupiah(selectedTx.changeAmount)}`,
+      `${t("Total Belanja", "Total")}: ${formatRupiah(selectedTx.amount)}`,
+      `${t("Bayar", "Paid")}: ${formatRupiah(selectedTx.cashPaid)}`,
+      `${t("Kembalian", "Change")}: ${formatRupiah(selectedTx.changeAmount)}`,
       receiptSettings.showQrCode ? receiptUrl : "",
       receiptSettings.freeSection.trim(),
       receiptSettings.website.trim(),
@@ -918,7 +964,12 @@ export function PosHistoryView({
 
     const handlePrintDigitalReceipt = async () => {
       if (!isTauri() || !hardware) {
-        toast.info("Cetak langsung tersedia saat dijalankan di aplikasi Tauri.")
+        toast.info(
+          t(
+            "Cetak langsung tersedia saat dijalankan di aplikasi Tauri.",
+            "Direct printing is available when running in the Tauri app."
+          )
+        )
         return
       }
       setPrintingReceipt(true)
@@ -930,15 +981,24 @@ export function PosHistoryView({
             autoCut: hardware.autoCut,
             text: receiptText,
           })
-          toast.success(`Struk ${selectedTx.id} dicetak`)
+          toast.success(
+            t(`Struk ${selectedTx.id} dicetak`, `Receipt ${selectedTx.id} printed`)
+          )
         } else if (hardware.printerConnection === "USB") {
           await invoke("print_raw_system", {
             printerName: hardware.printerNameOrPort,
             text: receiptText,
           })
-          toast.success(`Struk ${selectedTx.id} dicetak`)
+          toast.success(
+            t(`Struk ${selectedTx.id} dicetak`, `Receipt ${selectedTx.id} printed`)
+          )
         } else {
-          toast.info("Bluetooth SPP membutuhkan plugin native Android.")
+          toast.info(
+            t(
+              "Bluetooth SPP membutuhkan plugin native Android.",
+              "Bluetooth SPP requires the native Android plugin."
+            )
+          )
         }
       } catch (err) {
         toast.error(
@@ -946,7 +1006,7 @@ export function PosHistoryView({
             ? err
             : err instanceof Error
               ? err.message
-              : "Gagal mencetak struk"
+              : t("Gagal mencetak struk", "Failed to print receipt")
         )
       } finally {
         setPrintingReceipt(false)
@@ -957,7 +1017,7 @@ export function PosHistoryView({
       if (navigator.share) {
         try {
           await navigator.share({
-            title: `Struk ${selectedTx.id}`,
+            title: `${t("Struk", "Receipt")} ${selectedTx.id}`,
             text: receiptText,
           })
           return
@@ -965,7 +1025,10 @@ export function PosHistoryView({
           return
         }
       }
-      await copyText(receiptText, "Teks struk disalin untuk dibagikan")
+      await copyText(
+        receiptText,
+        t("Teks struk disalin untuk dibagikan", "Receipt text copied to share")
+      )
     }
 
     const handleSaveReceiptImage = async () => {
@@ -990,7 +1053,7 @@ export function PosHistoryView({
       if (receiptSettings.showPhone && receiptSettings.storePhone) {
         ctx.fillStyle = "#525252"
         ctx.font = "500 18px system-ui, -apple-system, sans-serif"
-        ctx.fillText(`Telp: ${receiptSettings.storePhone}`, width / 2, y)
+        ctx.fillText(`${t("Telp", "Phone")}: ${receiptSettings.storePhone}`, width / 2, y)
         y += 30
       }
 
@@ -1006,7 +1069,7 @@ export function PosHistoryView({
       ctx.font = "600 19px system-ui, -apple-system, sans-serif"
       ctx.textAlign = "left"
       ctx.fillStyle = "#737373"
-      ctx.fillText("No. Transaksi", 40, y)
+      ctx.fillText(t("No. Transaksi", "Transaction No."), 40, y)
       ctx.textAlign = "right"
       ctx.fillStyle = "#0A0A0A"
       ctx.fillText(selectedTx.id, width - 40, y)
@@ -1014,7 +1077,7 @@ export function PosHistoryView({
 
       ctx.textAlign = "left"
       ctx.fillStyle = "#737373"
-      ctx.fillText("Tanggal", 40, y)
+      ctx.fillText(t("Tanggal", "Date"), 40, y)
       ctx.textAlign = "right"
       ctx.fillStyle = "#0A0A0A"
       ctx.fillText(`${selectedTx.dateLabel}, ${selectedTx.time}`, width - 40, y)
@@ -1046,7 +1109,7 @@ export function PosHistoryView({
       ctx.textAlign = "left"
       ctx.fillStyle = "#0A0A0A"
       ctx.font = "800 22px system-ui, -apple-system, sans-serif"
-      ctx.fillText("Total Belanja", 40, y)
+      ctx.fillText(t("Total Belanja", "Total"), 40, y)
       ctx.textAlign = "right"
       ctx.fillText(formatRupiah(selectedTx.amount), width - 40, y)
       y += 48
@@ -1067,23 +1130,23 @@ export function PosHistoryView({
       const blob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob((res) => {
           if (res) resolve(res)
-          else reject(new Error("Gagal membuat gambar struk"))
+          else reject(new Error(t("Gagal membuat gambar struk", "Failed to create receipt image")))
         }, "image/png")
       })
 
-      const fileName = `Struk ${selectedTx.id.replace("#", "")}.png`
+      const fileName = `${t("Struk", "Receipt")} ${selectedTx.id.replace("#", "")}.png`
       if (typeof window.showSaveFilePicker === "function") {
         try {
           const handle = await window.showSaveFilePicker({
             suggestedName: fileName,
             types: [
-              { description: "Gambar PNG", accept: { "image/png": [".png"] } },
+              { description: t("Gambar PNG", "PNG Image"), accept: { "image/png": [".png"] } },
             ],
           })
           const writable = await handle.createWritable()
           await writable.write(blob)
           await writable.close()
-          toast.success("Gambar struk berhasil disimpan")
+          toast.success(t("Gambar struk berhasil disimpan", "Receipt image saved successfully"))
           return
         } catch (err) {
           if (err instanceof DOMException && err.name === "AbortError") return
@@ -1098,26 +1161,26 @@ export function PosHistoryView({
       link.click()
       document.body.removeChild(link)
       URL.revokeObjectURL(url)
-      toast.success("Gambar struk diunduh")
+      toast.success(t("Gambar struk diunduh", "Receipt image downloaded"))
     }
 
     return (
       <div className="mx-auto flex w-full max-w-lg flex-col gap-5 px-4 pb-8 lg:px-6">
         {/* Sticky Header Struk Digital */}
         <PageAppBar
-          title="Struk Digital"
+          title={t("Struk Digital", "Digital Receipt")}
           centerTitle
           backIcon="arrow"
           onBack={() => setReceiptOpen(false)}
-          backAriaLabel="Kembali ke detail transaksi"
+          backAriaLabel={t("Kembali ke detail transaksi", "Back to transaction details")}
           right={
             <div className="flex items-center gap-1.5">
               {onOpenReceipt && (
                 <button
                   type="button"
                   onClick={() => onOpenReceipt()}
-                  aria-label="Kustomisasi struk"
-                  title="Kustomisasi Struk"
+                  aria-label={t("Kustomisasi struk", "Customize receipt")}
+                  title={t("Kustomisasi Struk", "Customize Receipt")}
                   className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
                 >
                   <ReceiptTextIcon className="size-5 stroke-[1.9]" />
@@ -1126,8 +1189,8 @@ export function PosHistoryView({
               <button
                 type="button"
                 onClick={() => onOpenPrinter?.()}
-                aria-label="Pengaturan printer"
-                title="Atur Printer"
+                aria-label={t("Pengaturan printer", "Printer settings")}
+                title={t("Atur Printer", "Printer Settings")}
                 className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-800 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
               >
                 <Settings2Icon className="size-5 stroke-[1.9]" />
@@ -1158,7 +1221,7 @@ export function PosHistoryView({
             )}
             {receiptSettings.showPhone && receiptSettings.storePhone && (
               <p className="mt-0.5 text-[12.5px] font-medium text-neutral-600 dark:text-muted-foreground">
-                Telp: {receiptSettings.storePhone}
+                {t("Telp", "Phone")}: {receiptSettings.storePhone}
               </p>
             )}
             {receiptSettings.showHeaderMessage &&
@@ -1175,7 +1238,7 @@ export function PosHistoryView({
           <div className="space-y-2.5 text-[13.5px]">
             <div className="flex items-center justify-between gap-2">
               <span className="text-neutral-500 dark:text-muted-foreground">
-                No. Transaksi
+                {t("No. Transaksi", "Transaction No.")}
               </span>
               <span className="font-mono font-extrabold text-neutral-950 dark:text-foreground">
                 {displayTxNo}
@@ -1183,7 +1246,7 @@ export function PosHistoryView({
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-neutral-500 dark:text-muted-foreground">
-                Tanggal
+                {t("Tanggal", "Date")}
               </span>
               <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
                 {selectedTx.dateLabel}, {selectedTx.time}
@@ -1192,7 +1255,7 @@ export function PosHistoryView({
             {receiptSettings.showCashier && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-neutral-500 dark:text-muted-foreground">
-                  Kasir
+                  {t("Kasir", "Cashier")}
                 </span>
                 <span className="font-bold text-neutral-950 dark:text-foreground">
                   {selectedTx.cashier}
@@ -1202,10 +1265,10 @@ export function PosHistoryView({
             {receiptSettings.showPaymentMethod && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-neutral-500 dark:text-muted-foreground">
-                  Pembayaran
+                  {t("Pembayaran", "Payment")}
                 </span>
                 <span className="font-bold text-neutral-950 dark:text-foreground">
-                  {selectedTx.method}
+                  {getMethodLabel(selectedTx.method)}
                 </span>
               </div>
             )}
@@ -1238,7 +1301,7 @@ export function PosHistoryView({
           <div className="space-y-2.5 text-[14px]">
             <div className="flex items-center justify-between">
               <span className="text-neutral-500 dark:text-muted-foreground">
-                Total Belanja
+                {t("Total Belanja", "Total")}
               </span>
               <span className="text-[15.5px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
                 {formatRupiah(selectedTx.amount)}
@@ -1246,7 +1309,7 @@ export function PosHistoryView({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-neutral-500 dark:text-muted-foreground">
-                Bayar
+                {t("Bayar", "Paid")}
               </span>
               <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
                 {formatRupiah(selectedTx.cashPaid)}
@@ -1254,7 +1317,7 @@ export function PosHistoryView({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-neutral-500 dark:text-muted-foreground">
-                Kembalian
+                {t("Kembalian", "Change")}
               </span>
               <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
                 {formatRupiah(selectedTx.changeAmount)}
@@ -1292,7 +1355,7 @@ export function PosHistoryView({
                   />
                 </a>
                 <p className="mt-3 text-[11.5px] font-bold text-neutral-800 dark:text-foreground">
-                  Pindai untuk melihat struk online
+                  {t("Pindai untuk melihat struk online", "Scan to view online receipt")}
                 </p>
                 <a
                   href={receiptUrl}
@@ -1354,23 +1417,23 @@ export function PosHistoryView({
                     printerConnection: "USB",
                     printerNameOrPort: val,
                   })
-                  toast.success(`Printer aktif: ${val}`)
+                  toast.success(t(`Printer aktif: ${val}`, `Active printer: ${val}`))
                 }
               }}
             >
               <SelectTrigger className="flex-1 border-0 bg-transparent px-1 text-[13px] font-bold shadow-none focus-visible:ring-0 data-[size=default]:h-8 dark:bg-transparent">
-                <SelectValue placeholder="Pilih device printer...">
+                <SelectValue placeholder={t("Pilih device printer...", "Select printer device...")}>
                   {hardware.printerConnection === "LAN"
                     ? `LAN • ${hardware.printerIp}:${hardware.printerPort}`
                     : hardware.printerConnection === "Bluetooth"
                       ? `BT • ${hardware.printerBluetoothAddr}`
-                      : hardware.printerNameOrPort || "Pilih device printer..."}
+                      : hardware.printerNameOrPort || t("Pilih device printer...", "Select printer device...")}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {printerDeviceOptions.length === 0 ? (
                   <SelectItem value="__empty__" disabled>
-                    Belum ada printer terdeteksi
+                    {t("Belum ada printer terdeteksi", "No printers detected yet")}
                   </SelectItem>
                 ) : (
                   printerDeviceOptions.map((name) => (
@@ -1393,7 +1456,7 @@ export function PosHistoryView({
             className="h-12 rounded-[14px] border-neutral-200 bg-white px-2 text-[13px] font-bold text-neutral-800 hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground"
           >
             <Share2Icon className="size-4 stroke-[2]" />
-            <span>Bagikan</span>
+            <span>{t("Bagikan", "Share")}</span>
           </Button>
           <Button
             type="button"
@@ -1402,7 +1465,7 @@ export function PosHistoryView({
             className="h-12 rounded-[14px] border-neutral-200 bg-white px-2 text-[13px] font-bold text-neutral-800 hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground"
           >
             <DownloadIcon className="size-4 stroke-[2]" />
-            <span>Simpan PNG</span>
+            <span>{t("Simpan PNG", "Save PNG")}</span>
           </Button>
           <Button
             type="button"
@@ -1415,7 +1478,7 @@ export function PosHistoryView({
             ) : (
               <PrinterIcon className="size-4 stroke-[2.2]" />
             )}
-            <span>Cetak</span>
+            <span>{t("Cetak", "Print")}</span>
           </Button>
         </div>
       </div>
@@ -1428,37 +1491,30 @@ export function PosHistoryView({
       (sum, item) => sum + item.qty * item.price,
       0
     )
-    const statusLabel =
-      selectedTx.status === "BERHASIL"
-        ? "Berhasil"
-        : selectedTx.status === "PENDING"
-          ? "Pending"
-          : selectedTx.status === "REFUND"
-            ? "Refund"
-            : "Void"
+    const statusLabel = getStatusLabel(selectedTx.status)
     const summaryText = [
-      `Detail Transaksi ${selectedTx.id}`,
-      `Toko: ${storeName}`,
-      `Waktu: ${selectedTx.dateLabel} • ${selectedTx.time}`,
-      `Metode: ${selectedTx.method}`,
-      `Status: ${statusLabel}`,
+      `${t("Detail Transaksi", "Transaction Details")} ${selectedTx.id}`,
+      `${t("Toko", "Store")}: ${storeName}`,
+      `${t("Waktu", "Time")}: ${selectedTx.dateLabel} • ${selectedTx.time}`,
+      `${t("Metode", "Method")}: ${getMethodLabel(selectedTx.method)}`,
+      `${t("Status", "Status")}: ${statusLabel}`,
       "---",
       ...selectedTx.items.map(
         (i) => `${i.qty}x ${i.name} = ${formatRupiah(i.qty * i.price)}`
       ),
       "---",
-      `Total: ${formatRupiah(selectedTx.amount)}`,
+      `${t("Total", "Total")}: ${formatRupiah(selectedTx.amount)}`,
     ].join("\n")
 
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-24 lg:px-6 lg:pb-8">
         {/* Sticky Header Detail Transaksi */}
         <PageAppBar
-          title="Detail Transaksi"
+          title={t("Detail Transaksi", "Transaction Details")}
           centerTitle
           backIcon="arrow"
           onBack={() => setSelectedTx(null)}
-          backAriaLabel="Kembali ke riwayat"
+          backAriaLabel={t("Kembali ke riwayat", "Back to history")}
         />
 
         {/* Hero Status Card */}
@@ -1496,7 +1552,7 @@ export function PosHistoryView({
           </span>
 
           <p className="mt-4 text-[13px] font-medium text-neutral-500 dark:text-muted-foreground">
-            Total Bayar
+            {t("Total Bayar", "Total Paid")}
           </p>
           <p className="mt-1 text-[32px] font-extrabold leading-none tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
             {formatRupiah(selectedTx.amount)}
@@ -1505,9 +1561,12 @@ export function PosHistoryView({
           <button
             type="button"
             onClick={() =>
-              copyText(selectedTx.id, `ID ${selectedTx.id} disalin`)
+              copyText(
+                selectedTx.id,
+                t(`ID ${selectedTx.id} disalin`, `ID ${selectedTx.id} copied`)
+              )
             }
-            title="Salin ID transaksi"
+            title={t("Salin ID transaksi", "Copy transaction ID")}
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#F3F4F6] px-3.5 py-1.5 font-mono text-[12.5px] font-bold tracking-wide text-neutral-700 transition-colors hover:bg-neutral-200/80 active:scale-95 dark:bg-muted dark:text-foreground"
           >
             <span>ID: {selectedTx.id}</span>
@@ -1520,14 +1579,14 @@ export function PosHistoryView({
           <div className="flex items-center gap-2">
             <ReceiptTextIcon className="size-4.5 text-[#8CD600] stroke-[2.1]" />
             <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Informasi Transaksi
+              {t("Informasi Transaksi", "Transaction Information")}
             </h2>
           </div>
 
           <div className="space-y-3 text-[13.5px]">
             <div className="flex items-center justify-between gap-3">
               <span className="text-neutral-500 dark:text-muted-foreground">
-                Toko
+                {t("Toko", "Store")}
               </span>
               <span className="truncate font-bold text-neutral-950 dark:text-foreground">
                 {storeName}
@@ -1535,7 +1594,7 @@ export function PosHistoryView({
             </div>
             <div className="flex items-center justify-between gap-3">
               <span className="text-neutral-500 dark:text-muted-foreground">
-                Waktu Transaksi
+                {t("Waktu Transaksi", "Transaction Time")}
               </span>
               <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
                 {selectedTx.dateLabel} &bull; {selectedTx.time}
@@ -1543,11 +1602,11 @@ export function PosHistoryView({
             </div>
             <div className="flex items-center justify-between gap-3">
               <span className="text-neutral-500 dark:text-muted-foreground">
-                Metode Pembayaran
+                {t("Metode Pembayaran", "Payment Method")}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EEF9CE] px-2.5 py-0.5 text-[12px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
                 <PaymentMethodIcon method={selectedTx.method} />
-                <span>{selectedTx.method}</span>
+                <span>{getMethodLabel(selectedTx.method)}</span>
               </span>
             </div>
           </div>
@@ -1558,7 +1617,7 @@ export function PosHistoryView({
           <div className="flex items-center gap-2">
             <ShoppingBagIcon className="size-4.5 text-[#8CD600] stroke-[2.1]" />
             <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Rincian Pesanan ({totalQty} item)
+              {t(`Rincian Pesanan (${totalQty} item)`, `Order Details (${totalQty} item)`)}
             </h2>
           </div>
 
@@ -1608,14 +1667,14 @@ export function PosHistoryView({
           <div className="flex items-center gap-2">
             <WalletIcon className="size-4.5 text-[#8CD600] stroke-[2.1]" />
             <h2 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Rincian Pembayaran
+              {t("Rincian Pembayaran", "Payment Details")}
             </h2>
           </div>
 
           <div className="space-y-2.5 text-[13.5px]">
             <div className="flex items-center justify-between">
               <span className="text-neutral-500 dark:text-muted-foreground">
-                Subtotal Produk
+                {t("Subtotal Produk", "Product Subtotal")}
               </span>
               <span className="font-bold text-neutral-950 tabular-nums dark:text-foreground">
                 {formatRupiah(subtotal)}
@@ -1623,7 +1682,7 @@ export function PosHistoryView({
             </div>
             <Separator />
             <div className="flex items-center justify-between text-[15.5px] font-extrabold">
-              <span>Total Belanja</span>
+              <span>{t("Total Belanja", "Total")}</span>
               <span className="tabular-nums">
                 {formatRupiah(selectedTx.amount)}
               </span>
@@ -1638,12 +1697,12 @@ export function PosHistoryView({
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div>
                   <h3 className="text-[14px] font-extrabold text-neutral-950 dark:text-foreground">
-                    Bukti Transfer
+                    {t("Bukti Transfer", "Transfer Proof")}
                   </h3>
                   <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
                     {selectedTx.transferProofUrl
-                      ? "Foto bukti pembayaran tersimpan"
-                      : "Belum ada foto bukti transfer"}
+                      ? t("Foto bukti pembayaran tersimpan", "Payment proof photo saved")
+                      : t("Belum ada foto bukti transfer", "No transfer proof photo yet")}
                   </p>
                 </div>
                 {savingProof && (
@@ -1664,7 +1723,7 @@ export function PosHistoryView({
                   <div className="overflow-hidden rounded-[16px] border border-neutral-200 bg-neutral-50 dark:border-border dark:bg-muted/30">
                     <CachedImage
                       src={selectedTx.transferProofUrl}
-                      alt={`Bukti transfer ${selectedTx.id}`}
+                      alt={t(`Bukti transfer ${selectedTx.id}`, `Transfer proof ${selectedTx.id}`)}
                       className="max-h-80 w-full object-contain"
                     />
                   </div>
@@ -1676,7 +1735,7 @@ export function PosHistoryView({
                       className="flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] disabled:opacity-50 dark:border-border dark:bg-card dark:text-foreground"
                     >
                       <CameraIcon className="size-4 stroke-[2]" />
-                      <span>Foto Ulang</span>
+                      <span>{t("Foto Ulang", "Retake")}</span>
                     </button>
                     <button
                       type="button"
@@ -1685,13 +1744,13 @@ export function PosHistoryView({
                       className="flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] disabled:opacity-50 dark:border-border dark:bg-card dark:text-foreground"
                     >
                       <ImageIcon className="size-4 stroke-[2]" />
-                      <span>Galeri</span>
+                      <span>{t("Galeri", "Gallery")}</span>
                     </button>
                     <button
                       type="button"
                       disabled={savingProof}
                       onClick={() => void handleSaveTransferProof(null)}
-                      aria-label="Hapus bukti transfer"
+                      aria-label={t("Hapus bukti transfer", "Delete transfer proof")}
                       className="flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 disabled:opacity-50 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
                     >
                       <Trash2Icon className="size-4 stroke-[2]" />
@@ -1707,7 +1766,7 @@ export function PosHistoryView({
                     className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#A3E60D] bg-[#F6FDEA] text-[13.5px] font-bold text-neutral-900 transition-colors hover:bg-[#EEF9CE] active:scale-[0.98] disabled:opacity-50 dark:border-lime-500/50 dark:bg-lime-500/10 dark:text-foreground"
                   >
                     <CameraIcon className="size-4.5 stroke-[2] text-[#6FA800] dark:text-lime-400" />
-                    <span>Ambil Foto</span>
+                    <span>{t("Ambil Foto", "Take Photo")}</span>
                   </button>
                   <button
                     type="button"
@@ -1716,7 +1775,7 @@ export function PosHistoryView({
                     className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-neutral-300 bg-white text-[13.5px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] disabled:opacity-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
                   >
                     <ImageIcon className="size-4.5 stroke-[2] text-neutral-500 dark:text-muted-foreground" />
-                    <span>Pilih Galeri</span>
+                    <span>{t("Pilih Galeri", "Choose Gallery")}</span>
                   </button>
                 </div>
               )}
@@ -1727,7 +1786,7 @@ export function PosHistoryView({
         <CameraCaptureSheet
           open={proofCameraOpen}
           onOpenChange={setProofCameraOpen}
-          title="Foto Bukti Transfer"
+          title={t("Foto Bukti Transfer", "Transfer Proof Photo")}
           onCapture={(dataUrl) => {
             void handleSaveTransferProof(dataUrl)
           }}
@@ -1739,11 +1798,16 @@ export function PosHistoryView({
             <Button
               type="button"
               variant="outline"
-              onClick={() => copyText(summaryText, "Detail transaksi disalin")}
+              onClick={() =>
+                copyText(
+                  summaryText,
+                  t("Detail transaksi disalin", "Transaction details copied")
+                )
+              }
               className="h-12 rounded-[14px] font-bold"
             >
               <CopyIcon className="size-4 stroke-[2]" />
-              Salin
+              {t("Salin", "Copy")}
             </Button>
             {selectedTx.status !== "VOID" ? (
               <Button
@@ -1754,7 +1818,7 @@ export function PosHistoryView({
                 className="h-12 rounded-[14px] border-red-200 font-bold text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-500/30 dark:text-red-400"
               >
                 <BanIcon className="size-4 stroke-[2]" />
-                {voidingTx ? "..." : "Void"}
+                {voidingTx ? "..." : t("Void", "Void")}
               </Button>
             ) : (
               <div />
@@ -1765,7 +1829,7 @@ export function PosHistoryView({
               className="h-12 rounded-[14px] bg-[#A3E60D] text-[14.5px] font-bold text-neutral-950 hover:bg-[#95D60A]"
             >
               <ReceiptTextIcon className="size-4.5 stroke-[2]" />
-              Lihat Struk
+              {t("Lihat Struk", "View Receipt")}
             </Button>
           </div>
         </div>
@@ -1779,7 +1843,7 @@ export function PosHistoryView({
       {/* Top Segmented Tab Switcher */}
       <div
         role="tablist"
-        aria-label="Tab riwayat dan analitik"
+        aria-label={t("Tab riwayat dan analitik", "History and analytics tabs")}
         className="grid grid-cols-2 gap-1 rounded-[18px] bg-[#F2F3F4] p-1 dark:bg-muted"
       >
         <button
@@ -1800,7 +1864,7 @@ export function PosHistoryView({
               activeTab === "list" ? "text-[#8CD600]" : "text-neutral-400"
             )}
           />
-          <span>Daftar Transaksi</span>
+          <span>{t("Daftar Transaksi", "Transactions")}</span>
         </button>
 
         <button
@@ -1821,7 +1885,7 @@ export function PosHistoryView({
               activeTab === "analytics" ? "text-[#8CD600]" : "text-neutral-400"
             )}
           />
-          <span>Tren &amp; Terlaris</span>
+          <span>{t("Tren & Terlaris", "Trends & Top")}</span>
         </button>
       </div>
 
@@ -1832,7 +1896,7 @@ export function PosHistoryView({
             <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[10.5px] font-bold tracking-[0.1em] text-neutral-500 uppercase dark:text-muted-foreground">
-                  Omzet
+                  {t("Omzet", "Revenue")}
                 </p>
                 <div className="h-1 w-5 rounded-full bg-[#9DE100]" />
               </div>
@@ -1844,7 +1908,7 @@ export function PosHistoryView({
             <div className="rounded-[16px] border border-neutral-100 bg-white px-3.5 py-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[10.5px] font-bold tracking-[0.1em] text-neutral-500 uppercase dark:text-muted-foreground">
-                  Transaksi
+                  {t("Transaksi", "Transactions")}
                 </p>
                 <div className="h-1 w-5 rounded-full bg-[#3B82F6]" />
               </div>
@@ -1864,7 +1928,7 @@ export function PosHistoryView({
                   setSearchQuery(e.target.value)
                   setCurrentPage(1)
                 }}
-                placeholder="Cari transaksi..."
+                placeholder={t("Cari transaksi...", "Search transactions...")}
                 className="h-11 rounded-[14px] border-neutral-200/80 bg-white pr-9 pl-10 text-sm dark:border-border dark:bg-card"
               />
               {searchQuery && (
@@ -1874,7 +1938,7 @@ export function PosHistoryView({
                     setSearchQuery("")
                     setCurrentPage(1)
                   }}
-                  aria-label="Hapus pencarian"
+                  aria-label={t("Hapus pencarian", "Clear search")}
                   className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
                 >
                   <XIcon className="size-3.5 stroke-[2.2]" />
@@ -1898,13 +1962,13 @@ export function PosHistoryView({
                       {methodFilter !== "Semua" && (
                         <PaymentMethodIcon method={methodFilter} />
                       )}
-                      <span>{methodFilter}</span>
+                      <span>{getMethodLabel(methodFilter)}</span>
                     </span>
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Semua">
-                    <span className="flex items-center gap-2">Semua</span>
+                    <span className="flex items-center gap-2">{t("Semua", "All")}</span>
                   </SelectItem>
                   <SelectItem value="QRIS">
                     <span className="flex items-center gap-2">
@@ -1915,7 +1979,7 @@ export function PosHistoryView({
                   <SelectItem value="Tunai">
                     <span className="flex items-center gap-2">
                       <PaymentMethodIcon method="Tunai" />
-                      Tunai
+                      {t("Tunai", "Cash")}
                     </span>
                   </SelectItem>
                   <SelectItem value="Transfer">
@@ -1942,27 +2006,23 @@ export function PosHistoryView({
                   <SelectValue>
                     <span>
                       {statusFilter === "SEMUA"
-                        ? "Semua Status"
-                        : statusFilter === "BERHASIL"
-                          ? "Berhasil"
-                          : statusFilter === "PENDING"
-                            ? "Pending"
-                            : "Void"}
+                        ? t("Semua Status", "All Statuses")
+                        : getStatusLabel(statusFilter)}
                     </span>
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="SEMUA">Semua Status</SelectItem>
-                  <SelectItem value="BERHASIL">Berhasil</SelectItem>
-                  <SelectItem value="PENDING">Pending</SelectItem>
-                  <SelectItem value="VOID">Void</SelectItem>
+                  <SelectItem value="SEMUA">{t("Semua Status", "All Statuses")}</SelectItem>
+                  <SelectItem value="BERHASIL">{t("Berhasil", "Success")}</SelectItem>
+                  <SelectItem value="PENDING">{t("Pending", "Pending")}</SelectItem>
+                  <SelectItem value="VOID">{t("Void", "Void")}</SelectItem>
                 </SelectContent>
               </Select>
 
               <button
                 type="button"
                 onClick={() => setSortDesc((prev) => !prev)}
-                aria-label="Urutkan transaksi"
+                aria-label={t("Urutkan transaksi", "Sort transactions")}
                 className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-neutral-200/80 bg-white text-[#8CD600] transition-colors hover:bg-[#F5FDE6] active:scale-95 dark:border-border dark:bg-card"
               >
                 {sortDesc ? (
@@ -1977,9 +2037,9 @@ export function PosHistoryView({
           {/* Date Quick Filter Chips */}
           <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
             {[
-              { id: "semua", label: "Semua" },
-              { id: "hari_ini", label: "Hari Ini" },
-              { id: "kemarin", label: "Kemarin" },
+              { id: "semua", label: t("Semua", "All") },
+              { id: "hari_ini", label: t("Hari Ini", "Today") },
+              { id: "kemarin", label: t("Kemarin", "Yesterday") },
             ].map((chip) => {
               const isActive = dateFilter === chip.id
               return (
@@ -2026,12 +2086,12 @@ export function PosHistoryView({
                 )}
               >
                 <CalendarIcon className="size-3.5" />
-                <span>{customDate ? customDate : "Pilih Tanggal"}</span>
+                <span>{customDate ? customDate : t("Pilih Tanggal", "Pick Date")}</span>
               </button>
               <input
                 ref={dateInputRef}
                 type="date"
-                aria-label="Pilih tanggal transaksi"
+                aria-label={t("Pilih tanggal transaksi", "Select transaction date")}
                 value={customDate}
                 onChange={(e) => {
                   setCustomDate(e.target.value)
@@ -2048,11 +2108,17 @@ export function PosHistoryView({
           <div className="flex items-center justify-between pt-1 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
             <span className="tabular-nums">
               {filteredTransactions.length === 0
-                ? "0 transaksi"
-                : `Menampilkan ${(safePage - 1) * pageSize + 1}–${Math.min(
-                    safePage * pageSize,
-                    filteredTransactions.length
-                  )} dari ${filteredTransactions.length} transaksi`}
+                ? t("0 transaksi", "0 transactions")
+                : t(
+                    `Menampilkan ${(safePage - 1) * pageSize + 1}–${Math.min(
+                      safePage * pageSize,
+                      filteredTransactions.length
+                    )} dari ${filteredTransactions.length} transaksi`,
+                    `Showing ${(safePage - 1) * pageSize + 1}–${Math.min(
+                      safePage * pageSize,
+                      filteredTransactions.length
+                    )} of ${filteredTransactions.length} transactions`
+                  )}
             </span>
             <Select
               value={String(pageSize)}
@@ -2067,9 +2133,9 @@ export function PosHistoryView({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="10">10 / hal</SelectItem>
-                <SelectItem value="20">20 / hal</SelectItem>
-                <SelectItem value="50">50 / hal</SelectItem>
+                <SelectItem value="10">{t("10 / hal", "10 / page")}</SelectItem>
+                <SelectItem value="20">{t("20 / hal", "20 / page")}</SelectItem>
+                <SelectItem value="50">{t("50 / hal", "50 / page")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -2077,7 +2143,7 @@ export function PosHistoryView({
           {/* Grouped Transactions List */}
           {groupedByDate.length === 0 ? (
             <div className="rounded-[20px] border border-dashed py-12 text-center text-sm text-muted-foreground">
-              Tidak ada transaksi yang cocok.
+              {t("Tidak ada transaksi yang cocok.", "No matching transactions.")}
             </div>
           ) : (
             <div className="space-y-4 pb-2">
@@ -2088,7 +2154,7 @@ export function PosHistoryView({
                       {group.dateLabel}
                     </span>
                     <span className="rounded-full border border-neutral-200/80 bg-white px-2.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:border-border dark:bg-card dark:text-muted-foreground">
-                      {group.items.length} transaksi
+                      {group.items.length} {t("transaksi", "transactions")}
                     </span>
                   </div>
 
@@ -2109,7 +2175,7 @@ export function PosHistoryView({
                             <span>&bull;</span>
                             <span className="inline-flex items-center gap-1">
                               <PaymentMethodIcon method={tx.method} />
-                              <span>{tx.method}</span>
+                              <span>{getMethodLabel(tx.method)}</span>
                             </span>
                           </p>
                         </div>
@@ -2129,7 +2195,7 @@ export function PosHistoryView({
                                     : "text-red-500"
                             )}
                           >
-                            {tx.status}
+                            {getStatusLabel(tx.status)}
                           </p>
                         </div>
                       </button>
@@ -2142,11 +2208,11 @@ export function PosHistoryView({
               {totalPages > 1 && (
                 <div className="flex flex-col items-center justify-between gap-3 pt-3 sm:flex-row">
                   <p className="text-[12.5px] font-medium text-neutral-500 tabular-nums dark:text-muted-foreground">
-                    Halaman{" "}
+                    {t("Halaman", "Page")}{" "}
                     <span className="font-bold text-neutral-900 dark:text-foreground">
                       {safePage}
                     </span>{" "}
-                    dari{" "}
+                    {t("dari", "of")}{" "}
                     <span className="font-bold text-neutral-900 dark:text-foreground">
                       {totalPages}
                     </span>
@@ -2159,11 +2225,11 @@ export function PosHistoryView({
                       onClick={() =>
                         setCurrentPage((p) => Math.max(1, p - 1))
                       }
-                      aria-label="Halaman sebelumnya"
+                      aria-label={t("Halaman sebelumnya", "Previous page")}
                       className="inline-flex h-9 items-center gap-1 rounded-full border border-neutral-200/80 bg-white px-3 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
                     >
                       <ChevronLeftIcon className="size-4" />
-                      <span className="hidden sm:inline">Sebelumnya</span>
+                      <span className="hidden sm:inline">{t("Sebelumnya", "Previous")}</span>
                     </button>
 
                     {Array.from({ length: totalPages }, (_, i) => i + 1)
@@ -2212,10 +2278,10 @@ export function PosHistoryView({
                       onClick={() =>
                         setCurrentPage((p) => Math.min(totalPages, p + 1))
                       }
-                      aria-label="Halaman berikutnya"
+                      aria-label={t("Halaman berikutnya", "Next page")}
                       className="inline-flex h-9 items-center gap-1 rounded-full border border-neutral-200/80 bg-white px-3 text-[12.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-border dark:bg-card dark:text-foreground"
                     >
-                      <span className="hidden sm:inline">Berikutnya</span>
+                      <span className="hidden sm:inline">{t("Berikutnya", "Next")}</span>
                       <ChevronRightIcon className="size-4" />
                     </button>
                   </div>
@@ -2236,12 +2302,18 @@ export function PosHistoryView({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[13px] font-bold text-neutral-950 dark:text-foreground">
-                          Arsip Transaksi Lama (Hemat Egress)
+                          {t("Arsip Transaksi Lama (Hemat Egress)", "Older Transaction Archive (Low Egress)")}
                         </p>
                         <p className="text-[12px] text-neutral-500 tabular-nums dark:text-muted-foreground">
                           {totalRemote !== null
-                            ? `Tersimpan ${localCount.toLocaleString("id-ID")} / ${totalRemote.toLocaleString("id-ID")} transaksi lokal${pct !== null ? ` (${pct}%)` : ""}`
-                            : `Tersimpan ${localCount.toLocaleString("id-ID")} transaksi lokal • Lanjut otomatis dari checkpoint`}
+                            ? t(
+                                `Tersimpan ${localCount.toLocaleString(locale)} / ${totalRemote.toLocaleString(locale)} transaksi lokal${pct !== null ? ` (${pct}%)` : ""}`,
+                                `Saved ${localCount.toLocaleString(locale)} / ${totalRemote.toLocaleString(locale)} local transactions${pct !== null ? ` (${pct}%)` : ""}`
+                              )
+                            : t(
+                                `Tersimpan ${localCount.toLocaleString(locale)} transaksi lokal • Lanjut otomatis dari checkpoint`,
+                                `Saved ${localCount.toLocaleString(locale)} local transactions • Resumes automatically from checkpoint`
+                              )}
                         </p>
                       </div>
                       {loadingOlder && (
@@ -2252,7 +2324,7 @@ export function PosHistoryView({
                           onClick={handlePauseBulkLoad}
                           className="h-8 rounded-full px-3.5 text-[12px] font-bold text-red-600 hover:bg-red-50 dark:text-red-400"
                         >
-                          Jeda
+                          {t("Jeda", "Pause")}
                         </Button>
                       )}
                     </div>
@@ -2268,8 +2340,10 @@ export function PosHistoryView({
                         <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-500 tabular-nums">
                           <Loader2Icon className="size-3 animate-spin" />
                           <span>
-                            Menarik batch {bulkProgress?.batchesDone ?? 0} (+
-                            {(bulkProgress?.pulledTotal ?? 0).toLocaleString("id-ID")} baru)
+                            {t(
+                              `Menarik batch ${bulkProgress?.batchesDone ?? 0} (+${(bulkProgress?.pulledTotal ?? 0).toLocaleString(locale)} baru)`,
+                              `Pulling batch ${bulkProgress?.batchesDone ?? 0} (+${(bulkProgress?.pulledTotal ?? 0).toLocaleString(locale)} new)`
+                            )}
                           </span>
                         </p>
                       </div>
@@ -2284,7 +2358,7 @@ export function PosHistoryView({
                           onClick={() => void handleBulkLoad("500")}
                           className="h-9 rounded-full px-4 text-[12.5px] font-bold"
                         >
-                          +500 Lagi
+                          {t("+500 Lagi", "+500 More")}
                         </Button>
                         <Button
                           type="button"
@@ -2293,7 +2367,7 @@ export function PosHistoryView({
                           onClick={() => void handleBulkLoad("3m")}
                           className="h-9 rounded-full px-4 text-[12.5px] font-bold"
                         >
-                          3 Bulan Terakhir
+                          {t("3 Bulan Terakhir", "Last 3 Months")}
                         </Button>
                         <Button
                           type="button"
@@ -2302,7 +2376,7 @@ export function PosHistoryView({
                           className="h-9 rounded-full bg-[#A3E60D] px-4 text-[12.5px] font-bold text-neutral-950 hover:bg-[#95D60A]"
                         >
                           <DownloadIcon className="size-3.5" />
-                          Muat Semua (Bulk)
+                          {t("Muat Semua (Bulk)", "Load All (Bulk)")}
                         </Button>
                       </div>
                     )}
@@ -2317,14 +2391,14 @@ export function PosHistoryView({
           {/* Period Filter */}
           <div
             role="tablist"
-            aria-label="Filter periode analitik"
+            aria-label={t("Filter periode analitik", "Analytics period filter")}
             className="grid grid-cols-4 gap-1 rounded-[18px] bg-[#F2F3F4] p-1 dark:bg-muted"
           >
             {[
-              { id: "hari_ini", label: "Hari Ini" },
-              { id: "minggu_ini", label: "Minggu Ini" },
-              { id: "bulan_ini", label: "Bulan Ini" },
-              { id: "semua", label: "Semua" },
+              { id: "hari_ini", label: t("Hari Ini", "Today") },
+              { id: "minggu_ini", label: t("Minggu Ini", "This Week") },
+              { id: "bulan_ini", label: t("Bulan Ini", "This Month") },
+              { id: "semua", label: t("Semua", "All") },
             ].map((option) => {
               const isActive = analyticsPeriod === option.id
               return (
@@ -2355,7 +2429,7 @@ export function PosHistoryView({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-[17px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-                    Tren Penjualan
+                    {t("Tren Penjualan", "Sales Trend")}
                   </h3>
                   <span
                     className={cn(
@@ -2376,7 +2450,10 @@ export function PosHistoryView({
                 </p>
                 {rpcAnalytics && pendingTxSyncCount > 0 && (
                   <p className="mt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                    {pendingTxSyncCount} transaksi lokal belum tersinkron ke cloud
+                    {t(
+                      `${pendingTxSyncCount} transaksi lokal belum tersinkron ke cloud`,
+                      `${pendingTxSyncCount} local transactions not yet synced to cloud`
+                    )}
                   </p>
                 )}
               </div>
@@ -2385,7 +2462,7 @@ export function PosHistoryView({
                   type="button"
                   disabled={rpcAnalyticsLoading}
                   onClick={() => void loadAnalyticsRpc(true)}
-                  aria-label="Segarkan analitik server"
+                  aria-label={t("Segarkan analitik server", "Refresh server analytics")}
                   className="flex size-8 items-center justify-center rounded-full border border-neutral-200/80 text-neutral-500 transition-colors hover:bg-neutral-50 active:scale-95 disabled:opacity-50 dark:border-border dark:hover:bg-muted"
                 >
                   <RefreshCwIcon
@@ -2482,10 +2559,10 @@ export function PosHistoryView({
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-[17px] font-extrabold leading-tight tracking-tight text-neutral-950 dark:text-foreground">
-                  Produk Terlaris
+                  {t("Produk Terlaris", "Top Products")}
                 </h3>
                 <p className="mt-0.5 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                  Volume penjualan tertinggi
+                  {t("Volume penjualan tertinggi", "Highest sales volume")}
                 </p>
               </div>
               <CrownIcon className="mt-0.5 size-5 shrink-0 text-[#93D900] stroke-[2]" />
@@ -2530,7 +2607,7 @@ export function PosHistoryView({
                       {item.sold}
                     </p>
                     <p className="mt-1 text-[11px] font-medium text-neutral-500">
-                      terjual
+                      {t("terjual", "sold")}
                     </p>
                   </div>
                 </div>

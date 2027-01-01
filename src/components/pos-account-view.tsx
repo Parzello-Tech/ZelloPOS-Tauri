@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useI18n } from "@/hooks/use-app-lang"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import {
   deleteCurrentAccount,
@@ -51,7 +52,10 @@ function GoogleMark() {
   )
 }
 
-function getPasswordStrength(pw: string): {
+function getPasswordStrength(
+  pw: string,
+  t: (idText: string, enText: string) => string
+): {
   label: string
   score: number
   barColor: string
@@ -62,9 +66,11 @@ function getPasswordStrength(pw: string): {
   if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++
   if (/\d/.test(pw)) score++
   if (/[^A-Za-z0-9]/.test(pw)) score++
-  if (score <= 1) return { label: "Lemah", score: 1, barColor: "bg-red-500" }
-  if (score <= 2) return { label: "Sedang", score: 2, barColor: "bg-amber-500" }
-  return { label: "Kuat", score: 3, barColor: "bg-emerald-500" }
+  if (score <= 1)
+    return { label: t("Lemah", "Weak"), score: 1, barColor: "bg-red-500" }
+  if (score <= 2)
+    return { label: t("Sedang", "Medium"), score: 2, barColor: "bg-amber-500" }
+  return { label: t("Kuat", "Strong"), score: 3, barColor: "bg-emerald-500" }
 }
 
 export function PosAccountView({
@@ -74,6 +80,7 @@ export function PosAccountView({
   onBack?: () => void
   onAccountDeleted?: () => void
 }) {
+  const { t, isEn } = useI18n()
   const [currentPassword, setCurrentPassword] = React.useState("")
   const [newPassword, setNewPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
@@ -114,24 +121,34 @@ export function PosAccountView({
     }
   }, [])
 
-  const strength = getPasswordStrength(newPassword)
+  const strength = getPasswordStrength(newPassword, t)
 
   const handleSavePassword = async () => {
     if (!currentPassword) {
-      toast.error("Masukkan kata sandi saat ini")
+      toast.error(t("Masukkan kata sandi saat ini", "Enter your current password"))
       return
     }
     if (newPassword.length < 8) {
-      toast.error("Kata sandi baru minimal 8 karakter")
+      toast.error(
+        t(
+          "Kata sandi baru minimal 8 karakter",
+          "New password must be at least 8 characters"
+        )
+      )
       return
     }
     if (newPassword !== confirmPassword) {
-      toast.error("Konfirmasi kata sandi tidak cocok")
+      toast.error(
+        t(
+          "Konfirmasi kata sandi tidak cocok",
+          "Password confirmation does not match"
+        )
+      )
       return
     }
     const supabase = getSupabaseClient()
     if (!supabase) {
-      toast.error("Supabase belum dikonfigurasi.")
+      toast.error(t("Supabase belum dikonfigurasi.", "Supabase is not configured."))
       return
     }
     setSavingPw(true)
@@ -143,7 +160,9 @@ export function PosAccountView({
           password: currentPassword,
         })
         if (verifyErr) {
-          toast.error("Kata sandi saat ini salah.")
+          toast.error(
+            t("Kata sandi saat ini salah.", "Current password is incorrect.")
+          )
           return
         }
       }
@@ -152,13 +171,20 @@ export function PosAccountView({
         data: { password_set: true },
       })
       if (error) {
-        toast.error(`Gagal memperbarui kata sandi: ${error.message}`)
+        toast.error(
+          t(
+            `Gagal memperbarui kata sandi: ${error.message}`,
+            `Failed to update password: ${error.message}`
+          )
+        )
         return
       }
       setCurrentPassword("")
       setNewPassword("")
       setConfirmPassword("")
-      toast.success("Kata sandi berhasil diperbarui")
+      toast.success(
+        t("Kata sandi berhasil diperbarui", "Password updated successfully")
+      )
     } finally {
       setSavingPw(false)
     }
@@ -167,24 +193,36 @@ export function PosAccountView({
   const handleSaveEmail = async () => {
     const clean = draftEmail.trim().toLowerCase()
     if (!clean || !clean.includes("@")) {
-      toast.error("Masukkan alamat email yang valid")
+      toast.error(
+        t("Masukkan alamat email yang valid", "Enter a valid email address")
+      )
       return
     }
     const supabase = getSupabaseClient()
     if (!supabase) {
-      toast.error("Supabase belum dikonfigurasi.")
+      toast.error(t("Supabase belum dikonfigurasi.", "Supabase is not configured."))
       return
     }
     setSavingEmail(true)
     try {
       const { error } = await supabase.auth.updateUser({ email: clean })
       if (error) {
-        toast.error(`Gagal mengubah email: ${error.message}`)
+        toast.error(
+          t(
+            `Gagal mengubah email: ${error.message}`,
+            `Failed to change email: ${error.message}`
+          )
+        )
         return
       }
       setEmail(clean)
       setEmailDrawerOpen(false)
-      toast.success("Permintaan ubah email dikirim. Silakan cek kotak masuk email baru.")
+      toast.success(
+        t(
+          "Permintaan ubah email dikirim. Silakan cek kotak masuk email baru.",
+          "Email change request sent. Please check your new email inbox."
+        )
+      )
     } finally {
       setSavingEmail(false)
     }
@@ -193,7 +231,7 @@ export function PosAccountView({
   const handleLinkGoogle = async () => {
     const supabase = getSupabaseClient()
     if (!supabase) {
-      toast.error("Supabase belum dikonfigurasi.")
+      toast.error(t("Supabase belum dikonfigurasi.", "Supabase is not configured."))
       return
     }
     const { error } = await supabase.auth.linkIdentity({
@@ -201,7 +239,12 @@ export function PosAccountView({
       options: { redirectTo: getOAuthRedirectUrl() },
     })
     if (error) {
-      toast.error(`Gagal menautkan Google: ${error.message}`)
+      toast.error(
+        t(
+          `Gagal menautkan Google: ${error.message}`,
+          `Failed to link Google: ${error.message}`
+        )
+      )
     }
   }
 
@@ -211,7 +254,10 @@ export function PosAccountView({
     if (identityCount <= 1) {
       setConfirmUnlinkOpen(false)
       toast.error(
-        "Tidak dapat memutus Google karena merupakan satu-satunya metode masuk."
+        t(
+          "Tidak dapat memutus Google karena merupakan satu-satunya metode masuk.",
+          "Cannot unlink Google because it is your only sign-in method."
+        )
       )
       return
     }
@@ -225,13 +271,18 @@ export function PosAccountView({
     }
     const { error } = await supabase.auth.unlinkIdentity(googleIdentity)
     if (error) {
-      toast.error(`Gagal memutus tautan Google: ${error.message}`)
+      toast.error(
+        t(
+          `Gagal memutus tautan Google: ${error.message}`,
+          `Failed to unlink Google: ${error.message}`
+        )
+      )
       return
     }
     setGoogleLinked(false)
     setIdentityCount((c) => Math.max(0, c - 1))
     setConfirmUnlinkOpen(false)
-    toast.success("Tautan akun Google diputuskan")
+    toast.success(t("Tautan akun Google diputuskan", "Google account unlinked"))
   }
 
   const isDeleteEmailMatched =
@@ -247,18 +298,33 @@ export function PosAccountView({
       setConfirmDeleteEmail("")
       const notes: string[] = []
       if (res.transferredStores > 0) {
-        notes.push(`${res.transferredStores} toko dipindahkan ke Owner lain`)
+        notes.push(
+          t(
+            `${res.transferredStores} toko dipindahkan ke Owner lain`,
+            `${res.transferredStores} store(s) transferred to another Owner`
+          )
+        )
       }
       if (res.archivedStores > 0) {
-        notes.push(`${res.archivedStores} toko diarsipkan`)
+        notes.push(
+          t(
+            `${res.archivedStores} toko diarsipkan`,
+            `${res.archivedStores} store(s) archived`
+          )
+        )
       }
       toast.success(
-        `Akun berhasil dihapus permanen${notes.length > 0 ? ` (${notes.join(", ")})` : ""}.`
+        t(
+          `Akun berhasil dihapus permanen${notes.length > 0 ? ` (${notes.join(", ")})` : ""}.`,
+          `Account permanently deleted${notes.length > 0 ? ` (${notes.join(", ")})` : ""}.`
+        )
       )
       onAccountDeleted?.()
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Gagal menghapus akun."
+        err instanceof Error
+          ? err.message
+          : t("Gagal menghapus akun.", "Failed to delete account.")
       )
     } finally {
       setDeletingAccount(false)
@@ -268,11 +334,11 @@ export function PosAccountView({
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pb-8 lg:px-6">
       <PageAppBar
-        title="Pengaturan Akun"
+        title={t("Pengaturan Akun", "Account Settings")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
-        backAriaLabel="Kembali"
+        backAriaLabel={t("Kembali", "Back")}
       />
 
       {/* Card 1: Ganti Kata Sandi */}
@@ -280,7 +346,7 @@ export function PosAccountView({
         <div className="flex items-center gap-2 px-0.5">
           <LockIcon className="size-4 text-[#6FA800] stroke-[2]" />
           <h2 className="text-[14px] font-bold text-neutral-950 dark:text-foreground">
-            Ganti Kata Sandi
+            {t("Ganti Kata Sandi", "Change Password")}
           </h2>
         </div>
 
@@ -290,7 +356,7 @@ export function PosAccountView({
               htmlFor="pw-current"
               className="text-[12px] font-semibold text-neutral-700 dark:text-foreground"
             >
-              Kata Sandi Saat Ini
+              {t("Kata Sandi Saat Ini", "Current Password")}
             </Label>
             <div className="relative">
               <Input
@@ -298,13 +364,19 @@ export function PosAccountView({
                 type={showCurrent ? "text" : "password"}
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Masukkan kata sandi lama"
+                placeholder={t(
+                  "Masukkan kata sandi lama",
+                  "Enter current password"
+                )}
                 className="h-10.5 rounded-[12px] border-neutral-200/80 pr-10 text-sm dark:border-border"
               />
               <button
                 type="button"
                 onClick={() => setShowCurrent((p) => !p)}
-                aria-label="Tampilkan kata sandi saat ini"
+                aria-label={t(
+                  "Tampilkan kata sandi saat ini",
+                  "Show current password"
+                )}
                 className="absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 dark:hover:bg-muted"
               >
                 {showCurrent ? (
@@ -321,7 +393,7 @@ export function PosAccountView({
               htmlFor="pw-new"
               className="text-[12px] font-semibold text-neutral-700 dark:text-foreground"
             >
-              Kata Sandi Baru
+              {t("Kata Sandi Baru", "New Password")}
             </Label>
             <div className="relative">
               <Input
@@ -329,13 +401,13 @@ export function PosAccountView({
                 type={showNew ? "text" : "password"}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimal 8 karakter"
+                placeholder={t("Minimal 8 karakter", "Minimum 8 characters")}
                 className="h-10.5 rounded-[12px] border-neutral-200/80 pr-10 text-sm dark:border-border"
               />
               <button
                 type="button"
                 onClick={() => setShowNew((p) => !p)}
-                aria-label="Tampilkan kata sandi baru"
+                aria-label={t("Tampilkan kata sandi baru", "Show new password")}
                 className="absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 dark:hover:bg-muted"
               >
                 {showNew ? (
@@ -372,7 +444,7 @@ export function PosAccountView({
               htmlFor="pw-confirm"
               className="text-[12px] font-semibold text-neutral-700 dark:text-foreground"
             >
-              Konfirmasi Kata Sandi Baru
+              {t("Konfirmasi Kata Sandi Baru", "Confirm New Password")}
             </Label>
             <div className="relative">
               <Input
@@ -380,13 +452,16 @@ export function PosAccountView({
                 type={showConfirm ? "text" : "password"}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Ulangi kata sandi baru"
+                placeholder={t("Ulangi kata sandi baru", "Repeat new password")}
                 className="h-10.5 rounded-[12px] border-neutral-200/80 pr-10 text-sm dark:border-border"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirm((p) => !p)}
-                aria-label="Tampilkan konfirmasi kata sandi"
+                aria-label={t(
+                  "Tampilkan konfirmasi kata sandi",
+                  "Show password confirmation"
+                )}
                 className="absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 dark:hover:bg-muted"
               >
                 {showConfirm ? (
@@ -404,7 +479,9 @@ export function PosAccountView({
             onClick={() => void handleSavePassword()}
             className="flex h-10.5 w-full items-center justify-center gap-2 rounded-[12px] bg-[#A3E60D] text-[13.5px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.99] disabled:opacity-60"
           >
-            {savingPw ? "Menyimpan..." : "Simpan Kata Sandi"}
+            {savingPw
+              ? t("Menyimpan...", "Saving...")
+              : t("Simpan Kata Sandi", "Save Password")}
           </button>
         </div>
       </div>
@@ -414,7 +491,7 @@ export function PosAccountView({
         <div className="mb-2 flex items-center gap-2 px-0.5">
           <ShieldCheckIcon className="size-4 text-[#6FA800] stroke-[2]" />
           <h2 className="text-[14px] font-bold text-neutral-950 dark:text-foreground">
-            Akun Tertaut &amp; Metode Masuk
+            {t("Akun Tertaut & Metode Masuk", "Linked Accounts & Sign-in Methods")}
           </h2>
         </div>
 
@@ -437,7 +514,9 @@ export function PosAccountView({
                       : "text-neutral-500 dark:text-muted-foreground"
                   )}
                 >
-                  {googleLinked ? `Terhubung • ${email}` : "Belum tertaut"}
+                  {googleLinked
+                    ? t(`Terhubung • ${email}`, `Connected • ${email}`)
+                    : t("Belum tertaut", "Not linked")}
                 </p>
               </div>
             </div>
@@ -448,7 +527,7 @@ export function PosAccountView({
                 onClick={() => setConfirmUnlinkOpen(true)}
                 className="h-8 shrink-0 rounded-lg border border-red-200/80 px-3 text-[12px] font-semibold text-[#EF4444] transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:hover:bg-red-500/15"
               >
-                Putus
+                {t("Putus", "Unlink")}
               </button>
             ) : (
               <button
@@ -456,7 +535,7 @@ export function PosAccountView({
                 onClick={() => void handleLinkGoogle()}
                 className="h-8 shrink-0 rounded-lg bg-[#A3E60D] px-3 text-[12px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
               >
-                Tautkan
+                {t("Tautkan", "Link")}
               </button>
             )}
           </div>
@@ -469,7 +548,7 @@ export function PosAccountView({
               </div>
               <div className="min-w-0">
                 <p className="text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
-                  Email Akun
+                  {t("Email Akun", "Account Email")}
                 </p>
                 <p className="truncate text-[12px] text-neutral-500 dark:text-muted-foreground">
                   {email}
@@ -485,7 +564,7 @@ export function PosAccountView({
               }}
               className="h-8 shrink-0 rounded-lg border border-neutral-200/80 px-3 text-[12px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:text-foreground dark:hover:bg-accent"
             >
-              Ubah
+              {t("Ubah", "Change")}
             </button>
           </div>
         </div>
@@ -499,10 +578,13 @@ export function PosAccountView({
           </div>
           <div className="min-w-0">
             <p className="truncate text-[13.5px] font-bold text-[#DC2626] dark:text-red-400">
-              Hapus Akun
+              {t("Hapus Akun", "Delete Account")}
             </p>
             <p className="truncate text-[11.5px] text-red-500/90 dark:text-red-300/80">
-              Hapus permanen akun beserta data terkait
+              {t(
+                "Hapus permanen akun beserta data terkait",
+                "Permanently delete account and related data"
+              )}
             </p>
           </div>
         </div>
@@ -514,7 +596,7 @@ export function PosAccountView({
           }}
           className="h-8.5 shrink-0 rounded-[10px] bg-[#EF4444] px-3.5 text-[12px] font-bold text-white transition-colors hover:bg-[#DC2626] active:scale-95"
         >
-          Hapus
+          {t("Hapus", "Delete")}
         </button>
       </div>
 
@@ -523,10 +605,13 @@ export function PosAccountView({
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
           <DrawerHeader className="px-5 pt-4 pb-2 text-left">
             <DrawerTitle className="text-[16px] font-bold">
-              Ubah Email Akun
+              {t("Ubah Email Akun", "Change Account Email")}
             </DrawerTitle>
             <DrawerDescription className="text-[12px]">
-              Supabase akan mengirimkan tautan konfirmasi ke email baru Anda.
+              {t(
+                "Supabase akan mengirimkan tautan konfirmasi ke email baru Anda.",
+                "Supabase will send a confirmation link to your new email."
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <div className="px-5 py-2">
@@ -534,7 +619,7 @@ export function PosAccountView({
               type="email"
               value={draftEmail}
               onChange={(e) => setDraftEmail(e.target.value)}
-              placeholder="nama@email.com"
+              placeholder={t("nama@email.com", "name@email.com")}
               className="h-10.5 rounded-[12px]"
             />
           </div>
@@ -548,7 +633,7 @@ export function PosAccountView({
                 />
               }
             >
-              Batal
+              {t("Batal", "Cancel")}
             </DrawerClose>
             <Button
               type="button"
@@ -556,7 +641,9 @@ export function PosAccountView({
               onClick={() => void handleSaveEmail()}
               className="h-10 flex-1 rounded-[12px] bg-[#A3E60D] text-[13px] font-bold text-neutral-950 hover:bg-[#95D60A]"
             >
-              {savingEmail ? "Menyimpan..." : "Simpan Email"}
+              {savingEmail
+                ? t("Menyimpan...", "Saving...")
+                : t("Simpan Email", "Save Email")}
             </Button>
           </DrawerFooter>
         </DrawerContent>
@@ -567,10 +654,13 @@ export function PosAccountView({
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
           <DrawerHeader className="px-5 pt-4 pb-2 text-left">
             <DrawerTitle className="text-[16px] font-bold">
-              Putus Tautan Google?
+              {t("Putus Tautan Google?", "Unlink Google Account?")}
             </DrawerTitle>
             <DrawerDescription className="text-[12.5px]">
-              Anda tetap bisa masuk menggunakan email dan kata sandi.
+              {t(
+                "Anda tetap bisa masuk menggunakan email dan kata sandi.",
+                "You can still sign in using your email and password."
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-row gap-2 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -583,14 +673,14 @@ export function PosAccountView({
                 />
               }
             >
-              Batal
+              {t("Batal", "Cancel")}
             </DrawerClose>
             <Button
               type="button"
               onClick={() => void handleUnlinkGoogle()}
               className="h-10 flex-1 rounded-[12px] bg-[#EF4444] text-[13px] font-bold text-white hover:bg-[#DC2626]"
             >
-              Ya, Putus
+              {t("Ya, Putus", "Yes, Unlink")}
             </Button>
           </DrawerFooter>
         </DrawerContent>
@@ -609,12 +699,13 @@ export function PosAccountView({
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
           <DrawerHeader className="px-5 pt-4 pb-2 text-left">
             <DrawerTitle className="text-[16px] font-bold text-red-600 dark:text-red-400">
-              Hapus Akun Permanen?
+              {t("Hapus Akun Permanen?", "Delete Account Permanently?")}
             </DrawerTitle>
             <DrawerDescription className="text-[12.5px] leading-relaxed">
-              Tindakan ini tidak dapat dibatalkan. Toko yang Anda miliki sendiri
-              akan diarsipkan (atau dipindahkan ke co-owner aktif jika ada),
-              sedangkan riwayat transaksi toko tetap aman.
+              {t(
+                "Tindakan ini tidak dapat dibatalkan. Toko yang Anda miliki sendiri akan diarsipkan (atau dipindahkan ke co-owner aktif jika ada), sedangkan riwayat transaksi toko tetap aman.",
+                "This action cannot be undone. Stores you own exclusively will be archived (or transferred to an active co-owner if any), while store transaction history remains safe."
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <div className="space-y-1.5 px-5 py-2">
@@ -622,8 +713,17 @@ export function PosAccountView({
               htmlFor="confirm-delete-email"
               className="text-[12px] font-semibold text-neutral-700 dark:text-foreground"
             >
-              Ketik <span className="font-mono font-bold">{email}</span> untuk
-              konfirmasi
+              {isEn ? (
+                <>
+                  Type <span className="font-mono font-bold">{email}</span> to
+                  confirm
+                </>
+              ) : (
+                <>
+                  Ketik <span className="font-mono font-bold">{email}</span>{" "}
+                  untuk konfirmasi
+                </>
+              )}
             </Label>
             <Input
               id="confirm-delete-email"
@@ -646,7 +746,7 @@ export function PosAccountView({
                 />
               }
             >
-              Batal
+              {t("Batal", "Cancel")}
             </DrawerClose>
             <Button
               type="button"
@@ -654,7 +754,9 @@ export function PosAccountView({
               onClick={() => void handleDeleteAccount()}
               className="h-10 flex-[1.2] rounded-[12px] bg-[#EF4444] text-[13px] font-bold text-white hover:bg-[#DC2626] disabled:opacity-50"
             >
-              {deletingAccount ? "Menghapus..." : "Ya, Hapus Permanen"}
+              {deletingAccount
+                ? t("Menghapus...", "Deleting...")
+                : t("Ya, Hapus Permanen", "Yes, Delete Permanently")}
             </Button>
           </DrawerFooter>
         </DrawerContent>

@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ensureAndroidPermission } from "@/lib/android-permissions"
+import { tr, useI18n } from "@/hooks/use-app-lang"
 import { localDb } from "@/lib/local-db-store"
 import {
   type PaperWidth,
@@ -58,31 +59,46 @@ function validatePrinterSettings(
 ): string | null {
   if (settings.printerConnection === "USB") {
     if (!settings.printerNameOrPort.trim()) {
-      return "Pilih atau tambahkan perangkat printer USB terlebih dahulu."
+      return tr(
+        "Pilih atau tambahkan perangkat printer USB terlebih dahulu.",
+        "Please select or add a USB printer device first."
+      )
     }
     return null
   }
   if (settings.printerConnection === "LAN") {
     const ip = settings.printerIp.trim()
     if (!ip) {
-      return "Masukkan alamat IP printer LAN terlebih dahulu."
+      return tr(
+        "Masukkan alamat IP printer LAN terlebih dahulu.",
+        "Please enter the LAN printer IP address first."
+      )
     }
     const ipv4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/
     const hostname = /^[a-zA-Z0-9.-]+$/
     if (!ipv4.test(ip) && !hostname.test(ip)) {
-      return "Format alamat IP atau host printer LAN tidak valid."
+      return tr(
+        "Format alamat IP atau host printer LAN tidak valid.",
+        "Invalid LAN printer IP address or hostname format."
+      )
     }
     if (
       !Number.isInteger(settings.printerPort) ||
       settings.printerPort < 1 ||
       settings.printerPort > 65535
     ) {
-      return "Port printer LAN harus berupa angka antara 1 sampai 65535."
+      return tr(
+        "Port printer LAN harus berupa angka antara 1 sampai 65535.",
+        "LAN printer port must be a number between 1 and 65535."
+      )
     }
     return null
   }
   if (!settings.printerBluetoothAddr.trim()) {
-    return "Pilih atau masukkan nama/alamat printer Bluetooth terlebih dahulu."
+    return tr(
+      "Pilih atau masukkan nama/alamat printer Bluetooth terlebih dahulu.",
+      "Please select or enter the Bluetooth printer name/address first."
+    )
   }
   return null
 }
@@ -108,6 +124,7 @@ export function PosHardwareView({
   onOpenReceipt?: () => void
   onBack?: () => void
 }) {
+  const { t, locale } = useI18n()
   const [draft, setDraft] = React.useState<PosHardwareSettings>(hardware)
   const [detectedPrinters, setDetectedPrinters] = React.useState<string[]>([])
   const [detectedBtPrinters, setDetectedBtPrinters] = React.useState<
@@ -151,7 +168,12 @@ export function PosHardwareView({
   const detectPrinters = React.useCallback(async (showToast: boolean) => {
     if (!isTauri()) {
       if (showToast) {
-        toast.info("Deteksi printer langsung tersedia di aplikasi desktop Tauri.")
+        toast.info(
+          t(
+            "Deteksi printer langsung tersedia di aplikasi desktop Tauri.",
+            "Direct printer detection is available in the Tauri desktop app."
+          )
+        )
       }
       return
     }
@@ -161,33 +183,51 @@ export function PosHardwareView({
       setDetectedPrinters(list)
       if (showToast) {
         if (list.length === 0) {
-          toast.info("Tidak ada printer sistem ditemukan.")
+          toast.info(
+            t(
+              "Tidak ada printer sistem ditemukan.",
+              "No system printers found."
+            )
+          )
         } else {
-          toast.success(`${list.length} printer ditemukan`)
+          toast.success(
+            t(
+              `${list.length} printer ditemukan`,
+              `${list.length} printer(s) found`
+            )
+          )
         }
       }
     } catch (err) {
       if (showToast) {
         toast.error(
-          err instanceof Error ? err.message : "Gagal mendeteksi printer"
+          err instanceof Error
+            ? err.message
+            : t("Gagal mendeteksi printer", "Failed to detect printers")
         )
       }
     } finally {
       setScanning(false)
     }
-  }, [])
+  }, [t])
 
   const detectBluetoothPrinters = React.useCallback(async () => {
     if (!isTauri()) {
       toast.info(
-        "Deteksi printer Bluetooth tersedia di aplikasi native Tauri."
+        t(
+          "Deteksi printer Bluetooth tersedia di aplikasi native Tauri.",
+          "Bluetooth printer detection is available in the native Tauri app."
+        )
       )
       return
     }
     const ok = await ensureAndroidPermission("bluetooth")
     if (!ok) {
       toast.error(
-        "Izin Bluetooth belum diberikan. Aktifkan untuk memindai printer Bluetooth."
+        t(
+          "Izin Bluetooth belum diberikan. Aktifkan untuk memindai printer Bluetooth.",
+          "Bluetooth permission not granted. Enable it to scan for Bluetooth printers."
+        )
       )
       return
     }
@@ -200,9 +240,19 @@ export function PosHardwareView({
       const result = btOnly.length > 0 ? btOnly : list
       setDetectedBtPrinters(result)
       if (result.length === 0) {
-        toast.info("Tidak ada printer Bluetooth terpasang ditemukan.")
+        toast.info(
+          t(
+            "Tidak ada printer Bluetooth terpasang ditemukan.",
+            "No paired Bluetooth printers found."
+          )
+        )
       } else {
-        toast.success(`${result.length} printer Bluetooth ditemukan`)
+        toast.success(
+          t(
+            `${result.length} printer Bluetooth ditemukan`,
+            `${result.length} Bluetooth printer(s) found`
+          )
+        )
       }
     } catch (err) {
       toast.error(
@@ -210,17 +260,22 @@ export function PosHardwareView({
           ? err
           : err instanceof Error
             ? err.message
-            : "Gagal mendeteksi printer Bluetooth"
+            : t(
+                "Gagal mendeteksi printer Bluetooth",
+                "Failed to detect Bluetooth printers"
+              )
       )
     } finally {
       setScanningBt(false)
     }
-  }, [])
+  }, [t])
 
   const handleAddDevice = () => {
     const name = newDeviceName.trim()
     if (!name) {
-      toast.error("Masukkan nama atau port printer")
+      toast.error(
+        t("Masukkan nama atau port printer", "Enter printer name or port")
+      )
       return
     }
     const nextCustom = Array.from(new Set([...customPrinters, name]))
@@ -234,7 +289,7 @@ export function PosHardwareView({
     setDraft((prev) => ({ ...prev, printerNameOrPort: name }))
     setNewDeviceName("")
     setAddDeviceOpen(false)
-    toast.success(`Printer "${name}" ditambahkan`)
+    toast.success(t(`Printer "${name}" ditambahkan`, `Printer "${name}" added`))
   }
 
   const handleDeleteCustomDevice = (name: string) => {
@@ -251,7 +306,7 @@ export function PosHardwareView({
         ? { ...prev, printerNameOrPort: "" }
         : prev
     )
-    toast.success(`Printer "${name}" dihapus`)
+    toast.success(t(`Printer "${name}" dihapus`, `Printer "${name}" removed`))
   }
 
   const isDirty = React.useMemo(
@@ -266,8 +321,8 @@ export function PosHardwareView({
     if (hardware.printerConnection === "Bluetooth") {
       return `Bluetooth • ${hardware.printerBluetoothAddr}`
     }
-    return `USB • ${hardware.printerNameOrPort || "Belum dipilih"}`
-  }, [hardware])
+    return `USB • ${hardware.printerNameOrPort || t("Belum dipilih", "Not selected")}`
+  }, [hardware, t])
 
   const handleSave = () => {
     if (!isDirty) return
@@ -286,7 +341,7 @@ export function PosHardwareView({
     }
     setDraft(normalized)
     onSaveHardware(normalized)
-    toast.success("Pengaturan printer disimpan")
+    toast.success(t("Pengaturan printer disimpan", "Printer settings saved"))
   }
 
   const handleDetectPrinters = () => detectPrinters(true)
@@ -299,18 +354,23 @@ export function PosHardwareView({
     }
 
     const sampleReceipt = [
-      "TES CETAK PRINTER",
+      t("TES CETAK PRINTER", "PRINTER TEST PRINT"),
       "ZELLOPOS",
       "------------------------",
-      `Koneksi: ${draft.printerConnection}`,
-      `Kertas : ${draft.paperWidth}`,
-      new Date().toLocaleString("id-ID"),
+      `${t("Koneksi", "Connection")}: ${draft.printerConnection}`,
+      `${t("Kertas ", "Paper  ")}: ${draft.paperWidth}`,
+      new Date().toLocaleString(locale),
       "------------------------",
-      "Printer siap digunakan.",
+      t("Printer siap digunakan.", "Printer is ready to use."),
     ].join("\n")
 
     if (!isTauri()) {
-      toast.info("Cetak langsung tersedia saat dijalankan di Tauri.")
+      toast.info(
+        t(
+          "Cetak langsung tersedia saat dijalankan di Tauri.",
+          "Direct printing is available when running in Tauri."
+        )
+      )
       return
     }
 
@@ -324,7 +384,10 @@ export function PosHardwareView({
           text: sampleReceipt,
         })
         toast.success(
-          `Uji cetak terkirim ke ${draft.printerIp.trim()}:${draft.printerPort}`
+          t(
+            `Uji cetak terkirim ke ${draft.printerIp.trim()}:${draft.printerPort}`,
+            `Test print sent to ${draft.printerIp.trim()}:${draft.printerPort}`
+          )
         )
       } else if (draft.printerConnection === "USB") {
         await invoke("print_raw_system", {
@@ -332,17 +395,26 @@ export function PosHardwareView({
           text: sampleReceipt,
           autoCut: draft.autoCut,
         })
-        toast.success(`Uji cetak terkirim ke ${draft.printerNameOrPort.trim()}`)
+        toast.success(
+          t(
+            `Uji cetak terkirim ke ${draft.printerNameOrPort.trim()}`,
+            `Test print sent to ${draft.printerNameOrPort.trim()}`
+          )
+        )
       } else {
         const sections = [
-          title("TES CETAK PRINTER", { align: "center" }),
+          title(t("TES CETAK PRINTER", "PRINTER TEST PRINT"), {
+            align: "center",
+          }),
           text("ZELLOPOS", { align: "center", bold: true }),
           line("-"),
-          text(`Koneksi: ${draft.printerConnection}`),
-          text(`Kertas : ${draft.paperWidth}`),
-          text(new Date().toLocaleString("id-ID")),
+          text(`${t("Koneksi", "Connection")}: ${draft.printerConnection}`),
+          text(`${t("Kertas ", "Paper  ")}: ${draft.paperWidth}`),
+          text(new Date().toLocaleString(locale)),
           line("-"),
-          text("Printer siap digunakan.", { align: "center" }),
+          text(t("Printer siap digunakan.", "Printer is ready to use."), {
+            align: "center",
+          }),
           feed(2),
           ...(draft.autoCut ? [cut("partial", 1)] : []),
         ]
@@ -353,7 +425,10 @@ export function PosHardwareView({
           sections,
         })
         toast.success(
-          `Uji cetak Bluetooth terkirim ke ${draft.printerBluetoothAddr.trim()}`
+          t(
+            `Uji cetak Bluetooth terkirim ke ${draft.printerBluetoothAddr.trim()}`,
+            `Bluetooth test print sent to ${draft.printerBluetoothAddr.trim()}`
+          )
         )
       }
     } catch (err) {
@@ -362,7 +437,7 @@ export function PosHardwareView({
           ? err
           : err instanceof Error
             ? err.message
-            : "Uji cetak gagal"
+            : t("Uji cetak gagal", "Test print failed")
       )
     } finally {
       setPrinting(false)
@@ -373,11 +448,11 @@ export function PosHardwareView({
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 pb-6 lg:px-6">
       {/* Sticky Header Printer */}
       <PageAppBar
-        title="Printer"
+        title={t("Printer", "Printer")}
         centerTitle
         backIcon="arrow"
         onBack={onBack}
-        backAriaLabel="Kembali"
+        backAriaLabel={t("Kembali", "Back")}
       />
 
       {/* Status Printer */}
@@ -396,7 +471,7 @@ export function PosHardwareView({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <p className="truncate text-[15px] font-extrabold text-neutral-950 dark:text-foreground">
-                Printer Struk
+                {t("Printer Struk", "Receipt Printer")}
               </p>
               <span
                 className={cn(
@@ -412,13 +487,15 @@ export function PosHardwareView({
                     hardware.printerEnabled ? "bg-[#7BC100]" : "bg-neutral-400"
                   )}
                 />
-                {hardware.printerEnabled ? "Aktif" : "Nonaktif"}
+                {hardware.printerEnabled
+                  ? t("Aktif", "Active")
+                  : t("Nonaktif", "Inactive")}
               </span>
             </div>
             <p className="mt-0.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
               {hardware.printerEnabled
                 ? activeConnectionTarget
-                : "Tidak ada printer aktif"}
+                : t("Tidak ada printer aktif", "No active printer")}
             </p>
           </div>
         </div>
@@ -434,7 +511,7 @@ export function PosHardwareView({
             }
           />
           <span className="text-[13px] font-semibold text-neutral-700 dark:text-muted-foreground">
-            Aktif
+            {t("Aktif", "Active")}
           </span>
         </label>
       </div>
@@ -442,7 +519,7 @@ export function PosHardwareView({
       {/* Koneksi */}
       <div className="space-y-4 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
         <p className="text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
-          Koneksi
+          {t("Koneksi", "Connection")}
         </p>
 
         <div className="grid grid-cols-3 gap-2">
@@ -460,7 +537,10 @@ export function PosHardwareView({
                     void ensureAndroidPermission("bluetooth").then((ok) => {
                       if (!ok) {
                         toast.error(
-                          "Izin Bluetooth belum diberikan. Aktifkan untuk memakai printer Bluetooth."
+                          t(
+                            "Izin Bluetooth belum diberikan. Aktifkan untuk memakai printer Bluetooth.",
+                            "Bluetooth permission not granted. Enable it to use a Bluetooth printer."
+                          )
                         )
                       }
                     })
@@ -476,7 +556,10 @@ export function PosHardwareView({
               >
                 {isInUse && (
                   <span
-                    title="Koneksi aktif digunakan"
+                    title={t(
+                      "Koneksi aktif digunakan",
+                      "Active connection in use"
+                    )}
                     className="absolute top-1.5 right-1.5 size-2 rounded-full bg-[#7BC100]"
                   />
                 )}
@@ -495,7 +578,7 @@ export function PosHardwareView({
         {draft.printerConnection === "USB" && (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <Label>Perangkat Printer</Label>
+              <Label>{t("Perangkat Printer", "Printer Device")}</Label>
               <button
                 type="button"
                 disabled={scanning}
@@ -507,7 +590,7 @@ export function PosHardwareView({
                 ) : (
                   <RefreshCwIcon className="size-3.5" />
                 )}
-                <span>Deteksi</span>
+                <span>{t("Deteksi", "Detect")}</span>
               </button>
             </div>
 
@@ -520,14 +603,26 @@ export function PosHardwareView({
               }}
             >
               <SelectTrigger className="w-full rounded-[14px] px-3.5 text-sm font-semibold data-[size=default]:h-11">
-                <SelectValue placeholder="Pilih printer terdeteksi...">
-                  {draft.printerNameOrPort || "Pilih printer terdeteksi..."}
+                <SelectValue
+                  placeholder={t(
+                    "Pilih printer terdeteksi...",
+                    "Select detected printer..."
+                  )}
+                >
+                  {draft.printerNameOrPort ||
+                    t(
+                      "Pilih printer terdeteksi...",
+                      "Select detected printer..."
+                    )}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {printerOptions.length === 0 ? (
                   <SelectItem value="__empty__" disabled>
-                    Klik &quot;Deteksi&quot; untuk memindai printer
+                    {t(
+                      'Klik "Deteksi" untuk memindai printer',
+                      'Click "Detect" to scan for printers'
+                    )}
                   </SelectItem>
                 ) : (
                   printerOptions.map((name) => (
@@ -546,13 +641,13 @@ export function PosHardwareView({
               className="h-10 w-full rounded-[14px] border-dashed border-[#B5E354] bg-[#F6FDEA] text-[13px] font-bold text-neutral-900 hover:bg-[#EFFAD9] dark:border-lime-500/40 dark:bg-lime-500/10 dark:text-lime-200"
             >
               <PlusIcon className="size-4 stroke-[2.2]" />
-              Add Device
+              {t("Tambah Perangkat", "Add Device")}
             </Button>
 
             {customPrinters.length > 0 && (
               <div className="space-y-1.5 pt-1">
                 <p className="text-[11px] font-semibold text-neutral-500 dark:text-muted-foreground">
-                  Perangkat Manual
+                  {t("Perangkat Manual", "Manual Devices")}
                 </p>
                 <div className="space-y-1.5">
                   {customPrinters.map((name) => {
@@ -582,7 +677,10 @@ export function PosHardwareView({
                         <button
                           type="button"
                           onClick={() => handleDeleteCustomDevice(name)}
-                          aria-label={`Hapus printer ${name}`}
+                          aria-label={t(
+                            `Hapus printer ${name}`,
+                            `Remove printer ${name}`
+                          )}
                           className="flex size-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
                         >
                           <Trash2Icon className="size-3.5" />
@@ -599,7 +697,7 @@ export function PosHardwareView({
         {draft.printerConnection === "LAN" && (
           <div className="grid grid-cols-3 gap-2.5">
             <div className="col-span-2 space-y-1.5">
-              <Label htmlFor="printer-ip">Alamat IP</Label>
+              <Label htmlFor="printer-ip">{t("Alamat IP", "IP Address")}</Label>
               <Input
                 id="printer-ip"
                 value={draft.printerIp}
@@ -610,7 +708,7 @@ export function PosHardwareView({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="printer-port">Port</Label>
+              <Label htmlFor="printer-port">{t("Port", "Port")}</Label>
               <Input
                 id="printer-port"
                 type="number"
@@ -630,7 +728,9 @@ export function PosHardwareView({
         {draft.printerConnection === "Bluetooth" && (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="printer-bt">Alamat / Nama Perangkat</Label>
+              <Label htmlFor="printer-bt">
+                {t("Alamat / Nama Perangkat", "Device Address / Name")}
+              </Label>
               <button
                 type="button"
                 disabled={scanningBt}
@@ -642,7 +742,7 @@ export function PosHardwareView({
                 ) : (
                   <RefreshCwIcon className="size-3.5" />
                 )}
-                <span>Deteksi</span>
+                <span>{t("Deteksi", "Detect")}</span>
               </button>
             </div>
 
@@ -659,7 +759,12 @@ export function PosHardwareView({
                 }}
               >
                 <SelectTrigger className="w-full rounded-[14px] px-3.5 text-sm font-semibold data-[size=default]:h-11">
-                  <SelectValue placeholder="Pilih printer Bluetooth..." />
+                  <SelectValue
+                    placeholder={t(
+                      "Pilih printer Bluetooth...",
+                      "Select Bluetooth printer..."
+                    )}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {detectedBtPrinters.map((p) => (
@@ -680,11 +785,17 @@ export function PosHardwareView({
                   printerBluetoothAddr: e.target.value,
                 }))
               }
-              placeholder="Contoh: 00:11:22:33:44:55 atau nama printer"
+              placeholder={t(
+                "Contoh: 00:11:22:33:44:55 atau nama printer",
+                "Example: 00:11:22:33:44:55 or printer name"
+              )}
               className="h-11 rounded-[14px] font-mono"
             />
             <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-              Terhubung ke plugin native `tauri-plugin-thermal-printer` (Bluetooth SPP).
+              {t(
+                "Terhubung ke plugin native `tauri-plugin-thermal-printer` (Bluetooth SPP).",
+                "Connected to native plugin `tauri-plugin-thermal-printer` (Bluetooth SPP)."
+              )}
             </p>
           </div>
         )}
@@ -693,7 +804,7 @@ export function PosHardwareView({
       {/* Kertas */}
       <div className="space-y-4 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.025)] dark:border-border dark:bg-card">
         <p className="text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
-          Kertas
+          {t("Kertas", "Paper")}
         </p>
 
         <div className="grid grid-cols-2 gap-2">
@@ -721,7 +832,7 @@ export function PosHardwareView({
 
         <label className="flex cursor-pointer items-center justify-between pt-1">
           <span className="text-[13.5px] font-semibold text-neutral-800 dark:text-foreground">
-            Potong otomatis
+            {t("Potong otomatis", "Auto cut")}
           </span>
           <Checkbox
             checked={draft.autoCut}
@@ -745,10 +856,13 @@ export function PosHardwareView({
             </div>
             <div>
               <p className="text-[14px] font-bold text-neutral-950 dark:text-foreground">
-                Kustomisasi Struk
+                {t("Kustomisasi Struk", "Customize Receipt")}
               </p>
               <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-                Lebar kertas {draft.paperWidth} tersinkronisasi
+                {t(
+                  `Lebar kertas ${draft.paperWidth} tersinkronisasi`,
+                  `Paper width ${draft.paperWidth} synced`
+                )}
               </p>
             </div>
           </div>
@@ -770,7 +884,7 @@ export function PosHardwareView({
           ) : (
             <PrinterIcon className="size-4" />
           )}
-          Uji Cetak
+          {t("Uji Cetak", "Test Print")}
         </Button>
         <Button
           type="button"
@@ -784,7 +898,7 @@ export function PosHardwareView({
           )}
         >
           <SaveIcon className="size-4" />
-          Simpan
+          {t("Simpan", "Save")}
         </Button>
       </div>
 
@@ -793,11 +907,13 @@ export function PosHardwareView({
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
           <DrawerHeader className="px-5 pt-4 pb-2 text-left">
             <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Add Device
+              {t("Tambah Perangkat", "Add Device")}
             </DrawerTitle>
           </DrawerHeader>
           <div className="space-y-1.5 px-5 py-2">
-            <Label htmlFor="custom-printer-name">Nama / Port Printer</Label>
+            <Label htmlFor="custom-printer-name">
+              {t("Nama / Port Printer", "Printer Name / Port")}
+            </Label>
             <Input
               id="custom-printer-name"
               value={newDeviceName}
@@ -805,7 +921,10 @@ export function PosHardwareView({
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleAddDevice()
               }}
-              placeholder="Contoh: POS-58 (USB002)"
+              placeholder={t(
+                "Contoh: POS-58 (USB002)",
+                "Example: POS-58 (USB002)"
+              )}
               className="h-11 rounded-[14px]"
             />
           </div>
@@ -819,7 +938,7 @@ export function PosHardwareView({
                 />
               }
             >
-              Batal
+              {t("Batal", "Cancel")}
             </DrawerClose>
             <Button
               type="button"
@@ -827,7 +946,7 @@ export function PosHardwareView({
               className="h-11 flex-[1.4] rounded-[14px] bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
             >
               <PlusIcon className="size-4 stroke-[2.3]" />
-              Tambah
+              {t("Tambah", "Add")}
             </Button>
           </DrawerFooter>
         </DrawerContent>

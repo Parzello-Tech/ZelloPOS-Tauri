@@ -8,6 +8,7 @@ import {
 } from "@/components/barcode-camera-sheet"
 import { CameraCaptureSheet } from "@/components/camera-capture-sheet"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
+import { useI18n } from "@/hooks/use-app-lang"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -181,6 +182,15 @@ export function PosCashierView({
   onStockSale?: (movements: PosStockMovement[]) => void
   onTransactionSaved?: (tx: Transaction, items: TransactionItem[]) => void
 }) {
+  const { t, locale, isEn } = useI18n()
+  const paymentMethodLabel = React.useCallback(
+    (method: Transaction["payment_method"]) => {
+      if (method === "Tunai") return t("Tunai", "Cash")
+      if (method === "Transfer") return t("Transfer", "Transfer")
+      return method
+    },
+    [t]
+  )
   const [searchQuery, setSearchQuery] = React.useState("")
   const [activeCategory, setActiveCategory] = React.useState<string>("Semua")
   const [sortOrder, setSortOrder] = React.useState<
@@ -349,7 +359,9 @@ export function PosCashierView({
     })
 
     if (sortOrder === "name_asc") {
-      return [...list].sort((a, b) => a.name.localeCompare(b.name, "id"))
+      return [...list].sort((a, b) =>
+        a.name.localeCompare(b.name, isEn ? "en" : "id")
+      )
     }
     if (sortOrder === "price_asc") {
       return [...list].sort((a, b) => a.price - b.price)
@@ -364,7 +376,7 @@ export function PosCashierView({
       return [...list].sort((a, b) => a.stock - b.stock)
     }
     return list
-  }, [products, activeCategory, searchQuery, sortOrder])
+  }, [products, activeCategory, searchQuery, sortOrder, isEn])
 
   const cartQtyByProduct = React.useMemo(() => {
     const map: Record<string, number> = {}
@@ -379,11 +391,16 @@ export function PosCashierView({
     const price = Number(customPrice)
     const qty = Math.max(1, Number(customQty) || 1)
     if (!name) {
-      toast.error("Masukkan nama produk kustom")
+      toast.error(t("Masukkan nama produk kustom", "Enter a custom product name"))
       return
     }
     if (!Number.isFinite(price) || price <= 0) {
-      toast.error("Masukkan harga produk kustom yang valid")
+      toast.error(
+        t(
+          "Masukkan harga produk kustom yang valid",
+          "Enter a valid custom product price"
+        )
+      )
       return
     }
     const customId = `custom-${Date.now()}`
@@ -405,7 +422,9 @@ export function PosCashierView({
     setCustomPrice("")
     setCustomQty(1)
     setCustomItemOpen(false)
-    toast.success(`${name} ditambahkan ke keranjang`)
+    toast.success(
+      t(`${name} ditambahkan ke keranjang`, `${name} added to cart`)
+    )
   }
 
   React.useEffect(() => {
@@ -537,7 +556,12 @@ export function PosCashierView({
           if (!product.variants || product.variants.length === 0) {
             recordScanSessionItem(product)
           }
-          toast.success(`Scan berhasil: ${product.name}`)
+          toast.success(
+            t(
+              `Scan berhasil: ${product.name}`,
+              `Scanned: ${product.name}`
+            )
+          )
           return true
         }
         const matchedVariant = product.variants?.find(
@@ -547,16 +571,24 @@ export function PosCashierView({
           addToCart(product, matchedVariant)
           recordScanSessionItem(product, matchedVariant)
           toast.success(
-            `Scan berhasil: ${product.name} (${matchedVariant.name})`
+            t(
+              `Scan berhasil: ${product.name} (${matchedVariant.name})`,
+              `Scanned: ${product.name} (${matchedVariant.name})`
+            )
           )
           return true
         }
       }
 
-      toast.error(`Barcode / SKU "${rawCode}" tidak ditemukan`)
+      toast.error(
+        t(
+          `Barcode / SKU "${rawCode}" tidak ditemukan`,
+          `Barcode / SKU "${rawCode}" not found`
+        )
+      )
       return false
     },
-    [products, addToCart, handleProductClick, recordScanSessionItem]
+    [products, addToCart, handleProductClick, recordScanSessionItem, t]
   )
 
   useBarcodeScanner({
@@ -611,17 +643,17 @@ export function PosCashierView({
 
   const handleSaveHoldBill = () => {
     if (cart.length === 0) {
-      toast.error("Keranjang masih kosong")
+      toast.error(t("Keranjang masih kosong", "Cart is empty"))
       return
     }
     const now = new Date()
-    const timeStr = now.toLocaleTimeString("id-ID", {
+    const timeStr = now.toLocaleTimeString(locale, {
       hour: "2-digit",
       minute: "2-digit",
     })
     const newHold: PosHoldBill = {
       id: `HOLD-${String(holdBills.length + 1).padStart(3, "0")}`,
-      label: holdLabel.trim() || `Tagihan ${timeStr}`,
+      label: holdLabel.trim() || `${t("Tagihan", "Bill")} ${timeStr}`,
       createdAt: timeStr,
       items: cart,
       globalDiscountType,
@@ -632,7 +664,12 @@ export function PosCashierView({
     setHoldLabel("")
     clearCart()
     setHoldSheetOpen(false)
-    toast.success(`Tagihan "${newHold.label}" disimpan ke Hold Bill`)
+    toast.success(
+      t(
+        `Tagihan "${newHold.label}" disimpan ke Hold Bill`,
+        `Bill "${newHold.label}" saved to Hold Bill`
+      )
+    )
   }
 
   const handleResumeHoldBill = (bill: PosHoldBill) => {
@@ -642,12 +679,22 @@ export function PosCashierView({
     setTaxEnabled(bill.taxEnabled)
     setHoldBills((prev) => prev.filter((b) => b.id !== bill.id))
     setHoldSheetOpen(false)
-    toast.info(`Tagihan "${bill.label}" dipanggil ke keranjang`)
+    toast.info(
+      t(
+        `Tagihan "${bill.label}" dipanggil ke keranjang`,
+        `Bill "${bill.label}" recalled to cart`
+      )
+    )
   }
 
   const openCheckout = () => {
     if (cart.length === 0) {
-      toast.error("Tambahkan item ke keranjang terlebih dahulu")
+      toast.error(
+        t(
+          "Tambahkan item ke keranjang terlebih dahulu",
+          "Add items to the cart first"
+        )
+      )
       return
     }
     setPaymentMode("tunai")
@@ -663,7 +710,12 @@ export function PosCashierView({
     e.target.value = ""
     if (!file) return
     if (!file.type.startsWith("image/")) {
-      toast.error("File bukti transfer harus berupa gambar")
+      toast.error(
+        t(
+          "File bukti transfer harus berupa gambar",
+          "Transfer proof file must be an image"
+        )
+      )
       return
     }
     try {
@@ -672,16 +724,31 @@ export function PosCashierView({
         quality: 0.62,
       })
       setTransferProofUrl(compressedDataUrl)
-      toast.success("Foto bukti transfer dikompres & dilampirkan")
+      toast.success(
+        t(
+          "Foto bukti transfer dikompres & dilampirkan",
+          "Transfer proof photo compressed & attached"
+        )
+      )
     } catch {
-      toast.error("Gagal memproses foto bukti transfer")
+      toast.error(
+        t(
+          "Gagal memproses foto bukti transfer",
+          "Failed to process transfer proof photo"
+        )
+      )
     }
   }
 
   const printReceiptText = React.useCallback(
     (receiptText: string) => {
       if (!hardware?.printerEnabled || !isTauri()) {
-        toast.info("Printer belum terkonfigurasi di menu Cetak & Struk")
+        toast.info(
+          t(
+            "Printer belum terkonfigurasi di menu Cetak & Struk",
+            "Printer is not configured in Print & Receipt settings"
+          )
+        )
         return
       }
       const printPromise =
@@ -701,17 +768,24 @@ export function PosCashierView({
             : null
 
       if (!printPromise) {
-        toast.info("Jenis koneksi printer tidak didukung untuk cetak langsung")
+        toast.info(
+          t(
+            "Jenis koneksi printer tidak didukung untuk cetak langsung",
+            "Printer connection type is not supported for direct printing"
+          )
+        )
         return
       }
-      toast.info("Mengirim struk ke printer...")
+      toast.info(
+        t("Mengirim struk ke printer...", "Sending receipt to printer...")
+      )
       void printPromise.catch((err) => {
         toast.error(
-          `Cetak struk gagal: ${typeof err === "string" ? err : err instanceof Error ? err.message : "Error printer"}`
+          `${t("Cetak struk gagal", "Receipt print failed")}: ${typeof err === "string" ? err : err instanceof Error ? err.message : t("Error printer", "Printer error")}`
         )
       })
     },
-    [hardware]
+    [hardware, t]
   )
 
   const isPaymentValid = React.useMemo(() => {
@@ -722,7 +796,12 @@ export function PosCashierView({
 
   const completeTransaction = () => {
     if (!isPaymentValid) {
-      toast.error("Nominal pembayaran belum mencukupi grand total")
+      toast.error(
+        t(
+          "Nominal pembayaran belum mencukupi grand total",
+          "Payment amount is less than the grand total"
+        )
+      )
       return
     }
 
@@ -862,20 +941,22 @@ export function PosCashierView({
     const receiptText = [
       storeSettings.storeName || "ZelloPOS",
       storeSettings.address || "",
-      storeSettings.phone ? `Telp: ${storeSettings.phone}` : "",
+      storeSettings.phone ? `${t("Telp", "Phone")}: ${storeSettings.phone}` : "",
       "------------------------",
       `No: ${localReceiptNo}`,
-      `Metode: ${mappedMethod}`,
+      `${t("Metode", "Method")}: ${paymentMethodLabel(mappedMethod)}`,
       "------------------------",
       ...cartSnapshot.map(
         (i) =>
           `${i.name}${i.variantName ? ` (${i.variantName})` : ""}\n${i.qty} x ${formatRupiah(i.unitPrice)}  ${formatRupiah(calcItemNetTotal(i))}`
       ),
       "------------------------",
-      taxAmount > 0 ? `Pajak (${taxRate}%): ${formatRupiah(taxAmount)}` : "",
+      taxAmount > 0
+        ? `${t("Pajak", "Tax")} (${taxRate}%): ${formatRupiah(taxAmount)}`
+        : "",
       `Total: ${formatRupiah(grandTotal)}`,
-      `Bayar: ${formatRupiah(txRecord.cash_paid ?? grandTotal)}`,
-      `Kembali: ${formatRupiah(change)}`,
+      `${t("Bayar", "Paid")}: ${formatRupiah(txRecord.cash_paid ?? grandTotal)}`,
+      `${t("Kembali", "Change")}: ${formatRupiah(change)}`,
       storeSettings.receiptFooter || "",
     ]
       .filter(Boolean)
@@ -908,14 +989,14 @@ export function PosCashierView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleBarcodeEnter}
-              placeholder="Cari produk..."
+              placeholder={t("Cari produk...", "Search products...")}
               className="h-12 rounded-full border border-neutral-200/80 bg-white pr-10 pl-11 text-[15px] shadow-[0_2px_10px_rgba(0,0,0,0.02)] placeholder:text-neutral-500 focus-visible:border-[#A3E60D] focus-visible:ring-[#A3E60D]/30 dark:border-border dark:bg-card"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                aria-label="Hapus pencarian"
+                aria-label={t("Hapus pencarian", "Clear search")}
                 className="absolute top-1/2 right-3 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:scale-95 dark:hover:bg-muted dark:hover:text-foreground"
               >
                 <XIcon className="size-3.5 stroke-[2.2]" />
@@ -944,8 +1025,11 @@ export function PosCashierView({
           <button
             type="button"
             onClick={() => setCameraScannerOpen(true)}
-            aria-label="Scan barcode dengan kamera"
-            title="Scan Barcode"
+            aria-label={t(
+              "Scan barcode dengan kamera",
+              "Scan barcode with camera"
+            )}
+            title={t("Scan Barcode", "Scan Barcode")}
             className="hidden size-12 shrink-0 items-center justify-center rounded-full border border-[#CBEF78] bg-white text-neutral-900 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all hover:bg-[#F5FDE6] active:scale-95 lg:flex dark:border-lime-500/40 dark:bg-card dark:text-foreground"
           >
             <ScanBarcodeIcon className="size-5 stroke-[1.9]" />
@@ -953,8 +1037,8 @@ export function PosCashierView({
           <button
             type="button"
             onClick={() => setCustomItemOpen(true)}
-            aria-label="Tambah produk kustom"
-            title="Produk Kustom"
+            aria-label={t("Tambah produk kustom", "Add custom product")}
+            title={t("Produk Kustom", "Custom Product")}
             className="hidden size-12 shrink-0 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_4px_14px_rgba(163,230,13,0.32)] transition-all hover:bg-[#95D60A] active:scale-95 lg:flex"
           >
             <PlusIcon className="size-6 stroke-[2]" />
@@ -965,8 +1049,8 @@ export function PosCashierView({
         <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 lg:mx-0 lg:px-0">
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label="Urutkan produk"
-              title="Urutkan produk"
+              aria-label={t("Urutkan produk", "Sort products")}
+              title={t("Urutkan produk", "Sort products")}
               className={cn(
                 "flex size-10 shrink-0 items-center justify-center rounded-full border outline-none transition-all active:scale-95",
                 sortOrder !== "default"
@@ -983,31 +1067,39 @@ export function PosCashierView({
             >
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-bold tracking-[0.1em] text-neutral-400 uppercase dark:text-muted-foreground">
-                  Urutkan Produk
+                  {t("Urutkan Produk", "Sort Products")}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {(
                   [
-                    { id: "default", label: "Default", icon: ListFilterIcon },
-                    { id: "name_asc", label: "Nama (A–Z)", icon: ArrowDownAZIcon },
+                    {
+                      id: "default",
+                      label: t("Default", "Default"),
+                      icon: ListFilterIcon,
+                    },
+                    {
+                      id: "name_asc",
+                      label: t("Nama (A–Z)", "Name (A–Z)"),
+                      icon: ArrowDownAZIcon,
+                    },
                     {
                       id: "price_asc",
-                      label: "Harga Terendah",
+                      label: t("Harga Terendah", "Lowest Price"),
                       icon: TrendingDownIcon,
                     },
                     {
                       id: "price_desc",
-                      label: "Harga Tertinggi",
+                      label: t("Harga Tertinggi", "Highest Price"),
                       icon: TrendingUpIcon,
                     },
                     {
                       id: "stock_desc",
-                      label: "Stok Tertinggi",
+                      label: t("Stok Tertinggi", "Highest Stock"),
                       icon: ArrowDownWideNarrowIcon,
                     },
                     {
                       id: "stock_asc",
-                      label: "Stok Terendah",
+                      label: t("Stok Terendah", "Lowest Stock"),
                       icon: ArrowUpNarrowWideIcon,
                     },
                   ] as const
@@ -1047,8 +1139,8 @@ export function PosCashierView({
 
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label="Ukuran grid produk"
-              title="Ukuran grid produk"
+              aria-label={t("Ukuran grid produk", "Product grid size")}
+              title={t("Ukuran grid produk", "Product grid size")}
               className={cn(
                 "flex size-10 shrink-0 items-center justify-center rounded-full border outline-none transition-all active:scale-95",
                 productGridSize !== "lg"
@@ -1065,14 +1157,18 @@ export function PosCashierView({
             >
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-bold tracking-[0.1em] text-neutral-400 uppercase dark:text-muted-foreground">
-                  Ukuran Grid
+                  {t("Ukuran Grid", "Grid Size")}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {(
                   [
-                    { id: "lg", label: "Besar", icon: Grid2x2Icon },
-                    { id: "md", label: "Sedang", icon: LayoutGridIcon },
-                    { id: "sm", label: "Kecil", icon: Grid3x3Icon },
+                    { id: "lg", label: t("Besar", "Large"), icon: Grid2x2Icon },
+                    {
+                      id: "md",
+                      label: t("Sedang", "Medium"),
+                      icon: LayoutGridIcon,
+                    },
+                    { id: "sm", label: t("Kecil", "Small"), icon: Grid3x3Icon },
                   ] as const
                 ).map((opt) => {
                   const isSelected = productGridSize === opt.id
@@ -1122,7 +1218,7 @@ export function PosCashierView({
                     : "border-neutral-200/70 bg-[#F5F6F5] font-semibold text-neutral-700 hover:bg-neutral-200/60 dark:border-border dark:bg-muted dark:text-muted-foreground dark:hover:text-foreground"
                 )}
               >
-                {cat}
+                {cat === "Semua" ? t("Semua", "All") : cat}
               </button>
             )
           })}
@@ -1196,7 +1292,9 @@ export function PosCashierView({
                         : "text-[14px]"
                   )}
                 >
-                  {productGridSize === "sm" ? "Kustom" : "Produk Kustom"}
+                  {productGridSize === "sm"
+                    ? t("Kustom", "Custom")
+                    : t("Produk Kustom", "Custom Product")}
                 </p>
                 {productGridSize !== "sm" && (
                   <p
@@ -1205,7 +1303,7 @@ export function PosCashierView({
                       productGridSize === "md" ? "text-[10.5px]" : "text-[12px]"
                     )}
                   >
-                    Tambah Produk Kustom
+                    {t("Tambah Produk Kustom", "Add Custom Product")}
                   </p>
                 )}
               </div>
@@ -1218,19 +1316,25 @@ export function PosCashierView({
                 <SearchIcon className="size-7 stroke-[2]" />
               </div>
               <h3 className="mt-5 text-[16px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                Produk tidak ditemukan
+                {t("Produk tidak ditemukan", "No products found")}
               </h3>
               <p className="mt-1.5 max-w-[260px] text-[13px] leading-relaxed text-neutral-500 dark:text-muted-foreground">
                 {searchQuery.trim() ? (
                   <>
-                    Tidak ada hasil untuk{" "}
+                    {t("Tidak ada hasil untuk ", "No results for ")}
                     <span className="font-bold text-neutral-900 dark:text-foreground">
                       &ldquo;{searchQuery.trim()}&rdquo;
                     </span>
-                    . Coba kata kunci, SKU, atau barcode lain.
+                    {t(
+                      ". Coba kata kunci, SKU, atau barcode lain.",
+                      ". Try another keyword, SKU, or barcode."
+                    )}
                   </>
                 ) : (
-                  "Belum ada produk di kategori ini. Coba pilih kategori lain."
+                  t(
+                    "Belum ada produk di kategori ini. Coba pilih kategori lain.",
+                    "No products in this category yet. Try selecting another category."
+                  )
                 )}
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
@@ -1243,7 +1347,7 @@ export function PosCashierView({
                     }}
                     className="h-10 rounded-full border border-neutral-200 bg-white px-4 text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
                   >
-                    Reset Pencarian
+                    {t("Reset Pencarian", "Reset Search")}
                   </button>
                 )}
                 <button
@@ -1257,7 +1361,7 @@ export function PosCashierView({
                   className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#A3E60D] px-4 text-[13px] font-extrabold text-neutral-950 shadow-[0_4px_12px_rgba(163,230,13,0.28)] transition-colors hover:bg-[#95D60A] active:scale-95"
                 >
                   <PlusIcon className="size-4 stroke-[2.2]" />
-                  <span>Produk Kustom</span>
+                  <span>{t("Produk Kustom", "Custom Product")}</span>
                 </button>
               </div>
             </div>
@@ -1391,7 +1495,8 @@ export function PosCashierView({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
               <span>
-                {startItem}–{endItem} dari {filteredProducts.length} produk
+                {startItem}–{endItem} {t("dari", "of")} {filteredProducts.length}{" "}
+                {t("produk", "products")}
               </span>
               <Select
                 value={String(pageSize)}
@@ -1403,9 +1508,9 @@ export function PosCashierView({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="6">6 / hal</SelectItem>
-                  <SelectItem value="9">9 / hal</SelectItem>
-                  <SelectItem value="12">12 / hal</SelectItem>
+                  <SelectItem value="6">6 / {t("hal", "pg")}</SelectItem>
+                  <SelectItem value="9">9 / {t("hal", "pg")}</SelectItem>
+                  <SelectItem value="12">12 / {t("hal", "pg")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1418,7 +1523,7 @@ export function PosCashierView({
                 className="size-7 rounded-full"
                 disabled={safePage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                aria-label="Halaman sebelumnya"
+                aria-label={t("Halaman sebelumnya", "Previous page")}
               >
                 <ChevronLeftIcon className="size-3.5" />
               </Button>
@@ -1445,7 +1550,7 @@ export function PosCashierView({
                 onClick={() =>
                   setCurrentPage((p) => Math.min(totalPages, p + 1))
                 }
-                aria-label="Halaman berikutnya"
+                aria-label={t("Halaman berikutnya", "Next page")}
               >
                 <ChevronRightIcon className="size-3.5" />
               </Button>
@@ -1464,7 +1569,7 @@ export function PosCashierView({
                   <ShoppingCartIcon className="size-4.5 stroke-[2.1]" />
                 </div>
                 <CardTitle className="text-[16px] font-extrabold tracking-tight">
-                  Keranjang Transaksi
+                  {t("Keranjang Transaksi", "Transaction Cart")}
                 </CardTitle>
               </div>
               {cart.length > 0 && (
@@ -1474,7 +1579,7 @@ export function PosCashierView({
                   className="inline-flex h-9 items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 text-[12.5px] font-bold text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:text-red-400 dark:hover:bg-red-500/10"
                 >
                   <Trash2Icon className="size-3.5 stroke-[2]" />
-                  <span>Kosongkan</span>
+                  <span>{t("Kosongkan", "Clear")}</span>
                 </button>
               )}
             </div>
@@ -1487,10 +1592,13 @@ export function PosCashierView({
                   <ShoppingCartIcon className="size-6 stroke-[1.8]" />
                 </div>
                 <p className="mt-3 text-[14px] font-bold text-neutral-900 dark:text-foreground">
-                  Keranjang masih kosong
+                  {t("Keranjang masih kosong", "Your cart is empty")}
                 </p>
                 <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
-                  Pilih produk di sebelah kiri atau pindai barcode
+                  {t(
+                    "Pilih produk di sebelah kiri atau pindai barcode",
+                    "Select a product on the left or scan a barcode"
+                  )}
                 </p>
               </div>
             ) : (
@@ -1545,7 +1653,7 @@ export function PosCashierView({
                       </div>
                       <button
                         type="button"
-                        aria-label="Hapus item"
+                        aria-label={t("Hapus item", "Remove item")}
                         onClick={() => updateCartQty(item.key, -item.qty)}
                         className="flex size-8 shrink-0 items-center justify-center rounded-xl text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-500 active:scale-95 dark:hover:bg-red-500/10"
                       >
@@ -1578,7 +1686,7 @@ export function PosCashierView({
 
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-medium text-muted-foreground">
-                          Diskon:
+                          {t("Diskon:", "Discount:")}
                         </span>
                         <Select
                           value={item.discountType}
@@ -1643,13 +1751,13 @@ export function PosCashierView({
                   className="absolute size-7 rounded-full bg-card shadow-xs"
                   title={
                     expandCartItems
-                      ? "Ringkas daftar item"
-                      : "Tampilkan semua item"
+                      ? t("Ringkas daftar item", "Collapse item list")
+                      : t("Tampilkan semua item", "Show all items")
                   }
                   aria-label={
                     expandCartItems
-                      ? "Ringkas daftar item"
-                      : "Tampilkan semua item"
+                      ? t("Ringkas daftar item", "Collapse item list")
+                      : t("Tampilkan semua item", "Show all items")
                   }
                   onClick={() => setExpandCartItems((prev) => !prev)}
                 >
@@ -1666,7 +1774,7 @@ export function PosCashierView({
             <div className="space-y-2.5 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-muted-foreground">
-                  Diskon Transaksi
+                  {t("Diskon Transaksi", "Transaction Discount")}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <Select
@@ -1720,7 +1828,10 @@ export function PosCashierView({
                     }
                   />
                   <span>
-                    Pajak {taxMode === "inclusive" ? "(Inklusif " : "("}
+                    {t("Pajak", "Tax")}{" "}
+                    {taxMode === "inclusive"
+                      ? `(${t("Inklusif", "Inclusive")} `
+                      : "("}
                     {taxRate}%)
                   </span>
                 </label>
@@ -1739,7 +1850,7 @@ export function PosCashierView({
               </div>
               {globalDiscountAmount > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
-                  <span>Diskon Global</span>
+                  <span>{t("Diskon Global", "Global Discount")}</span>
                   <span className="font-bold tabular-nums">
                     -{formatRupiah(globalDiscountAmount)}
                   </span>
@@ -1747,7 +1858,8 @@ export function PosCashierView({
               )}
               <div className="flex items-center justify-between pt-0.5 text-[18px] font-extrabold tracking-tight">
                 <span>
-                  Grand Total ({cart.reduce((sum, i) => sum + i.qty, 0)} Item)
+                  Grand Total ({cart.reduce((sum, i) => sum + i.qty, 0)}{" "}
+                  {t("Item", "Items")})
                 </span>
                 <span className="tabular-nums">{formatRupiah(grandTotal)}</span>
               </div>
@@ -1775,7 +1887,7 @@ export function PosCashierView({
               )}
             >
               <BanknoteIcon className="size-5 stroke-[2.1]" />
-              <span>Bayar</span>
+              <span>{t("Bayar", "Pay")}</span>
             </button>
           </CardFooter>
         </Card>
@@ -1791,9 +1903,14 @@ export function PosCashierView({
       >
         <DrawerContent className="sm:mx-auto sm:max-w-lg sm:border-x">
           <DrawerHeader className="relative pr-10 text-left">
-            <DrawerTitle>Pilih Varian — {variantProduct?.name}</DrawerTitle>
+            <DrawerTitle>
+              {t("Pilih Varian", "Select Variant")} — {variantProduct?.name}
+            </DrawerTitle>
             <DrawerDescription>
-              Pilih varian produk untuk ditambahkan ke keranjang.
+              {t(
+                "Pilih varian produk untuk ditambahkan ke keranjang.",
+                "Choose a product variant to add to the cart."
+              )}
             </DrawerDescription>
             <DrawerClose
               render={
@@ -1805,7 +1922,7 @@ export function PosCashierView({
               }
             >
               <XIcon />
-              <span className="sr-only">Tutup</span>
+              <span className="sr-only">{t("Tutup", "Close")}</span>
             </DrawerClose>
           </DrawerHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
@@ -1822,7 +1939,7 @@ export function PosCashierView({
                 <div>
                   <div className="font-medium">{variant.name}</div>
                   <div className="font-mono text-xs text-muted-foreground">
-                    {variant.sku} • Stok {variant.stock}
+                    {variant.sku} • {t("Stok", "Stock")} {variant.stock}
                   </div>
                 </div>
                 <div className="font-semibold tabular-nums">
@@ -1847,10 +1964,13 @@ export function PosCashierView({
               <span>Hold Bill</span>
             </DrawerTitle>
             <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
-              Simpan keranjang aktif atau panggil kembali tagihan sementara.
+              {t(
+                "Simpan keranjang aktif atau panggil kembali tagihan sementara.",
+                "Save the active cart or recall a held bill."
+              )}
             </DrawerDescription>
             <DrawerClose
-              aria-label="Tutup"
+              aria-label={t("Tutup", "Close")}
               className="absolute top-3 right-4 flex size-9 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
             >
               <XIcon className="size-4.5 stroke-[2.2]" />
@@ -1866,11 +1986,11 @@ export function PosCashierView({
                       htmlFor="hold-label"
                       className="text-[13.5px] font-extrabold text-neutral-950 dark:text-foreground"
                     >
-                      Simpan Keranjang Saat Ini
+                      {t("Simpan Keranjang Saat Ini", "Save Current Cart")}
                     </Label>
                     <p className="text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                      {cart.reduce((sum, i) => sum + i.qty, 0)} item •{" "}
-                      {formatRupiah(grandTotal)}
+                      {cart.reduce((sum, i) => sum + i.qty, 0)}{" "}
+                      {t("item", "items")} • {formatRupiah(grandTotal)}
                     </p>
                   </div>
                 </div>
@@ -1882,7 +2002,10 @@ export function PosCashierView({
                     onKeyDown={(e) => {
                       if (e.key === "Enter") handleSaveHoldBill()
                     }}
-                    placeholder="Contoh: Meja 4 / Nama Pelanggan"
+                    placeholder={t(
+                      "Contoh: Meja 4 / Nama Pelanggan",
+                      "e.g. Table 4 / Customer Name"
+                    )}
                     className="h-11 flex-1 rounded-[14px] border-neutral-200 bg-white text-[13.5px] focus-visible:border-[#A3E60D] focus-visible:ring-[#A3E60D]/30 dark:border-border dark:bg-card"
                   />
                   <button
@@ -1890,7 +2013,7 @@ export function PosCashierView({
                     onClick={handleSaveHoldBill}
                     className="h-11 shrink-0 rounded-[14px] bg-[#A3E60D] px-5 text-[13.5px] font-extrabold text-neutral-950 shadow-[0_4px_12px_rgba(163,230,13,0.28)] transition-colors hover:bg-[#95D60A] active:scale-95"
                   >
-                    Simpan
+                    {t("Simpan", "Save")}
                   </button>
                 </div>
               </div>
@@ -1899,7 +2022,7 @@ export function PosCashierView({
             <div className="space-y-2.5">
               <div className="flex items-center justify-between px-0.5">
                 <span className="text-[12px] font-bold tracking-[0.12em] text-neutral-400 uppercase dark:text-muted-foreground">
-                  Daftar Hold Bill
+                  {t("Daftar Hold Bill", "Held Bills List")}
                 </span>
                 <span className="rounded-full bg-[#EEF9CE] px-2 py-0.5 text-[11px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
                   {holdBills.length}
@@ -1910,10 +2033,13 @@ export function PosCashierView({
                 <div className="flex flex-col items-center justify-center gap-2 rounded-[20px] border border-dashed border-neutral-200 py-10 text-center dark:border-border">
                   <PauseCircleIcon className="size-9 stroke-[1.6] text-neutral-300 dark:text-muted-foreground/50" />
                   <p className="text-[13.5px] font-semibold text-neutral-500 dark:text-muted-foreground">
-                    Belum ada tagihan sementara
+                    {t("Belum ada tagihan sementara", "No held bills yet")}
                   </p>
                   <p className="max-w-[240px] text-[11.5px] text-neutral-400 dark:text-muted-foreground/80">
-                    Tambahkan item ke keranjang lalu simpan agar dapat dipanggil kembali kapan saja.
+                    {t(
+                      "Tambahkan item ke keranjang lalu simpan agar dapat dipanggil kembali kapan saja.",
+                      "Add items to the cart and save to recall them anytime."
+                    )}
                   </p>
                 </div>
               ) : (
@@ -1949,14 +2075,14 @@ export function PosCashierView({
                             <p className="mt-0.5 truncate text-[12px] text-neutral-500 dark:text-muted-foreground">
                               {previewNames}
                               {bill.items.length > 2
-                                ? ` +${bill.items.length - 2} lainnya`
+                                ? ` +${bill.items.length - 2} ${t("lainnya", "more")}`
                                 : ""}
                             </p>
                           )}
                           <p className="mt-1 text-[13px] font-extrabold text-[#6FA800] tabular-nums dark:text-lime-400">
                             {formatRupiah(billTotal)}
                             <span className="ml-1.5 text-[11.5px] font-semibold text-neutral-500 dark:text-muted-foreground">
-                              ({totalQty} item)
+                              ({totalQty} {t("item", "items")})
                             </span>
                           </p>
                         </div>
@@ -1967,11 +2093,11 @@ export function PosCashierView({
                             onClick={() => handleResumeHoldBill(bill)}
                             className="h-9 rounded-[11px] bg-[#A3E60D] px-3.5 text-[12.5px] font-extrabold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-95"
                           >
-                            Panggil
+                            {t("Panggil", "Recall")}
                           </button>
                           <button
                             type="button"
-                            aria-label="Hapus hold bill"
+                            aria-label={t("Hapus hold bill", "Delete hold bill")}
                             onClick={() =>
                               setHoldBills((prev) =>
                                 prev.filter((b) => b.id !== bill.id)
@@ -2011,13 +2137,16 @@ export function PosCashierView({
         <DrawerContent className="rounded-t-[28px] sm:mx-auto sm:max-w-lg sm:border-x">
           <DrawerHeader className="relative px-5 pt-3 pb-2 text-left">
             <DrawerTitle className="text-[18px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Pembayaran Transaksi
+              {t("Pembayaran Transaksi", "Transaction Payment")}
             </DrawerTitle>
             <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
-              Pilih metode pembayaran untuk menyelesaikan pesanan
+              {t(
+                "Pilih metode pembayaran untuk menyelesaikan pesanan",
+                "Select a payment method to complete the order"
+              )}
             </DrawerDescription>
             <DrawerClose
-              aria-label="Tutup"
+              aria-label={t("Tutup", "Close")}
               className="absolute top-3 right-4 flex size-9 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
             >
               <XIcon className="size-4.5 stroke-[2.2]" />
@@ -2029,14 +2158,14 @@ export function PosCashierView({
             <div className="flex items-center justify-between rounded-[20px] bg-[#131C26] px-4 py-3.5 text-white ring-1 ring-[#9DE100]/30">
               <div>
                 <p className="text-[11.5px] font-medium text-neutral-300/80">
-                  Total Tagihan
+                  {t("Total Tagihan", "Total Bill")}
                 </p>
                 <p className="mt-0.5 text-[24px] font-extrabold leading-tight tracking-tight text-[#9DE100] tabular-nums">
                   {formatRupiah(grandTotal)}
                 </p>
               </div>
               <span className="rounded-full bg-white/10 px-3 py-1 text-[12px] font-bold text-white/90">
-                {cart.reduce((s, i) => s + i.qty, 0)} Item
+                {cart.reduce((s, i) => s + i.qty, 0)} {t("Item", "Items")}
               </span>
             </div>
 
@@ -2053,7 +2182,7 @@ export function PosCashierView({
                   className="h-full gap-1.5 rounded-[12px] text-[13px] font-bold data-active:bg-white data-active:text-neutral-950 data-active:shadow-xs dark:data-active:bg-card dark:data-active:text-foreground"
                 >
                   <BanknoteIcon className="size-4 stroke-[2]" />
-                  <span>Tunai</span>
+                  <span>{t("Tunai", "Cash")}</span>
                 </TabsTrigger>
                 <TabsTrigger
                   value="qris"
@@ -2067,7 +2196,7 @@ export function PosCashierView({
                   className="h-full gap-1.5 rounded-[12px] text-[13px] font-bold data-active:bg-white data-active:text-neutral-950 data-active:shadow-xs dark:data-active:bg-card dark:data-active:text-foreground"
                 >
                   <CreditCardIcon className="size-4 stroke-[2]" />
-                  <span>Transfer</span>
+                  <span>{t("Transfer", "Transfer")}</span>
                 </TabsTrigger>
               </TabsList>
 
@@ -2078,7 +2207,7 @@ export function PosCashierView({
                     htmlFor="cash-input"
                     className="text-[12.5px] font-bold text-neutral-700 dark:text-foreground"
                   >
-                    Uang Diterima
+                    {t("Uang Diterima", "Cash Received")}
                   </Label>
                   <div className="relative">
                     <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[15px] font-extrabold text-neutral-400">
@@ -2113,7 +2242,7 @@ export function PosCashierView({
                             : "border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
                         )}
                       >
-                        {idx === 0 ? "Uang Pas" : formatRupiah(preset)}
+                        {idx === 0 ? t("Uang Pas", "Exact Amount") : formatRupiah(preset)}
                       </button>
                     )
                   })}
@@ -2135,7 +2264,9 @@ export function PosCashierView({
                         : "text-red-600 dark:text-red-400"
                     )}
                   >
-                    {cashReceived >= grandTotal ? "Kembalian" : "Kurang Bayar"}
+                    {cashReceived >= grandTotal
+                      ? t("Kembalian", "Change")
+                      : t("Kurang Bayar", "Amount Due")}
                   </span>
                   <span
                     className={cn(
@@ -2158,12 +2289,15 @@ export function PosCashierView({
                       <div className="overflow-hidden rounded-[18px] border border-neutral-200 bg-white p-3 shadow-xs">
                         <CachedImage
                           src={storeSettings.qrisImage}
-                          alt="Kode QRIS Pembayaran"
+                          alt={t("Kode QRIS Pembayaran", "QRIS Payment Code")}
                           className="max-h-60 w-auto object-contain"
                         />
                       </div>
                       <p className="text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">
-                        Minta pelanggan scan QRIS sebesar{" "}
+                        {t(
+                          "Minta pelanggan scan QRIS sebesar ",
+                          "Ask the customer to scan QRIS for "
+                        )}
                         <span className="font-bold text-neutral-950 dark:text-foreground">
                           {formatRupiah(grandTotal)}
                         </span>
@@ -2175,14 +2309,20 @@ export function PosCashierView({
                         <QrCodeIcon className="size-7 stroke-[1.8]" />
                       </div>
                       <p className="text-[14px] font-bold text-neutral-900 dark:text-foreground">
-                        Gambar QRIS Belum Diatur
+                        {t("Gambar QRIS Belum Diatur", "QRIS Image Not Set")}
                       </p>
                       <p className="max-w-[260px] text-[12px] leading-relaxed text-neutral-500 dark:text-muted-foreground">
-                        Unggah gambar QR Code QRIS di menu{" "}
+                        {t(
+                          "Unggah gambar QR Code QRIS di menu ",
+                          "Upload your QRIS QR code image in "
+                        )}
                         <span className="font-semibold text-neutral-800 dark:text-foreground">
-                          Pengaturan Toko
-                        </span>{" "}
-                        agar tampil otomatis di sini.
+                          {t("Pengaturan Toko", "Store Settings")}
+                        </span>
+                        {t(
+                          " agar tampil otomatis di sini.",
+                          " so it appears here automatically."
+                        )}
                       </p>
                     </div>
                   )}
@@ -2207,14 +2347,17 @@ export function PosCashierView({
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <p className="text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
-                        Foto Bukti Transfer
+                        {t("Foto Bukti Transfer", "Transfer Proof Photo")}
                       </p>
                       <p className="text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-                        Opsional — tidak wajib untuk menyelesaikan transaksi
+                        {t(
+                          "Opsional — tidak wajib untuk menyelesaikan transaksi",
+                          "Optional — not required to complete the transaction"
+                        )}
                       </p>
                     </div>
                     <span className="shrink-0 rounded-full bg-neutral-200/80 px-2.5 py-0.5 text-[10.5px] font-bold text-neutral-600 dark:bg-muted dark:text-muted-foreground">
-                      Opsional
+                      {t("Opsional", "Optional")}
                     </span>
                   </div>
 
@@ -2223,7 +2366,7 @@ export function PosCashierView({
                       <div className="overflow-hidden rounded-[16px] border border-neutral-200 bg-white dark:border-border">
                         <img
                           src={transferProofUrl}
-                          alt="Bukti Transfer"
+                          alt={t("Bukti Transfer", "Transfer Proof")}
                           className="max-h-52 w-full object-contain"
                         />
                       </div>
@@ -2234,7 +2377,7 @@ export function PosCashierView({
                           className="flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground"
                         >
                           <CameraIcon className="size-4 stroke-[2]" />
-                          <span>Foto Ulang</span>
+                          <span>{t("Foto Ulang", "Retake")}</span>
                         </button>
                         <button
                           type="button"
@@ -2242,12 +2385,15 @@ export function PosCashierView({
                           className="flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] border border-neutral-200 bg-white text-[13px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground"
                         >
                           <ImageIcon className="size-4 stroke-[2]" />
-                          <span>Galeri</span>
+                          <span>{t("Galeri", "Gallery")}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setTransferProofUrl(null)}
-                          aria-label="Hapus foto bukti transfer"
+                          aria-label={t(
+                            "Hapus foto bukti transfer",
+                            "Remove transfer proof photo"
+                          )}
                           className="flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
                         >
                           <Trash2Icon className="size-4 stroke-[2]" />
@@ -2262,7 +2408,7 @@ export function PosCashierView({
                         className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#A3E60D] bg-[#F6FDEA] text-[13.5px] font-bold text-neutral-900 transition-colors hover:bg-[#EEF9CE] active:scale-[0.98] dark:border-lime-500/50 dark:bg-lime-500/10 dark:text-foreground"
                       >
                         <CameraIcon className="size-4.5 stroke-[2] text-[#6FA800] dark:text-lime-400" />
-                        <span>Ambil Foto</span>
+                        <span>{t("Ambil Foto", "Take Photo")}</span>
                       </button>
                       <button
                         type="button"
@@ -2270,7 +2416,7 @@ export function PosCashierView({
                         className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-neutral-300 bg-white text-[13.5px] font-bold text-neutral-800 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
                       >
                         <ImageIcon className="size-4.5 stroke-[2] text-neutral-500 dark:text-muted-foreground" />
-                        <span>Pilih Galeri</span>
+                        <span>{t("Pilih Galeri", "Choose Gallery")}</span>
                       </button>
                     </div>
                   )}
@@ -2292,7 +2438,10 @@ export function PosCashierView({
               )}
             >
               <CheckCircle2Icon className="size-5 stroke-[2.3]" />
-              <span>Selesaikan Transaksi ({formatRupiah(grandTotal)})</span>
+              <span>
+                {t("Selesaikan Transaksi", "Complete Transaction")} (
+                {formatRupiah(grandTotal)})
+              </span>
             </button>
           </DrawerFooter>
         </DrawerContent>
@@ -2318,7 +2467,7 @@ export function PosCashierView({
           {completedTx && (
             <div className="relative px-5 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
               <DrawerClose
-                aria-label="Tutup"
+                aria-label={t("Tutup", "Close")}
                 className="absolute top-3 right-4 flex size-9 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 transition-colors hover:bg-neutral-200 active:scale-95 dark:bg-muted dark:text-foreground"
               >
                 <XIcon className="size-4.5 stroke-[2.2]" />
@@ -2328,7 +2477,7 @@ export function PosCashierView({
                   <CheckCircle2Icon className="size-9 stroke-[2.2]" />
                 </div>
                 <h3 className="mt-4 text-[20px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                  Transaksi Berhasil!
+                  {t("Transaksi Berhasil!", "Transaction Successful!")}
                 </h3>
                 <p className="mt-1 font-mono text-[12.5px] font-semibold text-neutral-500 dark:text-muted-foreground">
                   {completedTx.tx.local_id}
@@ -2338,15 +2487,15 @@ export function PosCashierView({
               <div className="mt-5 space-y-2.5 rounded-[20px] border border-neutral-100 bg-neutral-50/80 p-4 text-[13.5px] dark:border-border dark:bg-muted/30">
                 <div className="flex items-center justify-between">
                   <span className="text-neutral-500 dark:text-muted-foreground">
-                    Metode Pembayaran
+                    {t("Metode Pembayaran", "Payment Method")}
                   </span>
                   <span className="rounded-full bg-[#EEF9CE] px-2.5 py-0.5 text-[11.5px] font-bold text-[#3F6212] dark:bg-lime-500/20 dark:text-lime-300">
-                    {completedTx.tx.payment_method}
+                    {paymentMethodLabel(completedTx.tx.payment_method)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-neutral-500 dark:text-muted-foreground">
-                    Total Tagihan
+                    {t("Total Tagihan", "Total Bill")}
                   </span>
                   <span className="font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
                     {formatRupiah(completedTx.tx.total_amount)}
@@ -2354,7 +2503,7 @@ export function PosCashierView({
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-neutral-500 dark:text-muted-foreground">
-                    Dibayar
+                    {t("Dibayar", "Paid")}
                   </span>
                   <span className="font-bold text-neutral-800 tabular-nums dark:text-foreground">
                     {formatRupiah(
@@ -2365,7 +2514,7 @@ export function PosCashierView({
                 {(completedTx.tx.change_amount ?? 0) > 0 && (
                   <div className="flex items-center justify-between border-t border-neutral-200/70 pt-2.5 dark:border-border">
                     <span className="font-bold text-[#4D7C0F] dark:text-lime-300">
-                      Kembalian
+                      {t("Kembalian", "Change")}
                     </span>
                     <span className="text-[16px] font-extrabold text-neutral-950 tabular-nums dark:text-foreground">
                       {formatRupiah(completedTx.tx.change_amount ?? 0)}
@@ -2375,10 +2524,10 @@ export function PosCashierView({
                 {completedTx.hasTransferProof && (
                   <div className="flex items-center justify-between border-t border-neutral-200/70 pt-2.5 dark:border-border">
                     <span className="text-neutral-500 dark:text-muted-foreground">
-                      Bukti Transfer
+                      {t("Bukti Transfer", "Transfer Proof")}
                     </span>
                     <span className="text-[12px] font-bold text-[#6FA800] dark:text-lime-400">
-                      Terlampir
+                      {t("Terlampir", "Attached")}
                     </span>
                   </div>
                 )}
@@ -2391,7 +2540,7 @@ export function PosCashierView({
                   className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-neutral-200 bg-white text-[13.5px] font-bold text-neutral-900 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
                 >
                   <PrinterIcon className="size-4.5 stroke-[2]" />
-                  <span>Cetak Struk</span>
+                  <span>{t("Cetak Struk", "Print Receipt")}</span>
                 </button>
                 <button
                   type="button"
@@ -2404,7 +2553,7 @@ export function PosCashierView({
                   className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-neutral-200 bg-white text-[13.5px] font-bold text-neutral-900 transition-colors hover:bg-neutral-50 active:scale-[0.98] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
                 >
                   <ReceiptTextIcon className="size-4.5 stroke-[2]" />
-                  <span>Lihat Transaksi</span>
+                  <span>{t("Lihat Transaksi", "View Transaction")}</span>
                 </button>
               </div>
 
@@ -2413,7 +2562,7 @@ export function PosCashierView({
                 onClick={() => setCompletedTx(null)}
                 className="mt-2.5 flex h-13 w-full items-center justify-center rounded-[16px] bg-[#A3E60D] text-[15px] font-extrabold text-neutral-950 shadow-[0_6px_18px_rgba(163,230,13,0.3)] transition-colors hover:bg-[#95D60A] active:scale-[0.985]"
               >
-                Transaksi Baru
+                {t("Transaksi Baru", "New Transaction")}
               </button>
             </div>
           )}
@@ -2435,8 +2584,11 @@ export function PosCashierView({
             <button
               type="button"
               onClick={() => setCameraScannerOpen(true)}
-              aria-label="Scan barcode dengan kamera"
-              title="Scan Barcode"
+              aria-label={t(
+                "Scan barcode dengan kamera",
+                "Scan barcode with camera"
+              )}
+              title={t("Scan Barcode", "Scan Barcode")}
               className="flex size-13 items-center justify-center rounded-full border border-[#CBEF78] bg-white text-neutral-950 shadow-[0_8px_22px_rgba(0,0,0,0.16)] transition-transform hover:bg-[#F5FDE6] active:scale-95 dark:border-lime-500/50 dark:bg-card dark:text-foreground"
             >
               <ScanBarcodeIcon className="size-5.5 stroke-[2]" />
@@ -2444,8 +2596,8 @@ export function PosCashierView({
             <button
               type="button"
               onClick={() => setCustomItemOpen(true)}
-              aria-label="Tambah produk kustom"
-              title="Produk Kustom"
+              aria-label={t("Tambah produk kustom", "Add custom product")}
+              title={t("Produk Kustom", "Custom Product")}
               className="flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-transform hover:bg-[#95D60A] active:scale-95"
             >
               <PlusIcon className="size-6.5 stroke-[2.2]" />
@@ -2463,7 +2615,9 @@ export function PosCashierView({
             <div className="flex items-center justify-between gap-3 rounded-[24px] border border-neutral-100 bg-white px-4 py-3 shadow-[0_8px_30px_rgba(0,0,0,0.12)] dark:border-border dark:bg-card">
               <div className="min-w-0">
                 <p className="text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-                  Total Belanja ({cart.reduce((sum, i) => sum + i.qty, 0)} Item)
+                  {t("Total Belanja", "Order Total")} (
+                  {cart.reduce((sum, i) => sum + i.qty, 0)}{" "}
+                  {t("Item", "Items")})
                 </p>
                 <p className="truncate text-[20px] font-extrabold leading-tight tracking-tight text-neutral-950 tabular-nums dark:text-foreground">
                   {formatRupiah(grandTotal)}
@@ -2473,7 +2627,7 @@ export function PosCashierView({
                 <button
                   type="button"
                   onClick={clearCart}
-                  aria-label="Kosongkan keranjang"
+                  aria-label={t("Kosongkan keranjang", "Clear cart")}
                   className="flex size-11 items-center justify-center rounded-[14px] border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 active:scale-95 dark:border-red-500/30 dark:bg-card dark:hover:bg-red-500/10"
                 >
                   <Trash2Icon className="size-5 stroke-[1.9]" />
@@ -2483,7 +2637,7 @@ export function PosCashierView({
                   onClick={() => setMobileCartOpen(true)}
                   className="h-11 rounded-[14px] bg-[#A3E60D] px-5 text-[14px] font-bold text-neutral-950 shadow-[0_4px_12px_rgba(163,230,13,0.3)] transition-colors hover:bg-[#95D60A] active:scale-95"
                 >
-                  Cek Detail
+                  {t("Cek Detail", "View Cart")}
                 </button>
               </div>
             </div>
@@ -2500,26 +2654,36 @@ export function PosCashierView({
         <DrawerContent className="rounded-t-[28px] sm:mx-auto sm:max-w-lg sm:border-x">
           <DrawerHeader className="px-5 pt-3 pb-2 text-left">
             <DrawerTitle className="text-[18px] font-extrabold tracking-tight">
-              Tambah Produk Kustom
+              {t("Tambah Produk Kustom", "Add Custom Product")}
             </DrawerTitle>
             <DrawerDescription>
-              Masukkan item manual yang belum terdaftar di katalog produk.
+              {t(
+                "Masukkan item manual yang belum terdaftar di katalog produk.",
+                "Enter a manual item not listed in the product catalog."
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <div className="space-y-4 px-5 pb-2">
             <div className="space-y-1.5">
-              <Label htmlFor="custom-product-name">Nama Produk</Label>
+              <Label htmlFor="custom-product-name">
+                {t("Nama Produk", "Product Name")}
+              </Label>
               <Input
                 id="custom-product-name"
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
-                placeholder="Contoh: Biaya Kemasan / Topping Ekstra"
+                placeholder={t(
+                  "Contoh: Biaya Kemasan / Topping Ekstra",
+                  "e.g. Packaging Fee / Extra Topping"
+                )}
                 className="h-11 rounded-xl"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="custom-product-price">Harga (Rp)</Label>
+                <Label htmlFor="custom-product-price">
+                  {t("Harga (Rp)", "Price (Rp)")}
+                </Label>
                 <Input
                   id="custom-product-price"
                   type="number"
@@ -2531,7 +2695,9 @@ export function PosCashierView({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="custom-product-qty">Jumlah</Label>
+                <Label htmlFor="custom-product-qty">
+                  {t("Jumlah", "Quantity")}
+                </Label>
                 <div className="flex h-11 items-center justify-between rounded-xl border px-2">
                   <Button
                     type="button"
@@ -2563,14 +2729,14 @@ export function PosCashierView({
               className="h-11 w-full rounded-xl bg-[#A3E60D] font-bold text-neutral-950 hover:bg-[#95D60A]"
             >
               <PlusIcon className="size-4" />
-              Tambah ke Keranjang
+              {t("Tambah ke Keranjang", "Add to Cart")}
             </Button>
             <DrawerClose
               render={
                 <Button variant="outline" className="h-10 w-full rounded-xl" />
               }
             >
-              Batal
+              {t("Batal", "Cancel")}
             </DrawerClose>
           </DrawerFooter>
         </DrawerContent>
@@ -2582,9 +2748,10 @@ export function PosCashierView({
           <DrawerHeader className="border-b pb-3">
             <div className="flex items-center justify-between gap-2">
               <div className="text-left">
-                <DrawerTitle>Detail Keranjang</DrawerTitle>
+                <DrawerTitle>{t("Detail Keranjang", "Cart Details")}</DrawerTitle>
                 <DrawerDescription>
-                  {cart.reduce((sum, i) => sum + i.qty, 0)} item siap dibayar
+                  {cart.reduce((sum, i) => sum + i.qty, 0)}{" "}
+                  {t("item siap dibayar", "items ready to pay")}
                 </DrawerDescription>
               </div>
               <Button
@@ -2597,7 +2764,7 @@ export function PosCashierView({
                 }}
               >
                 <Trash2Icon className="size-4 stroke-[2]" />
-                Kosongkan
+                {t("Kosongkan", "Clear")}
               </Button>
             </div>
           </DrawerHeader>
@@ -2660,7 +2827,7 @@ export function PosCashierView({
                 {/* Diskon per item */}
                 <div className="flex items-center justify-between gap-2 border-t border-neutral-100 pt-2 dark:border-border">
                   <span className="text-xs font-medium text-muted-foreground">
-                    Diskon item
+                    {t("Diskon item", "Item discount")}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <Select
@@ -2714,7 +2881,9 @@ export function PosCashierView({
             <div className="space-y-2.5 text-sm">
               {/* Diskon Transaksi (Global) */}
               <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Diskon Transaksi</span>
+                <span className="text-muted-foreground">
+                  {t("Diskon Transaksi", "Transaction Discount")}
+                </span>
                 <div className="flex items-center gap-1.5">
                   <Select
                     value={globalDiscountType}
@@ -2767,7 +2936,10 @@ export function PosCashierView({
                     }
                   />
                   <span>
-                    Pajak {taxMode === "inclusive" ? "(Inklusif " : "("}
+                    {t("Pajak", "Tax")}{" "}
+                    {taxMode === "inclusive"
+                      ? `(${t("Inklusif", "Inclusive")} `
+                      : "("}
                     {taxRate}%)
                   </span>
                 </label>
@@ -2782,14 +2954,14 @@ export function PosCashierView({
               </div>
               {globalDiscountAmount > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
-                  <span>Diskon Global</span>
+                  <span>{t("Diskon Global", "Global Discount")}</span>
                   <span className="tabular-nums">
                     -{formatRupiah(globalDiscountAmount)}
                   </span>
                 </div>
               )}
               <div className="flex items-center justify-between pt-1 text-base font-extrabold">
-                <span>Total Belanja</span>
+                <span>{t("Total Belanja", "Order Total")}</span>
                 <span className="tabular-nums">{formatRupiah(grandTotal)}</span>
               </div>
             </div>
@@ -2818,7 +2990,7 @@ export function PosCashierView({
                 className="h-12 w-full rounded-2xl bg-[#A3E60D] text-[15px] font-bold text-neutral-950 hover:bg-[#95D60A]"
               >
                 <CheckCircle2Icon className="size-4.5" />
-                Bayar ({formatRupiah(grandTotal)})
+                {t("Bayar", "Pay")} ({formatRupiah(grandTotal)})
               </Button>
             </div>
           </DrawerFooter>
@@ -2828,10 +3000,15 @@ export function PosCashierView({
       <CameraCaptureSheet
         open={transferCameraOpen}
         onOpenChange={setTransferCameraOpen}
-        title="Foto Bukti Transfer"
+        title={t("Foto Bukti Transfer", "Transfer Proof Photo")}
         onCapture={(dataUrl) => {
           setTransferProofUrl(dataUrl)
-          toast.success("Foto bukti transfer berhasil diambil")
+          toast.success(
+            t(
+              "Foto bukti transfer berhasil diambil",
+              "Transfer proof photo captured"
+            )
+          )
         }}
       />
 

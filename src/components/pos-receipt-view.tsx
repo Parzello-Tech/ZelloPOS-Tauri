@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useI18n } from "@/hooks/use-app-lang"
 import { localDb } from "@/lib/local-db-store"
 import {
   type PaperWidth,
@@ -170,6 +171,7 @@ function BrandLogoMark({
   logoUrl?: string | null
   storeName?: string
 }) {
+  const { t } = useI18n()
   const [imgError, setImgError] = React.useState(false)
 
   React.useEffect(() => {
@@ -180,7 +182,7 @@ function BrandLogoMark({
     return (
       <CachedImage
         src={logoUrl}
-        alt={storeName || "Logo Toko"}
+        alt={storeName || t("Logo Toko", "Store Logo")}
         loading="eager"
         onError={() => setImgError(true)}
         className={cn(
@@ -207,39 +209,51 @@ function BrandLogoMark({
 
 const FREE_SNIPPETS: {
   id: string
-  label: string
+  labelId: string
+  labelEn: string
   icon: React.ComponentType<{ className?: string }>
-  snippet: string
+  snippetId: string
+  snippetEn: string
 }[] = [
   {
     id: "divider",
-    label: "Pembatas",
+    labelId: "Pembatas",
+    labelEn: "Divider",
     icon: MinusIcon,
-    snippet: "------------------------",
+    snippetId: "------------------------",
+    snippetEn: "------------------------",
   },
   {
     id: "bold",
-    label: "Tebal",
+    labelId: "Tebal",
+    labelEn: "Bold",
     icon: BoldIcon,
-    snippet: "**Promo Spesial**",
+    snippetId: "**Promo Spesial**",
+    snippetEn: "**Special Promo**",
   },
   {
     id: "promo",
-    label: "Promo",
+    labelId: "Promo",
+    labelEn: "Promo",
     icon: PercentIcon,
-    snippet: "Diskon 10% untuk kunjungan berikutnya!",
+    snippetId: "Diskon 10% untuk kunjungan berikutnya!",
+    snippetEn: "10% off your next visit!",
   },
   {
     id: "wifi",
-    label: "Wi-Fi",
+    labelId: "Wi-Fi",
+    labelEn: "Wi-Fi",
     icon: WifiIcon,
-    snippet: "Wi-Fi: TokoGuest | Pass: 12345678",
+    snippetId: "Wi-Fi: TokoGuest | Pass: 12345678",
+    snippetEn: "Wi-Fi: StoreGuest | Pass: 12345678",
   },
   {
     id: "hours",
-    label: "Jam Buka",
+    labelId: "Jam Buka",
+    labelEn: "Hours",
     icon: ClockIcon,
-    snippet: "Buka setiap hari 08:00 - 22:00",
+    snippetId: "Buka setiap hari 08:00 - 22:00",
+    snippetEn: "Open daily 08:00 - 22:00",
   },
 ]
 
@@ -262,6 +276,7 @@ export function PosReceiptView({
   onOpenPrinter?: () => void
   onBack?: () => void
 }) {
+  const { t, isEn } = useI18n()
   const isPaidPlan = React.useMemo(() => {
     const sub = localDb.readStoreScopedJson<{
       status?: string
@@ -320,7 +335,7 @@ export function PosReceiptView({
   const handleSave = () => {
     if (!isDirty) return
     onSaveSettings(draft)
-    toast.success("Kustomisasi struk disimpan")
+    toast.success(t("Kustomisasi struk disimpan", "Receipt settings saved"))
   }
 
   const handleResetDefault = () => {
@@ -329,7 +344,12 @@ export function PosReceiptView({
       storeName: settings.storeName,
       paperWidth: hardware.paperWidth,
     })
-    toast.info("Dikembalikan ke default — tekan Simpan untuk menerapkan")
+    toast.info(
+      t(
+        "Dikembalikan ke default — tekan Simpan untuk menerapkan",
+        "Reset to default — press Save to apply"
+      )
+    )
   }
 
   const applyPreset = (preset: "minimal" | "lengkap" | "promo") => {
@@ -346,7 +366,7 @@ export function PosReceiptView({
         showPaymentMethod: true,
         freeSection: "",
       }))
-      toast.info("Preset Minimalis diterapkan")
+      toast.info(t("Preset Minimalis diterapkan", "Minimal preset applied"))
     } else if (preset === "lengkap") {
       setDraft((p) => ({
         ...p,
@@ -359,7 +379,7 @@ export function PosReceiptView({
         showCashier: true,
         showPaymentMethod: true,
       }))
-      toast.info("Preset Lengkap diterapkan")
+      toast.info(t("Preset Lengkap diterapkan", "Full preset applied"))
     } else {
       setDraft((p) => ({
         ...p,
@@ -369,17 +389,25 @@ export function PosReceiptView({
         showQrCode: true,
         freeSection:
           p.freeSection.trim() ||
-          "Diskon 10% untuk kunjungan berikutnya!\nWi-Fi: TokoGuest | Pass: 12345678",
+          t(
+            "Diskon 10% untuk kunjungan berikutnya!\nWi-Fi: TokoGuest | Pass: 12345678",
+            "10% off your next visit!\nWi-Fi: StoreGuest | Pass: 12345678"
+          ),
       }))
       setOpenSections((prev) => ({ ...prev, free: true }))
-      toast.info("Preset Promosi diterapkan")
+      toast.info(t("Preset Promosi diterapkan", "Promo preset applied"))
     }
   }
 
   const handleChangePaperWidth = (size: PaperWidth) => {
     setDraft((p) => ({ ...p, paperWidth: size }))
     onSaveHardware({ ...hardware, paperWidth: size })
-    toast.success(`Lebar kertas printer disinkronkan ke ${size}`)
+    toast.success(
+      t(
+        `Lebar kertas printer disinkronkan ke ${size}`,
+        `Printer paper width synced to ${size}`
+      )
+    )
   }
 
   const insertSnippet = (snippet: string) => {
@@ -396,7 +424,7 @@ export function PosReceiptView({
       ? `LAN • ${hardware.printerIp}:${hardware.printerPort}`
       : hardware.printerConnection === "Bluetooth"
         ? `Bluetooth • ${hardware.printerBluetoothAddr}`
-        : `USB • ${hardware.printerNameOrPort || "Belum dipilih"}`
+        : `USB • ${hardware.printerNameOrPort || t("Belum dipilih", "Not selected")}`
 
   const receiptNumber = draft.receiptPrefix.trim()
     ? `${draft.receiptPrefix.trim().toUpperCase()}-#98B2`
@@ -404,23 +432,23 @@ export function PosReceiptView({
 
   const handleTestPrint = async () => {
     const lines = [
-      draft.storeName || "TOKO",
+      draft.storeName || t("TOKO", "STORE"),
       draft.showAddress ? draft.storeAddress : "",
-      draft.showPhone ? `Telp: ${draft.storePhone}` : "",
+      draft.showPhone ? `${t("Telp", "Tel")}: ${draft.storePhone}` : "",
       draft.showHeaderMessage ? draft.headerMessage : "",
       "------------------------",
-      `No. Struk: ${receiptNumber}`,
-      draft.showCashier ? "Kasir: Kasir Utama" : "",
-      draft.showPaymentMethod ? "Bayar: Tunai" : "",
+      `${t("No. Struk", "Receipt No.")}: ${receiptNumber}`,
+      draft.showCashier ? t("Kasir: Kasir Utama", "Cashier: Main Cashier") : "",
+      draft.showPaymentMethod ? t("Bayar: Tunai", "Payment: Cash") : "",
       "------------------------",
       "Kopi Susu Gula Aren",
       "2 x Rp 18.000   Rp 36.000",
       "Roti Bakar Cokelat",
       "1 x Rp 15.000   Rp 15.000",
       "------------------------",
-      "Total Tagihan   Rp 51.000",
-      "Bayar          Rp 100.000",
-      "Kembalian       Rp 49.000",
+      `${t("Total Tagihan", "Total Due    ")}   Rp 51.000`,
+      `${t("Bayar        ", "Paid         ")}  Rp 100.000`,
+      `${t("Kembalian    ", "Change       ")}   Rp 49.000`,
       draft.freeSection.trim() ? "------------------------" : "",
       draft.freeSection.trim(),
       draft.website.trim(),
@@ -432,7 +460,10 @@ export function PosReceiptView({
 
     if (!isTauri()) {
       toast.info(
-        "Test print langsung tersedia saat dijalankan di aplikasi Tauri."
+        t(
+          "Test print langsung tersedia saat dijalankan di aplikasi Tauri.",
+          "Direct test print is available when running in the Tauri app."
+        )
       )
       return
     }
@@ -447,16 +478,29 @@ export function PosReceiptView({
           text: lines,
         })
         toast.success(
-          `Test print terkirim ke ${hardware.printerIp}:${hardware.printerPort}`
+          t(
+            `Test print terkirim ke ${hardware.printerIp}:${hardware.printerPort}`,
+            `Test print sent to ${hardware.printerIp}:${hardware.printerPort}`
+          )
         )
       } else if (hardware.printerConnection === "USB") {
         await invoke("print_raw_system", {
           printerName: hardware.printerNameOrPort,
           text: lines,
         })
-        toast.success(`Test print terkirim ke ${hardware.printerNameOrPort}`)
+        toast.success(
+          t(
+            `Test print terkirim ke ${hardware.printerNameOrPort}`,
+            `Test print sent to ${hardware.printerNameOrPort}`
+          )
+        )
       } else {
-        toast.info("Bluetooth SPP membutuhkan plugin native Android.")
+        toast.info(
+          t(
+            "Bluetooth SPP membutuhkan plugin native Android.",
+            "Bluetooth SPP requires the native Android plugin."
+          )
+        )
       }
     } catch (err) {
       toast.error(
@@ -464,7 +508,7 @@ export function PosReceiptView({
           ? err
           : err instanceof Error
             ? err.message
-            : "Test print gagal"
+            : t("Test print gagal", "Test print failed")
       )
     } finally {
       setPrinting(false)
@@ -475,10 +519,11 @@ export function PosReceiptView({
     <div className="flex flex-col gap-4 px-4 pb-8 lg:px-6">
       {/* Sticky Header */}
       <PageAppBar
-        title="Kustomisasi Struk"
+        title={t("Kustomisasi Struk", "Customize Receipt")}
         centerTitle
         backIcon="arrow"
         onBack={onBack ? handleAttemptBack : undefined}
+        backAriaLabel={t("Kembali", "Back")}
         right={
           <button
             type="button"
@@ -491,7 +536,7 @@ export function PosReceiptView({
                 : "cursor-not-allowed text-neutral-400 dark:text-muted-foreground"
             )}
           >
-            Simpan
+            {t("Simpan", "Save")}
           </button>
         }
       />
@@ -499,7 +544,10 @@ export function PosReceiptView({
       {/* Segmented Tab (Mobile Only) */}
       <div
         role="tablist"
-        aria-label="Mode tampilan kustomisasi struk"
+        aria-label={t(
+          "Mode tampilan kustomisasi struk",
+          "Receipt customization view mode"
+        )}
         className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#EEF1F4] p-1 lg:hidden dark:bg-muted"
       >
         <button
@@ -515,7 +563,7 @@ export function PosReceiptView({
           )}
         >
           <SlidersHorizontalIcon className="size-4" />
-          <span>Atur Struk</span>
+          <span>{t("Atur Struk", "Edit Receipt")}</span>
         </button>
         <button
           type="button"
@@ -530,7 +578,7 @@ export function PosReceiptView({
           )}
         >
           <EyeIcon className="size-4" />
-          <span>Pratinjau</span>
+          <span>{t("Pratinjau", "Preview")}</span>
         </button>
       </div>
 
@@ -547,12 +595,12 @@ export function PosReceiptView({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold tracking-wider text-neutral-400 uppercase">
                 <SparklesIcon className="size-3.5 text-[#86C900]" />
-                Preset:
+                {t("Preset:", "Preset:")}
               </span>
               {[
-                { id: "minimal" as const, label: "Minimalis" },
-                { id: "lengkap" as const, label: "Lengkap" },
-                { id: "promo" as const, label: "Promosi" },
+                { id: "minimal" as const, label: t("Minimalis", "Minimal") },
+                { id: "lengkap" as const, label: t("Lengkap", "Full") },
+                { id: "promo" as const, label: t("Promosi", "Promo") },
               ].map((preset) => (
                 <button
                   key={preset.id}
@@ -570,13 +618,13 @@ export function PosReceiptView({
               className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-bold text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:text-muted-foreground"
             >
               <RotateCcwIcon className="size-3.5" />
-              <span>Reset</span>
+              <span>{t("Reset", "Reset")}</span>
             </button>
           </div>
 
           {/* 1. Kop Struk & Logo */}
           <AccordionCard
-            title="Kop Struk & Logo"
+            title={t("Kop Struk & Logo", "Header & Logo")}
             icon={StoreIcon}
             iconClassName="bg-[#F2FBE0] text-[#6FA800] dark:bg-lime-500/20 dark:text-lime-400"
             open={openSections.kop}
@@ -585,12 +633,15 @@ export function PosReceiptView({
             <ToggleSwitch
               checked={draft.showLogo}
               onChange={(showLogo) => setDraft((p) => ({ ...p, showLogo }))}
-              label="Tampilkan Logo Toko"
-              description="Avatar logo toko di bagian atas struk."
+              label={t("Tampilkan Logo Toko", "Show Store Logo")}
+              description={t(
+                "Avatar logo toko di bagian atas struk.",
+                "Store logo avatar at the top of the receipt."
+              )}
             />
             <div className="space-y-1.5">
               <Label htmlFor="rcpt-store-name" className="text-[13px] font-bold">
-                Nama Toko di Struk
+                {t("Nama Toko di Struk", "Store Name on Receipt")}
               </Label>
               <Input
                 id="rcpt-store-name"
@@ -605,7 +656,7 @@ export function PosReceiptView({
 
           {/* 2. Informasi Kontak */}
           <AccordionCard
-            title="Informasi Kontak"
+            title={t("Informasi Kontak", "Contact Information")}
             icon={PhoneIcon}
             iconClassName="bg-[#ECF3FF] text-[#3B82F6] dark:bg-blue-500/15 dark:text-blue-400"
             open={openSections.kontak}
@@ -616,8 +667,11 @@ export function PosReceiptView({
               onChange={(showAddress) =>
                 setDraft((p) => ({ ...p, showAddress }))
               }
-              label="Tampilkan Alamat Toko"
-              description="Menyertakan alamat di bagian atas struk."
+              label={t("Tampilkan Alamat Toko", "Show Store Address")}
+              description={t(
+                "Menyertakan alamat di bagian atas struk.",
+                "Includes the address at the top of the receipt."
+              )}
             />
             {draft.showAddress && (
               <Input
@@ -625,15 +679,18 @@ export function PosReceiptView({
                 onChange={(e) =>
                   setDraft((p) => ({ ...p, storeAddress: e.target.value }))
                 }
-                placeholder="Alamat toko..."
+                placeholder={t("Alamat toko...", "Store address...")}
                 className="h-11 rounded-[12px]"
               />
             )}
             <ToggleSwitch
               checked={draft.showPhone}
               onChange={(showPhone) => setDraft((p) => ({ ...p, showPhone }))}
-              label="Tampilkan No. Telepon"
-              description="Menyertakan nomor kontak toko."
+              label={t("Tampilkan No. Telepon", "Show Phone Number")}
+              description={t(
+                "Menyertakan nomor kontak toko.",
+                "Includes the store contact number."
+              )}
             />
             {draft.showPhone && (
               <Input
@@ -641,7 +698,7 @@ export function PosReceiptView({
                 onChange={(e) =>
                   setDraft((p) => ({ ...p, storePhone: e.target.value }))
                 }
-                placeholder="08..."
+                placeholder={t("08...", "08...")}
                 className="h-11 rounded-[12px]"
               />
             )}
@@ -649,7 +706,10 @@ export function PosReceiptView({
 
           {/* 3. Pesan Tambahan */}
           <AccordionCard
-            title="Pesan Tambahan (Greetings)"
+            title={t(
+              "Pesan Tambahan (Greetings)",
+              "Additional Messages (Greetings)"
+            )}
             icon={MessageSquareTextIcon}
             iconClassName="bg-[#FFF4E0] text-[#D48A00] dark:bg-amber-500/15 dark:text-amber-400"
             open={openSections.pesan}
@@ -660,8 +720,11 @@ export function PosReceiptView({
               onChange={(showHeaderMessage) =>
                 setDraft((p) => ({ ...p, showHeaderMessage }))
               }
-              label="Salam Pembuka"
-              description="Ucapan selamat datang di atas struk."
+              label={t("Salam Pembuka", "Header Greeting")}
+              description={t(
+                "Ucapan selamat datang di atas struk.",
+                "Welcome message at the top of the receipt."
+              )}
             />
             {draft.showHeaderMessage && (
               <Input
@@ -677,8 +740,11 @@ export function PosReceiptView({
               onChange={(showFooterMessage) =>
                 setDraft((p) => ({ ...p, showFooterMessage }))
               }
-              label="Catatan Kaki"
-              description="Pesan penutup di paling bawah struk."
+              label={t("Catatan Kaki", "Footer Note")}
+              description={t(
+                "Pesan penutup di paling bawah struk.",
+                "Closing message at the bottom of the receipt."
+              )}
             />
             {draft.showFooterMessage && (
               <Input
@@ -691,7 +757,7 @@ export function PosReceiptView({
             )}
             <div className="space-y-1.5">
               <Label htmlFor="rcpt-website" className="text-[13px] font-bold">
-                Website / Sosial Media
+                {t("Website / Sosial Media", "Website / Social Media")}
               </Label>
               <Input
                 id="rcpt-website"
@@ -699,7 +765,7 @@ export function PosReceiptView({
                 onChange={(e) =>
                   setDraft((p) => ({ ...p, website: e.target.value }))
                 }
-                placeholder="www.tokosaya.id"
+                placeholder={t("www.tokosaya.id", "www.mystore.com")}
                 className="h-11 rounded-[12px]"
               />
             </div>
@@ -707,7 +773,7 @@ export function PosReceiptView({
 
           {/* 4. Area Bebas & QR Code */}
           <AccordionCard
-            title="Area Bebas & QR Code"
+            title={t("Area Bebas & QR Code", "Custom Section & QR Code")}
             icon={QrCodeIcon}
             iconClassName="bg-[#F3EEFD] text-[#8B5CF6] dark:bg-purple-500/15 dark:text-purple-400"
             open={openSections.free}
@@ -720,11 +786,13 @@ export function PosReceiptView({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => insertSnippet(item.snippet)}
+                    onClick={() =>
+                      insertSnippet(isEn ? item.snippetEn : item.snippetId)
+                    }
                     className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-neutral-200 bg-white px-2.5 text-[12px] font-semibold text-neutral-800 whitespace-nowrap transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
                   >
                     <Icon className="size-3.5 text-neutral-500" />
-                    <span>{item.label}</span>
+                    <span>{isEn ? item.labelEn : item.labelId}</span>
                   </button>
                 )
               })}
@@ -735,20 +803,26 @@ export function PosReceiptView({
               onChange={(e) =>
                 setDraft((p) => ({ ...p, freeSection: e.target.value }))
               }
-              placeholder="Promosi, Wi-Fi, jam buka, dll..."
+              placeholder={t(
+                "Promosi, Wi-Fi, jam buka, dll...",
+                "Promotions, Wi-Fi, opening hours, etc..."
+              )}
               className="w-full resize-none rounded-[12px] border border-neutral-200 bg-white px-3.5 py-2.5 text-[13.5px] outline-none placeholder:text-neutral-400 focus:border-[#A3E60D] focus:ring-2 focus:ring-[#A3E60D]/20 dark:border-border dark:bg-card"
             />
             <ToggleSwitch
               checked={draft.showQrCode}
               onChange={(showQrCode) => setDraft((p) => ({ ...p, showQrCode }))}
-              label="QR Code Struk Online"
-              description="Pindai untuk melihat struk digital."
+              label={t("QR Code Struk Online", "Online Receipt QR Code")}
+              description={t(
+                "Pindai untuk melihat struk digital.",
+                "Scan to view the digital receipt."
+              )}
             />
           </AccordionCard>
 
           {/* 5. Lainnya */}
           <AccordionCard
-            title="Detail Tambahan"
+            title={t("Detail Tambahan", "Additional Details")}
             icon={HashIcon}
             iconClassName="bg-[#F1F2F4] text-[#6B7280] dark:bg-neutral-500/20 dark:text-neutral-300"
             open={openSections.lainnya}
@@ -759,34 +833,49 @@ export function PosReceiptView({
               onChange={(showCashier) =>
                 setDraft((p) => ({ ...p, showCashier }))
               }
-              label="Tampilkan Nama Kasir"
-              description="Menyertakan staf yang melayani transaksi."
+              label={t("Tampilkan Nama Kasir", "Show Cashier Name")}
+              description={t(
+                "Menyertakan staf yang melayani transaksi.",
+                "Includes the staff member handling the transaction."
+              )}
             />
             <ToggleSwitch
               checked={draft.showPaymentMethod}
               onChange={(showPaymentMethod) =>
                 setDraft((p) => ({ ...p, showPaymentMethod }))
               }
-              label="Tampilkan Metode Pembayaran"
-              description="Tunai, QRIS, Kartu, atau Split."
+              label={t("Tampilkan Metode Pembayaran", "Show Payment Method")}
+              description={t(
+                "Tunai, QRIS, Kartu, atau Split.",
+                "Cash, QRIS, Card, or Split."
+              )}
             />
             <ToggleSwitch
               checked={isPaidPlan ? draft.showWatermark : true}
               onChange={(showWatermark) => {
                 if (!isPaidPlan && !showWatermark) {
                   toast.info(
-                    "Menyembunyikan watermark tersedia pada paket berbayar (Pro)."
+                    t(
+                      "Menyembunyikan watermark tersedia pada paket berbayar (Pro).",
+                      "Hiding the watermark is available on paid plans (Pro)."
+                    )
                   )
                   return
                 }
                 setDraft((p) => ({ ...p, showWatermark }))
               }}
-              label="Tampilkan Watermark ZelloPOS"
-              description='Tulisan "Powered by ZelloPOS" di bawah struk.'
+              label={t(
+                "Tampilkan Watermark ZelloPOS",
+                "Show ZelloPOS Watermark"
+              )}
+              description={t(
+                'Tulisan "Powered by ZelloPOS" di bawah struk.',
+                '"Powered by ZelloPOS" text at the bottom of the receipt.'
+              )}
               badge={
                 isPaidPlan ? (
                   <span className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
-                    AKTIF
+                    {t("AKTIF", "ACTIVE")}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700">
@@ -800,7 +889,7 @@ export function PosReceiptView({
 
           {/* 6. Penomoran & Printer (Terhubung ke halaman Printer!) */}
           <AccordionCard
-            title="Penomoran & Printer"
+            title={t("Penomoran & Printer", "Numbering & Printer")}
             icon={PrinterIcon}
             iconClassName="bg-[#E6F8FC] text-[#0891B2] dark:bg-cyan-500/15 dark:text-cyan-400"
             open={openSections.printer}
@@ -824,8 +913,8 @@ export function PosReceiptView({
                   />
                   <span className="text-[12px] font-bold text-neutral-900 dark:text-foreground">
                     {hardware.printerEnabled
-                      ? "Printer Aktif"
-                      : "Printer Nonaktif"}
+                      ? t("Printer Aktif", "Printer Active")
+                      : t("Printer Nonaktif", "Printer Inactive")}
                   </span>
                 </div>
                 <p className="mt-0.5 truncate text-[11.5px] font-medium text-neutral-500 dark:text-muted-foreground">
@@ -834,14 +923,14 @@ export function PosReceiptView({
               </div>
               <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-bold text-[#6FA800] dark:text-lime-400">
                 <Settings2Icon className="size-3.5" />
-                <span>Atur</span>
+                <span>{t("Atur", "Configure")}</span>
                 <ChevronRightIcon className="size-3.5" />
               </span>
             </button>
 
             <div className="space-y-1.5">
               <Label htmlFor="rcpt-prefix" className="text-[13px] font-bold">
-                Prefix No. Struk
+                {t("Prefix No. Struk", "Receipt No. Prefix")}
               </Label>
               <Input
                 id="rcpt-prefix"
@@ -849,14 +938,20 @@ export function PosReceiptView({
                 onChange={(e) =>
                   setDraft((p) => ({ ...p, receiptPrefix: e.target.value }))
                 }
-                placeholder="Opsional (misal: INV)"
+                placeholder={t(
+                  "Opsional (misal: INV)",
+                  "Optional (e.g. INV)"
+                )}
                 className="h-11 rounded-[12px] font-mono"
               />
             </div>
 
             <div className="space-y-2">
               <p className="text-[13px] font-bold text-neutral-950 dark:text-foreground">
-                Lebar Kertas (Sinkron dengan Printer)
+                {t(
+                  "Lebar Kertas (Sinkron dengan Printer)",
+                  "Paper Width (Synced with Printer)"
+                )}
               </p>
               <div className="grid grid-cols-2 gap-2.5">
                 {(["58mm", "80mm"] as PaperWidth[]).map((size) => {
@@ -891,7 +986,7 @@ export function PosReceiptView({
               ) : (
                 <PrinterIcon className="size-4 stroke-[2]" />
               )}
-              <span>Test Print Struk</span>
+              <span>{t("Test Print Struk", "Test Print Receipt")}</span>
             </button>
           </AccordionCard>
 
@@ -907,7 +1002,7 @@ export function PosReceiptView({
             )}
           >
             <CheckIcon className="size-4.5 stroke-[2.4]" />
-            <span>Simpan Perubahan</span>
+            <span>{t("Simpan Perubahan", "Save Changes")}</span>
           </button>
         </div>
 
@@ -919,7 +1014,10 @@ export function PosReceiptView({
           )}
         >
           <p className="mb-3 text-center text-[11px] font-bold tracking-[0.16em] text-neutral-600 uppercase dark:text-muted-foreground">
-            Pratinjau Real-Time ({hardware.paperWidth})
+            {t(
+              `Pratinjau Real-Time (${hardware.paperWidth})`,
+              `Live Preview (${hardware.paperWidth})`
+            )}
           </p>
 
           <div
@@ -942,7 +1040,7 @@ export function PosReceiptView({
                   </div>
                 )}
                 <p className="text-[16px] font-extrabold tracking-tight">
-                  {draft.storeName.trim() || "Nama Toko"}
+                  {draft.storeName.trim() || t("Nama Toko", "Store Name")}
                 </p>
                 {draft.showAddress && draft.storeAddress.trim() && (
                   <p className="mt-0.5 text-[11px] text-neutral-500 dark:text-muted-foreground">
@@ -951,7 +1049,7 @@ export function PosReceiptView({
                 )}
                 {draft.showPhone && draft.storePhone.trim() && (
                   <p className="mt-0.5 text-[11.5px] text-neutral-500 dark:text-muted-foreground">
-                    Telp: {draft.storePhone}
+                    {t("Telp", "Tel")}: {draft.storePhone}
                   </p>
                 )}
                 {draft.showHeaderMessage && draft.headerMessage.trim() && (
@@ -965,19 +1063,21 @@ export function PosReceiptView({
 
               <div className="space-y-1 text-[11px]">
                 <div className="flex items-center justify-between gap-2 font-mono">
-                  <span>No. Struk: {receiptNumber}</span>
+                  <span>
+                    {t("No. Struk", "Receipt No.")}: {receiptNumber}
+                  </span>
                   <span className="text-neutral-500">18/05/26 16:50</span>
                 </div>
                 {draft.showCashier && (
                   <div className="flex items-center justify-between text-neutral-500">
-                    <span>Kasir</span>
-                    <span>Kasir Utama</span>
+                    <span>{t("Kasir", "Cashier")}</span>
+                    <span>{t("Kasir Utama", "Main Cashier")}</span>
                   </div>
                 )}
                 {draft.showPaymentMethod && (
                   <div className="flex items-center justify-between text-neutral-500">
-                    <span>Pembayaran</span>
-                    <span>Tunai</span>
+                    <span>{t("Pembayaran", "Payment")}</span>
+                    <span>{t("Tunai", "Cash")}</span>
                   </div>
                 )}
               </div>
@@ -1009,19 +1109,21 @@ export function PosReceiptView({
 
               <div className="space-y-1 text-[12px]">
                 <div className="flex justify-between text-neutral-500">
-                  <span>Subtotal</span>
+                  <span>{t("Subtotal", "Subtotal")}</span>
                   <span className="tabular-nums">Rp 51.000</span>
                 </div>
                 <div className="flex justify-between text-[13.5px] font-extrabold">
-                  <span>Total Tagihan</span>
+                  <span>{t("Total Tagihan", "Total Due")}</span>
                   <span className="tabular-nums">Rp 51.000</span>
                 </div>
                 <div className="flex justify-between text-neutral-500">
-                  <span>Bayar</span>
+                  <span>{t("Bayar", "Paid")}</span>
                   <span className="tabular-nums">Rp 100.000</span>
                 </div>
                 <div className="flex justify-between font-bold">
-                  <span className="text-neutral-500">Kembalian</span>
+                  <span className="text-neutral-500">
+                    {t("Kembalian", "Change")}
+                  </span>
                   <span className="text-[#8AD000] tabular-nums">Rp 49.000</span>
                 </div>
               </div>
@@ -1050,7 +1152,10 @@ export function PosReceiptView({
                       />
                     </div>
                     <p className="mt-2 text-[9.5px] text-neutral-400">
-                      Pindai QR untuk struk online
+                      {t(
+                        "Pindai QR untuk struk online",
+                        "Scan QR for online receipt"
+                      )}
                     </p>
                   </>
                 )}
@@ -1061,7 +1166,7 @@ export function PosReceiptView({
                     storeName={draft.storeName}
                   />
                   <span className="text-[11.5px] font-extrabold">
-                    {draft.storeName.trim() || "Nama Toko"}
+                    {draft.storeName.trim() || t("Nama Toko", "Store Name")}
                   </span>
                 </div>
                 {draft.website.trim() && (
@@ -1096,11 +1201,13 @@ export function PosReceiptView({
         <DrawerContent className="sm:mx-auto sm:max-w-md sm:border-x">
           <DrawerHeader className="px-4 pt-4 pb-2 text-left">
             <DrawerTitle className="text-[17px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-              Buang Perubahan?
+              {t("Buang Perubahan?", "Discard Changes?")}
             </DrawerTitle>
             <DrawerDescription className="text-[13px] text-neutral-500 dark:text-muted-foreground">
-              Ada kustomisasi struk yang belum disimpan. Jika keluar sekarang,
-              perubahan tersebut akan hilang.
+              {t(
+                "Ada kustomisasi struk yang belum disimpan. Jika keluar sekarang, perubahan tersebut akan hilang.",
+                "You have unsaved receipt customizations. If you leave now, those changes will be lost."
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-row gap-2.5 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -1113,7 +1220,7 @@ export function PosReceiptView({
                 />
               }
             >
-              Lanjut Edit
+              {t("Lanjut Edit", "Keep Editing")}
             </DrawerClose>
             <Button
               type="button"
@@ -1123,7 +1230,7 @@ export function PosReceiptView({
               }}
               className="h-11 flex-1 rounded-[14px] bg-[#EF4444] font-bold text-white hover:bg-[#DC2626]"
             >
-              Buang Perubahan
+              {t("Buang Perubahan", "Discard Changes")}
             </Button>
           </DrawerFooter>
         </DrawerContent>

@@ -1,5 +1,6 @@
 import * as React from "react"
 import { ArrowDownIcon, Loader2Icon } from "lucide-react"
+import { useI18n } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 
 const PULL_THRESHOLD = 72
@@ -75,6 +76,7 @@ export function PullToRefresh({
   className?: string
   children: React.ReactNode
 }) {
+  const { t } = useI18n()
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const pillWrapRef = React.useRef<HTMLDivElement | null>(null)
 
@@ -293,10 +295,10 @@ export function PullToRefresh({
             )}
             <span className="whitespace-nowrap">
               {isRefreshing
-                ? "Menyegarkan data..."
+                ? t("Menyegarkan data...", "Refreshing data...")
                 : readyToRefresh
-                  ? "Lepaskan untuk menyegarkan"
-                  : "Tarik untuk menyegarkan"}
+                  ? t("Lepaskan untuk menyegarkan", "Release to refresh")
+                  : t("Tarik untuk menyegarkan", "Pull to refresh")}
             </span>
           </div>
         </div>
