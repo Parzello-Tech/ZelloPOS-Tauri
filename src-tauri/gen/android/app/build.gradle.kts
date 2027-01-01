@@ -28,7 +28,7 @@ val hasReleaseKeystore =
 
 android {
     compileSdk = 37
-    namespace = "com.parzello.pos_mobile"
+    namespace = "com.parzello.pos"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.parzello.pos_mobile"
