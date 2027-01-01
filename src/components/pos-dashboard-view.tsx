@@ -15,6 +15,8 @@ import { localDb } from "@/lib/local-db-store"
 import { type PosMenuId } from "@/lib/pos-menu"
 import { type Transaction } from "@/types/database"
 import { cn } from "@/lib/utils"
+import { toast } from "sonner"
+import { ProBadge } from "@/components/pos-pro-gate"
 import {
   BanknoteIcon,
   BoxesIcon,
@@ -23,6 +25,7 @@ import {
   ChartNoAxesCombinedIcon,
   ChevronRightIcon,
   LayoutGridIcon,
+  LockIcon,
   PrinterIcon,
   SettingsIcon,
   ShoppingCartIcon,
@@ -170,6 +173,8 @@ export function PosDashboardView({
   products,
   storeId = "default",
   canAccess,
+  isProLocked,
+  hasFullRange = true,
   onNavigate,
   onOpenProducts,
   onOpenCategories,
@@ -177,12 +182,16 @@ export function PosDashboardView({
   products: PosProduct[]
   storeId?: string
   canAccess?: (id: PosMenuId) => boolean
+  isProLocked?: (id: PosMenuId) => boolean
+  hasFullRange?: boolean
   onNavigate: (id: PosMenuId) => void
   onOpenProducts?: () => void
   onOpenCategories?: () => void
 }) {
   const { locale, t } = useI18n()
-  const [period, setPeriod] = React.useState<PeriodFilter>("semua")
+  const [period, setPeriod] = React.useState<PeriodFilter>(
+    hasFullRange ? "semua" : "hari_ini"
+  )
   const [transactions, setTransactions] = React.useState<Transaction[]>([])
   const [rpcSummary, setRpcSummary] = React.useState<PosReportSummary | null>(
     null
@@ -347,11 +356,14 @@ export function PosDashboardView({
               >
                 <div
                   className={cn(
-                    "flex size-[58px] items-center justify-center rounded-[20px] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-sm",
+                    "relative flex size-[58px] items-center justify-center rounded-[20px] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-sm",
                     item.tileClassName
                   )}
                 >
                   <Icon className="size-[25px] stroke-[1.9]" />
+                  {isProLocked?.(item.target) && (
+                    <ProBadge className="absolute -top-1.5 -right-2 px-1.5 py-0 text-[8.5px]" />
+                  )}
                 </div>
                 <span className="max-w-full truncate text-[12px] font-semibold leading-tight text-neutral-900 dark:text-foreground">
                   {t(item.labelId, item.labelEn)}
@@ -386,21 +398,37 @@ export function PosDashboardView({
         >
           {PERIOD_OPTIONS.map((option) => {
             const isActive = period === option.id
+            const locked =
+              !hasFullRange &&
+              (option.id === "bulan_ini" || option.id === "semua")
             return (
               <button
                 key={option.id}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                onClick={() => setPeriod(option.id)}
+                onClick={() => {
+                  if (locked) {
+                    toast.info(
+                      t(
+                        "Rentang Bulan Ini & Semua tersedia di paket Pro.",
+                        "This Month & All ranges are available on the Pro plan."
+                      )
+                    )
+                    return
+                  }
+                  setPeriod(option.id)
+                }}
                 className={cn(
-                  "h-10 rounded-[13px] px-1 text-[13px] transition-all duration-200 active:scale-[0.98]",
+                  "flex h-10 items-center justify-center gap-1 rounded-[13px] px-1 text-[13px] transition-all duration-200 active:scale-[0.98]",
                   isActive
                     ? "bg-white font-bold text-neutral-950 shadow-[0_2px_10px_rgba(0,0,0,0.06)] dark:bg-card dark:text-foreground"
-                    : "font-medium text-[#66705B] hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground"
+                    : "font-medium text-[#66705B] hover:text-neutral-900 dark:text-muted-foreground dark:hover:text-foreground",
+                  locked && "opacity-65"
                 )}
               >
                 <span className="truncate">{t(option.labelId, option.labelEn)}</span>
+                {locked && <LockIcon className="size-3 shrink-0 opacity-75" />}
               </button>
             )
           })}

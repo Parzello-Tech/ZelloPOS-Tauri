@@ -2,6 +2,7 @@ import * as React from "react"
 import { toast } from "sonner"
 import {
   ChevronRightIcon,
+  CrownIcon,
   LogOutIcon,
   PlusIcon,
   StoreIcon,
@@ -17,6 +18,10 @@ import {
 import { useAppLang, type AppLang } from "@/hooks/use-app-lang"
 import { generateUuid } from "@/lib/local-db"
 import { localDb } from "@/lib/local-db-store"
+import {
+  getStoreSubscriptionSummary,
+  type SubscriptionStatusSummary,
+} from "@/lib/pos-subscription"
 import {
   createStoreInSupabase,
   joinStoreByInviteCode,
@@ -124,6 +129,49 @@ function StoreAvatar({
     <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#F6F7F9] text-neutral-900 dark:bg-muted dark:text-foreground">
       <StoreIcon className="size-[22px] stroke-[1.9]" />
     </div>
+  )
+}
+
+function StoreSubscriptionBadge({
+  summary,
+  lang,
+}: {
+  summary: SubscriptionStatusSummary
+  lang: AppLang
+}) {
+  if (summary.isTrial && !summary.isExpired) {
+    return (
+      <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-amber-800 uppercase dark:bg-amber-500/20 dark:text-amber-300">
+        Trial
+      </span>
+    )
+  }
+  if (summary.inGracePeriod) {
+    return (
+      <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-amber-800 uppercase dark:bg-amber-500/20 dark:text-amber-300">
+        {lang === "EN" ? "Grace" : "Tenggang"}
+      </span>
+    )
+  }
+  if (summary.isPro && !summary.isExpired) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#131C26] px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-[#A3E60D] uppercase ring-1 ring-[#A3E60D]/40">
+        <CrownIcon className="size-2.5 shrink-0 stroke-[2.2]" />
+        <span>Pro</span>
+      </span>
+    )
+  }
+  if (summary.isExpired) {
+    return (
+      <span className="inline-flex shrink-0 items-center rounded-full bg-red-100 px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-red-700 uppercase dark:bg-red-500/20 dark:text-red-300">
+        {lang === "EN" ? "Expired" : "Berakhir"}
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full bg-neutral-100 px-2 py-0.5 text-[9.5px] font-bold tracking-wide text-neutral-500 uppercase dark:bg-muted dark:text-muted-foreground">
+      Free
+    </span>
   )
 }
 
@@ -290,7 +338,9 @@ export function PosSelectStoreView({
         </div>
 
         <div className="flex flex-col gap-3">
-          {outlets.map((outlet) => (
+          {outlets.map((outlet) => {
+            const subSummary = getStoreSubscriptionSummary(outlet.id)
+            return (
             <button
               key={outlet.id}
               type="button"
@@ -300,9 +350,12 @@ export function PosSelectStoreView({
               <StoreAvatar name={outlet.name} logoUrl={outlet.logoUrl} />
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[16px] leading-snug font-bold tracking-tight text-neutral-950 dark:text-foreground">
-                  {outlet.name}
-                </p>
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-[16px] leading-snug font-bold tracking-tight text-neutral-950 dark:text-foreground">
+                    {outlet.name}
+                  </p>
+                  <StoreSubscriptionBadge summary={subSummary} lang={lang} />
+                </div>
                 <div className="mt-1 flex items-center gap-2">
                   <span
                     className={cn(
@@ -322,7 +375,8 @@ export function PosSelectStoreView({
 
               <ChevronRightIcon className="size-4.5 shrink-0 text-neutral-300 transition-transform group-hover:translate-x-0.5 group-hover:text-neutral-500 dark:text-muted-foreground" />
             </button>
-          ))}
+            )
+          })}
         </div>
       </main>
 

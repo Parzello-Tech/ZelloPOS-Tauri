@@ -1,6 +1,8 @@
 import * as React from "react"
 import { toast } from "sonner"
 import { PageAppBar } from "@/components/page-app-bar"
+import { ProBadge, ProUsageBar } from "@/components/pos-pro-gate"
+import { DEFAULT_FREE_LIMITS } from "@/lib/pos-subscription"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -38,6 +40,7 @@ import {
   CrownIcon,
   EyeIcon,
   EyeOffIcon,
+  LockIcon,
   MailIcon,
   MonitorIcon,
   RefreshCwIcon,
@@ -108,6 +111,8 @@ export function PosUsersView({
   setUsers,
   permissions,
   setPermissions,
+  canUseMultiStaff = true,
+  onOpenSubscription,
   onOpenPerformance,
   onBack,
 }: {
@@ -121,6 +126,8 @@ export function PosUsersView({
   setUsers: React.Dispatch<React.SetStateAction<PosUser[]>>
   permissions: RolePermissionsMap
   setPermissions: React.Dispatch<React.SetStateAction<RolePermissionsMap>>
+  canUseMultiStaff?: boolean
+  onOpenSubscription?: () => void
   onOpenPerformance?: () => void
   onBack?: () => void
 }) {
@@ -230,6 +237,16 @@ export function PosUsersView({
   }
 
   const openCreateForm = () => {
+    if (!canUseMultiStaff && users.length >= DEFAULT_FREE_LIMITS.maxStaffMembers) {
+      toast.info(
+        t(
+          "Paket Gratis maksimal 1 akun (Owner). Upgrade ke Pro untuk menambah karyawan.",
+          "Free plan allows up to 1 account (Owner). Upgrade to Pro to add staff."
+        )
+      )
+      onOpenSubscription?.()
+      return
+    }
     setForm(EMPTY_USER_FORM)
     setFormOpen(true)
   }
@@ -370,6 +387,15 @@ export function PosUsersView({
           </span>
         }
       />
+
+      {!canUseMultiStaff && (
+        <ProUsageBar
+          label={t("Kuota Akun Tim", "Team Account Quota")}
+          current={users.length}
+          max={DEFAULT_FREE_LIMITS.maxStaffMembers}
+          onUpgrade={onOpenSubscription}
+        />
+      )}
 
       {/* Card: Kode Undangan Toko */}
       <div className="space-y-3 rounded-[18px] border border-neutral-100 bg-white p-4 dark:border-border dark:bg-card">
@@ -555,14 +581,30 @@ export function PosUsersView({
       </div>
 
       {/* Tombol Tambah Staf Baru */}
-      <button
-        type="button"
-        onClick={openCreateForm}
-        className="flex h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-[#A3E60D] text-[14px] font-bold text-neutral-950 transition-colors hover:bg-[#95D60A] active:scale-[0.99]"
-      >
-        <UserPlusIcon className="size-4 stroke-[2.2]" />
-        <span>{t("Tambah Staf Baru", "Add New Staff")}</span>
-      </button>
+      {(() => {
+        const staffLocked =
+          !canUseMultiStaff && users.length >= DEFAULT_FREE_LIMITS.maxStaffMembers
+        return (
+          <button
+            type="button"
+            onClick={openCreateForm}
+            className={cn(
+              "flex h-11 w-full items-center justify-center gap-2 rounded-[14px] text-[14px] font-bold transition-colors active:scale-[0.99]",
+              staffLocked
+                ? "border border-amber-300/80 bg-amber-50 text-amber-800 hover:bg-amber-100/70 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
+                : "bg-[#A3E60D] text-neutral-950 hover:bg-[#95D60A]"
+            )}
+          >
+            {staffLocked ? (
+              <LockIcon className="size-4 stroke-[2.2]" />
+            ) : (
+              <UserPlusIcon className="size-4 stroke-[2.2]" />
+            )}
+            <span>{t("Tambah Staf Baru", "Add New Staff")}</span>
+            {staffLocked && <ProBadge />}
+          </button>
+        )
+      })()}
 
       {/* Daftar Card Staf */}
       {filteredUsers.length === 0 ? (
@@ -683,9 +725,12 @@ export function PosUsersView({
               <ShieldCheckIcon className="size-4.5 stroke-[2]" />
             </div>
             <div>
-              <h3 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
-                {t("Pembatasan Akses per Level", "Role-Based Access Control")}
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                  {t("Pembatasan Akses per Level", "Role-Based Access Control")}
+                </h3>
+                {!canUseMultiStaff && <ProBadge />}
+              </div>
               <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
                 {t(
                   "Atur halaman dan fitur yang dapat diakses oleh setiap level pengguna di toko ini.",
@@ -759,13 +804,37 @@ export function PosUsersView({
           </div>
         )}
 
+        {!canUseMultiStaff && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#A3E60D]/40 bg-[#131C26] px-3.5 py-2.5 text-white">
+            <div className="flex items-center gap-2 text-[12px] text-neutral-200">
+              <CrownIcon className="size-4 shrink-0 text-[#A3E60D]" />
+              <span>
+                {t(
+                  "Custom RBAC & multi-karyawan tersedia di paket Pro.",
+                  "Custom RBAC & multi-staff are available on the Pro plan."
+                )}
+              </span>
+            </div>
+            {onOpenSubscription && (
+              <button
+                type="button"
+                onClick={onOpenSubscription}
+                className="rounded-lg bg-[#A3E60D] px-2.5 py-1 text-[11px] font-extrabold text-neutral-950 transition-colors hover:bg-[#95D60A]"
+              >
+                {t("Upgrade", "Upgrade")}
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="divide-y divide-neutral-100 rounded-[16px] border border-neutral-100 dark:divide-border dark:border-border">
           {PERMISSION_LIST.map((item) => {
             const enabled =
               rbacRole === "Owner"
                 ? true
                 : Boolean(permissions[rbacRole]?.[item.key])
-            const canToggle = isCurrentUserOwner && rbacRole === "Karyawan"
+            const canToggle =
+              isCurrentUserOwner && canUseMultiStaff && rbacRole === "Karyawan"
             const togglePermission = (key: PermissionKey) => {
               if (!canToggle) return
               setPermissions((prev) => {

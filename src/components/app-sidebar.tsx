@@ -19,10 +19,15 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { localDb } from "@/lib/local-db-store"
+import {
+  getStoreSubscriptionSummary,
+  type SubscriptionStatusSummary,
+} from "@/lib/pos-subscription"
 import { useI18n } from "@/hooks/use-app-lang"
 import { type PosMenuId } from "@/lib/pos-menu"
 import { getSupabaseClient } from "@/lib/supabase-client"
 import { CachedImage } from "@/components/cached-image"
+import { ProBadge } from "@/components/pos-pro-gate"
 import { listMyStores } from "@/lib/supabase-auth"
 import { type PosOutletItem } from "@/components/pos-select-store-view"
 import { cn } from "@/lib/utils"
@@ -242,6 +247,49 @@ function OutletDropdownAvatar({
   )
 }
 
+function OutletSubscriptionBadge({
+  summary,
+  t,
+}: {
+  summary: SubscriptionStatusSummary
+  t: (idText: string, enText: string) => string
+}) {
+  if (summary.isTrial && !summary.isExpired) {
+    return (
+      <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-amber-800 uppercase dark:bg-amber-500/20 dark:text-amber-300">
+        Trial
+      </span>
+    )
+  }
+  if (summary.inGracePeriod) {
+    return (
+      <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-amber-800 uppercase dark:bg-amber-500/20 dark:text-amber-300">
+        {t("Tenggang", "Grace")}
+      </span>
+    )
+  }
+  if (summary.isPro && !summary.isExpired) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#131C26] px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-[#A3E60D] uppercase ring-1 ring-[#A3E60D]/40">
+        <CrownIcon className="size-2.5 shrink-0 stroke-[2.2]" />
+        <span>Pro</span>
+      </span>
+    )
+  }
+  if (summary.isExpired) {
+    return (
+      <span className="inline-flex shrink-0 items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-red-700 uppercase dark:bg-red-500/20 dark:text-red-300">
+        {t("Berakhir", "Expired")}
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full bg-neutral-100 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-neutral-500 uppercase dark:bg-muted dark:text-muted-foreground">
+      Free
+    </span>
+  )
+}
+
 function getInitials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return "US"
@@ -256,6 +304,7 @@ export function AppSidebar({
   storeName,
   catalogSubPage = "list",
   canAccess,
+  isProLocked,
   onOpenProducts,
   onOpenCategories,
   onOpenSelectStore,
@@ -269,6 +318,7 @@ export function AppSidebar({
   storeName?: string
   catalogSubPage?: "list" | "product-form" | "categories"
   canAccess?: (id: PosMenuId) => boolean
+  isProLocked?: (id: PosMenuId) => boolean
   onOpenProducts?: () => void
   onOpenCategories?: () => void
   onOpenSelectStore?: () => void
@@ -398,6 +448,7 @@ export function AppSidebar({
             : t("Karyawan • Outlet", "Staff • Outlet"),
         logoUrl: o.logoUrl ?? null,
         role: o.role,
+        subSummary: getStoreSubscriptionSummary(o.id),
         isMain: o.name === selectedOutlet,
       }))
     }
@@ -408,10 +459,11 @@ export function AppSidebar({
         subtitle: t("Owner • Aktif", "Owner • Active"),
         logoUrl: null,
         role: "OWNER" as const,
+        subSummary: getStoreSubscriptionSummary(storeId),
         isMain: true,
       },
     ]
-  }, [storedOutlets, primaryOutlet, selectedOutlet, t])
+  }, [storedOutlets, primaryOutlet, selectedOutlet, storeId, t])
 
   const activeOutletObj = React.useMemo(
     () => outlets.find((o) => o.name === selectedOutlet) ?? outlets[0],
@@ -510,7 +562,7 @@ export function AppSidebar({
                       className={cn(
                         "flex items-center gap-2.5 rounded-xl px-2.5 py-2.5 transition-colors",
                         isSelected &&
-                          "bg-[#F2F9E4] text-neutral-950 focus:bg-[#ECF7D7] dark:bg-primary/15 dark:text-foreground"
+                          "bg-[#F2F9E4] text-neutral-950 focus:bg-[#ECF7D7] dark:bg-primary/15 dark:text-foreground dark:focus:bg-primary/25"
                       )}
                     >
                       <OutletDropdownAvatar
@@ -519,8 +571,14 @@ export function AppSidebar({
                         isSelected={isSelected}
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13.5px] font-bold leading-tight">
-                          {outlet.name}
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[13.5px] font-bold leading-tight">
+                            {outlet.name}
+                          </span>
+                          <OutletSubscriptionBadge
+                            summary={outlet.subSummary}
+                            t={t}
+                          />
                         </div>
                         <div className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-neutral-500 dark:text-muted-foreground">
                           <span
@@ -550,7 +608,7 @@ export function AppSidebar({
                   handleSelect("pengaturan")
                 }
               }}
-              className="rounded-xl px-2.5 py-2.5 text-[13px] font-bold text-[#6FA800] focus:bg-[#F2F9E4] dark:text-lime-400"
+              className="rounded-xl px-2.5 py-2.5 text-[13px] font-bold text-[#6FA800] hover:bg-[#F2F9E4] focus:bg-[#F2F9E4] focus:text-[#558200] dark:text-lime-400 dark:hover:bg-lime-500/15 dark:focus:bg-lime-500/15 dark:focus:text-lime-300"
             >
               <StoreIcon className="size-4 shrink-0" />
               <span>{t("Kelola & Pilih Toko", "Manage & Switch Store")}</span>
@@ -648,9 +706,10 @@ export function AppSidebar({
                               : "text-neutral-400 dark:text-muted-foreground"
                           )}
                         />
-                        <span className="truncate text-[15px] font-bold tracking-tight">
+                        <span className="flex-1 truncate text-[15px] font-bold tracking-tight">
                           {t(item.labelId, item.labelEn)}
                         </span>
+                        {isProLocked?.(item.target) && <ProBadge />}
                       </button>
                     </li>
                   )

@@ -205,6 +205,8 @@ import {
   readSyncCursors,
   type BulkPullProgress,
 } from "@/lib/sync-engine"
+import { DEFAULT_FREE_LIMITS } from "@/lib/pos-subscription"
+import { ProBadge } from "@/components/pos-pro-gate"
 
 export function PosHistoryView({
   products,
@@ -215,6 +217,8 @@ export function PosHistoryView({
   storeLogoUrl,
   receiptSettings = DEFAULT_RECEIPT_SETTINGS,
   hardware,
+  hasFullHistory = true,
+  onOpenSubscription,
   onSaveHardware,
   onOpenPrinter,
   onOpenReceipt,
@@ -232,6 +236,8 @@ export function PosHistoryView({
   storeLogoUrl?: string | null
   receiptSettings?: PosReceiptSettings
   hardware?: PosHardwareSettings
+  hasFullHistory?: boolean
+  onOpenSubscription?: () => void
   onSaveHardware?: (next: PosHardwareSettings) => void
   onOpenPrinter?: () => void
   onOpenReceipt?: () => void
@@ -755,11 +761,23 @@ export function PosHistoryView({
     }
   }
 
+  const historyCutoffKey = React.useMemo(() => {
+    if (hasFullHistory) return null
+    const d = new Date(Date.now() - DEFAULT_FREE_LIMITS.historyDays * 86400000)
+    return d.toISOString().slice(0, 10)
+  }, [hasFullHistory])
+
+  const hiddenOlderTxCount = React.useMemo(() => {
+    if (!historyCutoffKey) return 0
+    return dbTransactions.filter((tx) => tx.dateKey < historyCutoffKey).length
+  }, [dbTransactions, historyCutoffKey])
+
   const filteredTransactions = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     const todayKey = new Date().toISOString().slice(0, 10)
     const yesterdayKey = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
     const list = dbTransactions.filter((tx) => {
+      if (historyCutoffKey && tx.dateKey < historyCutoffKey) return false
       if (methodFilter !== "Semua" && tx.method !== methodFilter) return false
       if (statusFilter !== "SEMUA" && tx.status !== statusFilter) return false
       if (dateFilter === "hari_ini" && tx.dateKey !== todayKey) return false
@@ -780,7 +798,7 @@ export function PosHistoryView({
       const keyB = `${b.dateKey} ${b.time}`
       return sortDesc ? keyB.localeCompare(keyA) : keyA.localeCompare(keyB)
     })
-  }, [dbTransactions, searchQuery, methodFilter, statusFilter, dateFilter, customDate, sortDesc])
+  }, [dbTransactions, historyCutoffKey, searchQuery, methodFilter, statusFilter, dateFilter, customDate, sortDesc])
 
   const totalPages = Math.max(
     1,
@@ -2103,6 +2121,29 @@ export function PosHistoryView({
               />
             </div>
           </div>
+
+          {hiddenOlderTxCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#A3E60D]/40 bg-[#131C26] px-3.5 py-2.5 text-white">
+              <div className="flex items-center gap-2 text-[12px] text-neutral-200">
+                <ProBadge />
+                <span>
+                  {t(
+                    `${hiddenOlderTxCount} transaksi lebih dari ${DEFAULT_FREE_LIMITS.historyDays} hari disembunyikan. Upgrade ke Pro untuk melihat semua riwayat.`,
+                    `${hiddenOlderTxCount} transactions older than ${DEFAULT_FREE_LIMITS.historyDays} days are hidden. Upgrade to Pro to view all history.`
+                  )}
+                </span>
+              </div>
+              {onOpenSubscription && (
+                <button
+                  type="button"
+                  onClick={onOpenSubscription}
+                  className="rounded-lg bg-[#A3E60D] px-2.5 py-1 text-[11px] font-extrabold text-neutral-950 transition-colors hover:bg-[#95D60A]"
+                >
+                  {t("Upgrade", "Upgrade")}
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Count + Page Size Row */}
           <div className="flex items-center justify-between pt-1 text-[12.5px] font-medium text-neutral-500 dark:text-muted-foreground">

@@ -369,3 +369,40 @@ Aplikasi membatasi halaman dan fitur yang dapat diakses user berdasarkan **level
 
 ### Catatan
 - Pengaturan `ui_role_permissions` saat ini tersimpan **lokal per toko** (`localDb` / `localStorage`). Pembatasan aksi granular di dalam transaksi (diskon > 10%, void, refund, hold bill) dapat langsung memakai helper `hasPermission(currentUserRole, rolePermissions, key)` dan disinkronkan ke backend/Supabase RLS bila dibutuhkan.
+
+---
+
+## 11. Pembatasan Fitur Berdasarkan Langganan (Entitlements)
+
+Selain RBAC per level user, aplikasi membatasi fitur dan kapasitas toko berdasarkan status paket **Gratis (Free)** vs **Berlangganan (Pro / Trial)** dari tabel `subscriptions` (`db_subscription` di `localDb`).
+
+### Prinsip Dua Lapis
+- **Subscription Gate (`hasEntitlement`)**: menentukan apakah **toko** memiliki akses ke fitur/kapasitas tersebut.
+- **RBAC Gate (`hasPermission`)**: menentukan apakah **level user** (`Owner` / `Karyawan` / `Pelanggan`) di dalam toko boleh membukanya.
+- **Offline-first & Grace Period**: jika langganan berstatus `expired`, toko tetap mendapatkan **masa tenggang 7 hari** setelah `end_date` agar operasional kasir tidak terhenti mendadak. Data lama tidak pernah dihapus.
+
+### Matriks Fitur Gratis vs Pro (`src/lib/pos-subscription.ts`)
+
+| Kategori | Entitlement Key | Fitur / Halaman | Gratis (Free) | Berlangganan (Pro / Trial) |
+| --- | --- | --- | --- | --- |
+| **Outlet** | `multi_outlet` | Jumlah Outlet (`max_outlets`) | Maks. **1 outlet** | Sesuai paket |
+| **Transaksi** | `unlimited_transactions` | Batas Transaksi / Bulan (`max_transactions`) | Maks. **300 transaksi/bulan** | **Unlimited** |
+| **Riwayat** | `full_history` | Riwayat Transaksi (`transaksi`) | **30 hari terakhir** | Seluruh riwayat |
+| **Katalog** | `unlimited_products` | Jumlah Produk Aktif (`katalog`) | Maks. **100 produk aktif** | **Unlimited** |
+| **Stok** | `stock_mutation_export` | Ekspor CSV Mutasi Stok (`mutasi`) | Lihat saja | Lihat + Ekspor CSV |
+| **Dashboard** | `full_dashboard_range` | Rentang Periode Dashboard (`dashboard`) | Hari Ini & Minggu Ini | Semua rentang (Bulan Ini & Semua) |
+| **Analitik** | `profit_reports` | Laba & HPP Toko (`laporan`) | Terkunci (*soft paywall*) | Penuh |
+| **Tim & RBAC** | `multi_staff` | Tambah Staf & Custom RBAC (`pengguna`) | Maks. **1 akun** (Owner) | Multi-staf + Custom RBAC |
+| **Tim** | `staff_performance` | Kinerja & Aktivitas Staf (`kinerja-staf`) | Terkunci (*soft paywall*) | Penuh |
+| **Notifikasi** | `broadcast` | Broadcast Notifikasi (`broadcast`) | Terkunci (*soft paywall*) | Penuh |
+| **Struk** | `custom_receipt` | Kustomisasi Struk (`struk`) | Standar + QR struk online + watermark `ZelloPOS` | Tanpa watermark, logo & area bebas |
+| **Cloud** | `cloud_sync` | Auto-sync Realtime (`sync`) | Lokal / terbatas | Penuh ke Supabase |
+| **Pengingat** | `custom_reminders` | Pengingat Otomatis (`pengingat`) | Dasar | Kustom lanjutan |
+
+### File Terkait
+- `src/lib/pos-subscription.ts` — konstanta batas Free (`DEFAULT_FREE_LIMITS`), `MENU_REQUIRED_ENTITLEMENT`, `getStoreSubscriptionSummary()`, `hasEntitlement()`, `canAccessMenuBySubscription()`.
+- `src/components/pos-pro-gate.tsx` — komponen *soft paywall* (`PosProGate`) dan badge `ProBadge`.
+- `src/App.tsx` — meneruskan status `isMenuProLocked` ke sidebar, menu hub, dan dashboard, serta menampilkan `PosProGate` saat user Free membuka halaman Pro (`laporan`, `kinerja-staf`, `broadcast`).
+- `src/components/pos-users-view.tsx` — menampilkan banner upgrade Pro & batas staf pada Free plan.
+- `src/components/pos-receipt-view.tsx` — menandai watermark wajib `ZelloPOS` untuk Free plan.
+- `src/components/pos-dashboard-view.tsx` — menampilkan badge `PRO` pada akses cepat `Laba & HPP` dan rentang `Bulan Ini` / `Semua` untuk Free plan.

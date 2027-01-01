@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { CachedImage } from "@/components/cached-image"
+import { ProBadge } from "@/components/pos-pro-gate"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { type PosOutletItem } from "@/components/pos-select-store-view"
 import { useI18n } from "@/hooks/use-app-lang"
@@ -82,6 +83,7 @@ export function PosMenuView({
   storeName,
   storeLogoUrl,
   canAccess,
+  isProLocked,
   onNavigate,
   onSwitchStore,
   onLogout,
@@ -89,6 +91,7 @@ export function PosMenuView({
   storeName: string
   storeLogoUrl?: string | null
   canAccess?: (id: PosMenuId) => boolean
+  isProLocked?: (id: PosMenuId) => boolean
   onNavigate: (id: PosMenuId) => void
   onSwitchStore?: (outlet: PosOutletItem) => void
   onLogout?: () => void
@@ -447,6 +450,7 @@ export function PosMenuView({
                   <span className="min-w-0 flex-1 truncate text-[15px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
                     {item.label}
                   </span>
+                  {isProLocked?.(item.target) && <ProBadge />}
                   <ChevronRightIcon className="size-4.5 shrink-0 text-neutral-300 dark:text-muted-foreground" />
                 </button>
               )

@@ -5,6 +5,11 @@ import { invoke, isTauri } from "@tauri-apps/api/core"
 import { QRCodeSVG } from "qrcode.react"
 import { toast } from "sonner"
 import { PageAppBar } from "@/components/page-app-bar"
+import { ProBadge } from "@/components/pos-pro-gate"
+import {
+  getStoreSubscriptionSummary,
+  hasEntitlement,
+} from "@/lib/pos-subscription"
 import { CachedImage } from "@/components/cached-image"
 import { Button } from "@/components/ui/button"
 import {
@@ -19,7 +24,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useI18n } from "@/hooks/use-app-lang"
-import { localDb } from "@/lib/local-db-store"
 import {
   type PaperWidth,
   type PosHardwareSettings,
@@ -265,6 +269,7 @@ export function PosReceiptView({
   storeId = "default",
   storeLogoUrl,
   onOpenPrinter,
+  onOpenSubscription,
   onBack,
 }: {
   settings: PosReceiptSettings
@@ -274,19 +279,23 @@ export function PosReceiptView({
   storeId?: string
   storeLogoUrl?: string | null
   onOpenPrinter?: () => void
+  onOpenSubscription?: () => void
   onBack?: () => void
 }) {
   const { t, isEn } = useI18n()
   const isPaidPlan = React.useMemo(() => {
-    const sub = localDb.readStoreScopedJson<{
-      status?: string
-      plan?: { price_monthly?: number; price?: number; name?: string }
-    }>("db_subscription", storeId)
-    if (!sub || (sub.status && sub.status !== "active")) return false
-    const price = Number(sub.plan?.price_monthly ?? sub.plan?.price ?? 0)
-    const name = (sub.plan?.name ?? "").toLowerCase()
-    return price > 0 || (Boolean(name) && !name.includes("free") && !name.includes("gratis"))
+    const summary = getStoreSubscriptionSummary(storeId)
+    return hasEntitlement(summary, "custom_receipt")
   }, [storeId])
+  const notifyProLocked = (featureLabel: string) => {
+    toast.info(
+      t(
+        `Fitur "${featureLabel}" tersedia di paket Pro.`,
+        `"${featureLabel}" is available on the Pro plan.`
+      )
+    )
+    onOpenSubscription?.()
+  }
 
   const previewQrValue = React.useMemo(() => {
     const base =
@@ -541,6 +550,29 @@ export function PosReceiptView({
         }
       />
 
+      {!isPaidPlan && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[16px] border border-[#A3E60D]/40 bg-[#131C26] px-4 py-3 text-white">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ProBadge />
+            <p className="text-[12.5px] leading-snug text-neutral-200">
+              {t(
+                "Logo toko, area bebas/promo, dan hapus watermark dikunci di paket Gratis.",
+                "Store logo, custom promo area, and watermark removal are locked on the Free plan."
+              )}
+            </p>
+          </div>
+          {onOpenSubscription && (
+            <button
+              type="button"
+              onClick={onOpenSubscription}
+              className="shrink-0 rounded-lg bg-[#A3E60D] px-3 py-1.5 text-[11.5px] font-extrabold text-neutral-950 transition-colors hover:bg-[#95D60A]"
+            >
+              {t("Upgrade", "Upgrade")}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Segmented Tab (Mobile Only) */}
       <div
         role="tablist"
@@ -631,13 +663,27 @@ export function PosReceiptView({
             onToggle={() => toggleSection("kop")}
           >
             <ToggleSwitch
-              checked={draft.showLogo}
-              onChange={(showLogo) => setDraft((p) => ({ ...p, showLogo }))}
+              checked={isPaidPlan ? draft.showLogo : false}
+              onChange={(showLogo) => {
+                if (!isPaidPlan && showLogo) {
+                  notifyProLocked(t("Tampilkan Logo Toko", "Show Store Logo"))
+                  return
+                }
+                setDraft((p) => ({ ...p, showLogo }))
+              }}
               label={t("Tampilkan Logo Toko", "Show Store Logo")}
               description={t(
                 "Avatar logo toko di bagian atas struk.",
                 "Store logo avatar at the top of the receipt."
               )}
+              badge={
+                !isPaidPlan ? (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700">
+                    <LockIcon className="size-2.5" />
+                    PRO
+                  </span>
+                ) : undefined
+              }
             />
             <div className="space-y-1.5">
               <Label htmlFor="rcpt-store-name" className="text-[13px] font-bold">
@@ -786,29 +832,67 @@ export function PosReceiptView({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      if (!isPaidPlan) {
+                        notifyProLocked(
+                          t("Area Bebas & Promo", "Custom Note & Promo Area")
+                        )
+                        return
+                      }
                       insertSnippet(isEn ? item.snippetEn : item.snippetId)
-                    }
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-neutral-200 bg-white px-2.5 text-[12px] font-semibold text-neutral-800 whitespace-nowrap transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground"
+                    }}
+                    className={cn(
+                      "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-neutral-200 bg-white px-2.5 text-[12px] font-semibold text-neutral-800 whitespace-nowrap transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-card dark:text-foreground",
+                      !isPaidPlan && "opacity-60"
+                    )}
                   >
                     <Icon className="size-3.5 text-neutral-500" />
                     <span>{isEn ? item.labelEn : item.labelId}</span>
+                    {!isPaidPlan && <LockIcon className="size-3 text-amber-600" />}
                   </button>
                 )
               })}
             </div>
-            <textarea
-              rows={3}
-              value={draft.freeSection}
-              onChange={(e) =>
-                setDraft((p) => ({ ...p, freeSection: e.target.value }))
-              }
-              placeholder={t(
-                "Promosi, Wi-Fi, jam buka, dll...",
-                "Promotions, Wi-Fi, opening hours, etc..."
+            <div className="relative">
+              <textarea
+                rows={3}
+                disabled={!isPaidPlan}
+                value={isPaidPlan ? draft.freeSection : ""}
+                onChange={(e) =>
+                  setDraft((p) => ({ ...p, freeSection: e.target.value }))
+                }
+                placeholder={
+                  isPaidPlan
+                    ? t(
+                        "Promosi, Wi-Fi, jam buka, dll...",
+                        "Promotions, Wi-Fi, opening hours, etc..."
+                      )
+                    : t(
+                        "Terkunci di paket Gratis. Upgrade ke Pro untuk menambahkan promo, Wi-Fi, atau jam buka.",
+                        "Locked on Free plan. Upgrade to Pro to add promos, Wi-Fi, or opening hours."
+                      )
+                }
+                className={cn(
+                  "w-full resize-none rounded-[12px] border border-neutral-200 bg-white px-3.5 py-2.5 text-[13.5px] outline-none placeholder:text-neutral-400 focus:border-[#A3E60D] focus:ring-2 focus:ring-[#A3E60D]/20 dark:border-border dark:bg-card",
+                  !isPaidPlan && "cursor-not-allowed bg-neutral-50 opacity-75 dark:bg-muted/40"
+                )}
+              />
+              {!isPaidPlan && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    notifyProLocked(
+                      t("Area Bebas & Promo", "Custom Note & Promo Area")
+                    )
+                  }
+                  className="absolute inset-0 flex items-center justify-center rounded-[12px] bg-transparent"
+                  aria-label={t(
+                    "Area bebas terkunci (Pro)",
+                    "Custom area locked (Pro)"
+                  )}
+                />
               )}
-              className="w-full resize-none rounded-[12px] border border-neutral-200 bg-white px-3.5 py-2.5 text-[13.5px] outline-none placeholder:text-neutral-400 focus:border-[#A3E60D] focus:ring-2 focus:ring-[#A3E60D]/20 dark:border-border dark:bg-card"
-            />
+            </div>
             <ToggleSwitch
               checked={draft.showQrCode}
               onChange={(showQrCode) => setDraft((p) => ({ ...p, showQrCode }))}
@@ -1030,7 +1114,7 @@ export function PosReceiptView({
 
             <div className="space-y-3 px-5 py-6 text-neutral-900 dark:text-foreground">
               <div className="flex flex-col items-center text-center">
-                {draft.showLogo && (
+                {isPaidPlan && draft.showLogo && (
                   <div className="mb-3">
                     <BrandLogoMark
                       size="lg"
@@ -1128,7 +1212,7 @@ export function PosReceiptView({
                 </div>
               </div>
 
-              {draft.freeSection.trim() && (
+              {isPaidPlan && draft.freeSection.trim() && (
                 <>
                   <div className="border-t border-dashed border-neutral-300 dark:border-border" />
                   <p className="whitespace-pre-line text-center text-[11px] leading-relaxed text-neutral-600 dark:text-muted-foreground">
@@ -1185,7 +1269,7 @@ export function PosReceiptView({
                     {draft.footerMessage}
                   </p>
                 )}
-                {draft.showWatermark && (
+                {(!isPaidPlan || draft.showWatermark) && (
                   <p className="text-[10px] text-neutral-400">
                     Powered by ZelloPOS
                   </p>

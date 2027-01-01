@@ -95,6 +95,9 @@ import { cn } from "@/lib/utils"
 
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import { generateUuid, isValidUuid } from "@/lib/local-db"
+import { DEFAULT_FREE_LIMITS } from "@/lib/pos-subscription"
+import { ProBadge, ProUsageBar } from "@/components/pos-pro-gate"
+import { LockIcon } from "lucide-react"
 import { localDb } from "@/lib/local-db-store"
 import { compressImageToDataUrl } from "@/lib/supabase-storage"
 import { type PosHardwareSettings } from "@/lib/pos-hardware"
@@ -166,6 +169,8 @@ export function PosCashierView({
   hardware,
   currentUserId = null,
   isActive = true,
+  hasUnlimitedTransactions = true,
+  onOpenSubscription,
   onViewTransactions,
   onStockSale,
   onTransactionSaved,
@@ -178,11 +183,32 @@ export function PosCashierView({
   hardware?: PosHardwareSettings
   currentUserId?: string | null
   isActive?: boolean
+  hasUnlimitedTransactions?: boolean
+  onOpenSubscription?: () => void
   onViewTransactions?: (txId?: string) => void
   onStockSale?: (movements: PosStockMovement[]) => void
   onTransactionSaved?: (tx: Transaction, items: TransactionItem[]) => void
 }) {
   const { t, locale, isEn } = useI18n()
+  const [monthlyTxCount, setMonthlyTxCount] = React.useState(0)
+
+  React.useEffect(() => {
+    if (hasUnlimitedTransactions) return
+    let cancelled = false
+    const monthPrefix = new Date().toISOString().slice(0, 7)
+    void localDb.listTransactions(storeId).then((rows) => {
+      if (cancelled) return
+      const count = rows.filter(
+        (tx) =>
+          tx.status === "Berhasil" &&
+          (tx.created_at ?? "").slice(0, 7) === monthPrefix
+      ).length
+      setMonthlyTxCount(count)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [storeId, hasUnlimitedTransactions])
   const paymentMethodLabel = React.useCallback(
     (method: Transaction["payment_method"]) => {
       if (method === "Tunai") return t("Tunai", "Cash")
@@ -795,6 +821,19 @@ export function PosCashierView({
   }, [cart.length, grandTotal, paymentMode, cashReceived])
 
   const completeTransaction = () => {
+    if (
+      !hasUnlimitedTransactions &&
+      monthlyTxCount >= DEFAULT_FREE_LIMITS.maxTransactionsPerMonth
+    ) {
+      toast.info(
+        t(
+          `Batas ${DEFAULT_FREE_LIMITS.maxTransactionsPerMonth} transaksi/bulan paket Gratis tercapai. Upgrade ke Pro untuk transaksi tanpa batas.`,
+          `Free plan limit of ${DEFAULT_FREE_LIMITS.maxTransactionsPerMonth} monthly transactions reached. Upgrade to Pro for unlimited transactions.`
+        )
+      )
+      onOpenSubscription?.()
+      return
+    }
     if (!isPaymentValid) {
       toast.error(
         t(
@@ -937,6 +976,9 @@ export function PosCashierView({
 
     const cartSnapshot = [...cart]
     onTransactionSaved?.(txRecord, txItems)
+    if (!hasUnlimitedTransactions) {
+      setMonthlyTxCount((prev) => prev + 1)
+    }
 
     const receiptText = [
       storeSettings.storeName || "ZelloPOS",
@@ -981,6 +1023,14 @@ export function PosCashierView({
     >
       {/* Panel Kiri: Katalog & Pencarian Cepat */}
       <div className="flex flex-col gap-4 lg:col-span-7">
+        {!hasUnlimitedTransactions && (
+          <ProUsageBar
+            label={t("Kuota Transaksi Bulan Ini", "Monthly Transaction Quota")}
+            current={monthlyTxCount}
+            max={DEFAULT_FREE_LIMITS.maxTransactionsPerMonth}
+            onUpgrade={onOpenSubscription}
+          />
+        )}
         {/* Baris Pencarian + Scan + Tambah Kustom */}
         <div className="flex items-center gap-2.5">
           <div className="relative flex-1">
@@ -2426,23 +2476,44 @@ export function PosCashierView({
           </div>
 
           <DrawerFooter className="border-t border-neutral-100 bg-white px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] dark:border-border dark:bg-card">
-            <button
-              type="button"
-              disabled={!isPaymentValid}
-              onClick={completeTransaction}
-              className={cn(
-                "flex h-14 w-full items-center justify-center gap-2 rounded-[16px] text-[15.5px] font-extrabold tracking-tight transition-all",
-                isPaymentValid
-                  ? "bg-[#A3E60D] text-neutral-950 shadow-[0_8px_22px_rgba(163,230,13,0.34)] hover:bg-[#95D60A] active:scale-[0.985]"
-                  : "cursor-not-allowed bg-neutral-200 text-neutral-400 dark:bg-muted dark:text-muted-foreground"
-              )}
-            >
-              <CheckCircle2Icon className="size-5 stroke-[2.3]" />
-              <span>
-                {t("Selesaikan Transaksi", "Complete Transaction")} (
-                {formatRupiah(grandTotal)})
-              </span>
-            </button>
+            {(() => {
+              const txLimitReached =
+                !hasUnlimitedTransactions &&
+                monthlyTxCount >= DEFAULT_FREE_LIMITS.maxTransactionsPerMonth
+              return (
+                <button
+                  type="button"
+                  disabled={!isPaymentValid && !txLimitReached}
+                  onClick={completeTransaction}
+                  className={cn(
+                    "flex h-14 w-full items-center justify-center gap-2 rounded-[16px] text-[15.5px] font-extrabold tracking-tight transition-all",
+                    txLimitReached
+                      ? "bg-[#131C26] text-[#A3E60D] ring-1 ring-[#A3E60D]/50 hover:bg-[#1C2836] active:scale-[0.985]"
+                      : isPaymentValid
+                        ? "bg-[#A3E60D] text-neutral-950 shadow-[0_8px_22px_rgba(163,230,13,0.34)] hover:bg-[#95D60A] active:scale-[0.985]"
+                        : "cursor-not-allowed bg-neutral-200 text-neutral-400 dark:bg-muted dark:text-muted-foreground"
+                  )}
+                >
+                  {txLimitReached ? (
+                    <>
+                      <LockIcon className="size-4.5 stroke-[2.2]" />
+                      <span>
+                        {t("Batas Transaksi Tercapai", "Transaction Limit Reached")}
+                      </span>
+                      <ProBadge />
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2Icon className="size-5 stroke-[2.3]" />
+                      <span>
+                        {t("Selesaikan Transaksi", "Complete Transaction")} (
+                        {formatRupiah(grandTotal)})
+                      </span>
+                    </>
+                  )}
+                </button>
+              )
+            })()}
           </DrawerFooter>
         </DrawerContent>
       </Drawer>

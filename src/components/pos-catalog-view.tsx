@@ -25,6 +25,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner"
+import { DEFAULT_FREE_LIMITS } from "@/lib/pos-subscription"
+import { ProBadge, ProUsageBar } from "@/components/pos-pro-gate"
+import { LockIcon } from "lucide-react"
 import { useI18n } from "@/hooks/use-app-lang"
 import { ensureAndroidPermission } from "@/lib/android-permissions"
 import { registerBackHandler } from "@/lib/back-handler"
@@ -222,6 +225,8 @@ export function PosCatalogView({
   setProducts,
   categories,
   setCategories,
+  hasUnlimitedProducts = true,
+  onOpenSubscription,
   onBack,
   onCategoriesBack,
   initialSubPage = "list",
@@ -233,6 +238,8 @@ export function PosCatalogView({
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
   categories: PosCategory[]
   setCategories: React.Dispatch<React.SetStateAction<PosCategory[]>>
+  hasUnlimitedProducts?: boolean
+  onOpenSubscription?: () => void
   onBack?: () => void
   onCategoriesBack?: () => void
   initialSubPage?: "list" | "categories"
@@ -583,6 +590,20 @@ export function PosCatalogView({
   }
 
   const openCreateForm = () => {
+    const activeCount = products.filter((p) => !p.archived).length
+    if (
+      !hasUnlimitedProducts &&
+      activeCount >= DEFAULT_FREE_LIMITS.maxActiveProducts
+    ) {
+      toast.info(
+        t(
+          `Paket Gratis maksimal ${DEFAULT_FREE_LIMITS.maxActiveProducts} produk aktif. Upgrade ke Pro untuk produk tanpa batas.`,
+          `Free plan allows up to ${DEFAULT_FREE_LIMITS.maxActiveProducts} active products. Upgrade to Pro for unlimited products.`
+        )
+      )
+      onOpenSubscription?.()
+      return
+    }
     const generated = generateSkuCode()
     const nextForm: ProductFormState = {
       ...EMPTY_FORM,
@@ -1168,6 +1189,15 @@ export function PosCatalogView({
         </div>
       </div>
 
+      {!hasUnlimitedProducts && (
+        <ProUsageBar
+          label={t("Kuota Produk Aktif", "Active Product Quota")}
+          current={products.filter((p) => !p.archived).length}
+          max={DEFAULT_FREE_LIMITS.maxActiveProducts}
+          onUpgrade={onOpenSubscription}
+        />
+      )}
+
       {/* Baris Cari + Sortir */}
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
@@ -1331,26 +1361,53 @@ export function PosCatalogView({
       </div>
 
       {/* Card Tambah Produk Baru */}
-      <button
-        type="button"
-        onClick={openCreateForm}
-        className="group flex w-full items-center gap-3.5 rounded-[18px] border-[1.5px] border-dashed border-[#B7E358] bg-[#F6FDEA] px-4 py-3 text-left transition-all hover:border-[#A3E60D] hover:bg-[#EFFAD9] active:scale-[0.99] dark:border-lime-500/40 dark:bg-lime-500/10 dark:hover:bg-lime-500/15"
-      >
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_3px_10px_rgba(163,230,13,0.3)] transition-transform group-hover:scale-105">
-          <PlusIcon className="size-5 stroke-[2.3]" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-extrabold leading-tight text-neutral-950 dark:text-foreground">
-            {t("Tambah Produk Baru", "Add New Product")}
-          </p>
-          <p className="mt-0.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
-            {t(
-              "Tambahkan menu, harga & stok ke katalog",
-              "Add items, prices & stock to catalog"
+      {(() => {
+        const productLocked =
+          !hasUnlimitedProducts &&
+          products.filter((p) => !p.archived).length >=
+            DEFAULT_FREE_LIMITS.maxActiveProducts
+        return (
+          <button
+            type="button"
+            onClick={openCreateForm}
+            className={cn(
+              "group flex w-full items-center gap-3.5 rounded-[18px] border-[1.5px] border-dashed px-4 py-3 text-left transition-all active:scale-[0.99]",
+              productLocked
+                ? "border-amber-300/90 bg-amber-50/70 hover:bg-amber-100/60 dark:border-amber-500/40 dark:bg-amber-500/10 dark:hover:bg-amber-500/15"
+                : "border-[#B7E358] bg-[#F6FDEA] hover:border-[#A3E60D] hover:bg-[#EFFAD9] dark:border-lime-500/40 dark:bg-lime-500/10 dark:hover:bg-lime-500/15"
             )}
-          </p>
-        </div>
-      </button>
+          >
+            <div
+              className={cn(
+                "flex size-10 shrink-0 items-center justify-center rounded-full transition-transform group-hover:scale-105",
+                productLocked
+                  ? "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
+                  : "bg-[#A3E60D] text-neutral-950 shadow-[0_3px_10px_rgba(163,230,13,0.3)]"
+              )}
+            >
+              {productLocked ? (
+                <LockIcon className="size-4.5 stroke-[2.2]" />
+              ) : (
+                <PlusIcon className="size-5 stroke-[2.3]" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <p className="truncate text-[14px] font-extrabold leading-tight text-neutral-950 dark:text-foreground">
+                  {t("Tambah Produk Baru", "Add New Product")}
+                </p>
+                {productLocked && <ProBadge />}
+              </div>
+              <p className="mt-0.5 truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                {t(
+                  "Tambahkan menu, harga & stok ke katalog",
+                  "Add items, prices & stock to catalog"
+                )}
+              </p>
+            </div>
+          </button>
+        )
+      })()}
 
       {/* Daftar Kartu Produk */}
       {filteredProducts.length === 0 ? (
@@ -1653,15 +1710,36 @@ export function PosCatalogView({
       )}
 
       {/* Floating Action Button: Tambah Produk */}
-      <button
-        type="button"
-        onClick={openCreateForm}
-        aria-label={t("Tambah produk baru", "Add new product")}
-        title={t("Tambah Produk", "Add Product")}
-        className="fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] transition-all hover:scale-105 hover:bg-[#95D60A] active:scale-95 md:right-8 md:bottom-8"
-      >
-        <PlusIcon className="size-7 stroke-[2.3]" />
-      </button>
+      {(() => {
+        const productLocked =
+          !hasUnlimitedProducts &&
+          products.filter((p) => !p.archived).length >=
+            DEFAULT_FREE_LIMITS.maxActiveProducts
+        return (
+          <button
+            type="button"
+            onClick={openCreateForm}
+            aria-label={t("Tambah produk baru", "Add new product")}
+            title={
+              productLocked
+                ? t("Batas produk tercapai (Pro)", "Product limit reached (Pro)")
+                : t("Tambah Produk", "Add Product")
+            }
+            className={cn(
+              "fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full shadow-lg transition-all hover:scale-105 active:scale-95 md:right-8 md:bottom-8",
+              productLocked
+                ? "bg-[#131C26] text-[#A3E60D] ring-1 ring-[#A3E60D]/50"
+                : "bg-[#A3E60D] text-neutral-950 shadow-[0_8px_24px_rgba(163,230,13,0.42)] hover:bg-[#95D60A]"
+            )}
+          >
+            {productLocked ? (
+              <LockIcon className="size-6 stroke-[2.2]" />
+            ) : (
+              <PlusIcon className="size-7 stroke-[2.3]" />
+            )}
+          </button>
+        )
+      })()}
     </div>
       )}
 

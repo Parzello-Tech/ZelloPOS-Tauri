@@ -1,6 +1,9 @@
 import * as React from "react"
 import { CachedImage } from "@/components/cached-image"
 import { PageAppBar } from "@/components/page-app-bar"
+import { ProBadge } from "@/components/pos-pro-gate"
+import { toast } from "sonner"
+import { DownloadIcon, LockIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -135,12 +138,16 @@ function parseMovementMeta(
 export function PosStockMutationView({
   products,
   stockMovements,
+  canExportCsv = true,
+  onOpenSubscription,
   onBack,
 }: {
   products: PosProduct[]
   setProducts: React.Dispatch<React.SetStateAction<PosProduct[]>>
   stockMovements: PosStockMovement[]
   setStockMovements: React.Dispatch<React.SetStateAction<PosStockMovement[]>>
+  canExportCsv?: boolean
+  onOpenSubscription?: () => void
   onBack?: () => void
 }) {
   const { t, locale, isEn } = useI18n()
@@ -405,6 +412,49 @@ export function PosStockMutationView({
               ? t("30 Hari", "30 Days")
               : t("Rentang Waktu", "Date Range")
 
+  const handleExportCsv = () => {
+    if (!canExportCsv) {
+      toast.info(
+        t(
+          "Ekspor CSV mutasi stok tersedia di paket Pro.",
+          "Stock mutation CSV export is available on the Pro plan."
+        )
+      )
+      onOpenSubscription?.()
+      return
+    }
+    if (filteredMovements.length === 0) {
+      toast.info(t("Tidak ada data untuk diekspor.", "No data to export."))
+      return
+    }
+    const header = ["Tanggal", "Waktu", "Produk", "SKU", "Jenis", "Delta", "Sebelum", "Sesudah", "Catatan"]
+    const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`
+    const rows = filteredMovements.map(({ movement, dateKey }) =>
+      [
+        dateKey,
+        movement.timestamp,
+        movement.productName,
+        movement.sku,
+        movement.type,
+        movement.delta,
+        movement.beforeStock,
+        movement.afterStock,
+        movement.note ?? "",
+      ]
+        .map(escape)
+        .join(",")
+    )
+    const csv = [header.map(escape).join(","), ...rows].join("\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `mutasi-stok-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success(t("CSV mutasi stok berhasil diunduh.", "Stock mutation CSV downloaded."))
+  }
+
   return (
     <div className="flex flex-col gap-3.5 px-4 lg:px-6">
       {/* Sticky Header Riwayat Stok */}
@@ -415,6 +465,27 @@ export function PosStockMutationView({
         onBack={onBack}
         backAriaLabel={t("Kembali", "Back")}
       />
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className={cn(
+            "inline-flex h-9 items-center gap-1.5 rounded-[12px] border px-3 text-[12.5px] font-semibold transition-colors active:scale-95",
+            !canExportCsv
+              ? "border-amber-300/80 bg-amber-50 text-amber-800 hover:bg-amber-100/70 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
+              : "border-neutral-200/80 bg-white text-neutral-800 hover:bg-neutral-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent"
+          )}
+        >
+          {!canExportCsv ? (
+            <LockIcon className="size-3.5 stroke-[2.2]" />
+          ) : (
+            <DownloadIcon className="size-3.5" />
+          )}
+          <span>{t("Ekspor CSV", "Export CSV")}</span>
+          {!canExportCsv && <ProBadge className="ml-0.5" />}
+        </button>
+      </div>
 
       {/* Baris 1: Search Bar Full Width */}
       <div className="relative w-full">

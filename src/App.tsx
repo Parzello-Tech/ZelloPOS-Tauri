@@ -213,6 +213,13 @@ import {
   type RolePermissionsMap,
 } from "@/lib/pos-users";
 import { PosAccessDenied } from "@/components/pos-access-denied";
+import { PosProGate } from "@/components/pos-pro-gate";
+import {
+  canAccessMenuBySubscription,
+  getStoreSubscriptionSummary,
+  hasEntitlement,
+  type EntitlementKey,
+} from "@/lib/pos-subscription";
 import { CheckCircle2Icon } from "lucide-react";
 
 function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
@@ -1110,6 +1117,11 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
   const currentUserRole = normalizeUserRole(activeStoreRole);
   const canAccess = (menuId: PosMenuId) =>
     canAccessMenu(currentUserRole, rolePermissions, menuId);
+  const subscriptionSummary = getStoreSubscriptionSummary(activeStoreKey);
+  const hasFeature = (key: EntitlementKey) =>
+    hasEntitlement(subscriptionSummary, key);
+  const isMenuProLocked = (menuId: PosMenuId) =>
+    !canAccessMenuBySubscription(subscriptionSummary, menuId);
 
   const lowStockCount = products.filter(
     (product) =>
@@ -1199,6 +1211,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
           storeName={storeSettings.storeName}
           catalogSubPage={catalogSubPage}
           canAccess={canAccess}
+          isProLocked={isMenuProLocked}
           onOpenProducts={openCatalogList}
           onOpenCategories={() => openCatalogCategories(false)}
           onOpenSelectStore={handleOpenSelectStore}
@@ -1244,6 +1257,8 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                       products={products}
                       storeId={activeStoreKey}
                       canAccess={canAccess}
+                      isProLocked={isMenuProLocked}
+                      hasFullRange={hasFeature("full_dashboard_range")}
                       onNavigate={navigateTo}
                       onOpenProducts={openCatalogList}
                       onOpenCategories={() => openCatalogCategories(true)}
@@ -1254,6 +1269,8 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                   <div className={activeMenu === "kasir" ? "block" : "hidden"}>
                     <PosCashierView
                       isActive={activeMenu === "kasir"}
+                      hasUnlimitedTransactions={hasFeature("unlimited_transactions")}
+                      onOpenSubscription={() => navigateTo("langganan")}
                       onViewTransactions={(txId) => {
                         if (txId) {
                           setHistoryViewState({ txId, receiptOpen: false });
@@ -1319,6 +1336,8 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                       storeLogoUrl={activeStoreLogoUrl}
                       receiptSettings={receiptSettings}
                       hardware={hardwareSettings}
+                      hasFullHistory={hasFeature("full_history")}
+                      onOpenSubscription={() => navigateTo("langganan")}
                       onSaveHardware={handleSaveHardwareSettings}
                       onOpenPrinter={() => navigateTo("perangkat")}
                       onOpenReceipt={() => navigateTo("struk")}
@@ -1341,6 +1360,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                       storeName={storeSettings.storeName}
                       storeLogoUrl={activeStoreLogoUrl}
                       canAccess={canAccess}
+                      isProLocked={isMenuProLocked}
                       onNavigate={navigateTo}
                       onSwitchStore={handleSelectStore}
                       onLogout={handleLogout}
@@ -1354,6 +1374,14 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                     role={currentUserRole}
                     onGoHome={() => navigateTo("dashboard")}
                   />
+                ) : isMenuProLocked(activeMenu) ? (
+                  <PosProGate
+                    menuId={activeMenu}
+                    planName={subscriptionSummary.planName}
+                    isExpired={subscriptionSummary.isExpired}
+                    onUpgrade={() => navigateTo("langganan")}
+                    onGoHome={() => navigateTo("dashboard")}
+                  />
                 ) : activeMenu === "katalog" ? (
                   <PosCatalogView
                     storeId={selectedStoreId}
@@ -1361,6 +1389,8 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                     setProducts={setProducts}
                     categories={categories}
                     setCategories={setCategories}
+                    hasUnlimitedProducts={hasFeature("unlimited_products")}
+                    onOpenSubscription={() => navigateTo("langganan")}
                     onBack={goBack}
                     onCategoriesBack={
                       categoriesFromDashboard
@@ -1391,6 +1421,8 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                     setProducts={setProducts}
                     stockMovements={stockMovements}
                     setStockMovements={setStockMovements}
+                    canExportCsv={hasFeature("stock_mutation_export")}
+                    onOpenSubscription={() => navigateTo("langganan")}
                     onBack={goBack}
                   />
                 ) : activeMenu === "laporan" ? (
@@ -1427,6 +1459,8 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                     setUsers={setUsers}
                     permissions={rolePermissions}
                     setPermissions={setRolePermissions}
+                    canUseMultiStaff={hasFeature("multi_staff")}
+                    onOpenSubscription={() => navigateTo("langganan")}
                     onOpenPerformance={() => navigateTo("kinerja-staf")}
                     onBack={goBack}
                   />
@@ -1470,6 +1504,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                     storeId={activeStoreKey}
                     storeLogoUrl={activeStoreLogoUrl}
                     onOpenPrinter={() => navigateTo("perangkat")}
+                    onOpenSubscription={() => navigateTo("langganan")}
                     onBack={goBack}
                   />
                 ) : activeMenu === "profil" ? (
