@@ -1,4 +1,4 @@
-package com.parzello.pos
+package com.parzello.pos_mobile
 
 import android.Manifest
 import android.annotation.SuppressLint

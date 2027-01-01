@@ -25,3 +25,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Android signing secrets & temp folder
+*.jks
+*.keystore
+key.properties
+Dokumen/Temp/

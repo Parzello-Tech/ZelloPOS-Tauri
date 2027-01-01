@@ -29,6 +29,7 @@ import {
   ChevronRightIcon,
   CircleUserRoundIcon,
   CrownIcon,
+  DownloadCloudIcon,
   LanguagesIcon,
   MegaphoneIcon,
   PrinterIcon,
@@ -87,6 +88,10 @@ export function PosMenuView({
   onNavigate,
   onSwitchStore,
   onLogout,
+  appVersion = "2.0.0",
+  isDesktopUpdaterAvailable = false,
+  isCheckingUpdate = false,
+  onCheckForUpdate,
 }: {
   storeName: string
   storeLogoUrl?: string | null
@@ -95,6 +100,10 @@ export function PosMenuView({
   onNavigate: (id: PosMenuId) => void
   onSwitchStore?: (outlet: PosOutletItem) => void
   onLogout?: () => void
+  appVersion?: string
+  isDesktopUpdaterAvailable?: boolean
+  isCheckingUpdate?: boolean
+  onCheckForUpdate?: () => void
 }) {
   const { lang, setLang, t } = useI18n()
   const allowMenu = React.useCallback(
@@ -482,6 +491,45 @@ export function PosMenuView({
         </div>
       </section>
 
+      {/* Pembaruan Aplikasi (Khusus Desktop) */}
+      {isDesktopUpdaterAvailable && onCheckForUpdate && (
+        <section className="space-y-2.5">
+          <h2 className="px-1 text-[11.5px] font-bold tracking-[0.14em] text-neutral-500 uppercase dark:text-muted-foreground">
+            {t("Pembaruan Desktop", "Desktop Updates")}
+          </h2>
+          <button
+            type="button"
+            disabled={isCheckingUpdate}
+            onClick={onCheckForUpdate}
+            className="flex w-full items-center justify-between gap-3 rounded-[22px] border border-neutral-100 bg-white px-4 py-3.5 text-left shadow-[0_2px_12px_rgba(0,0,0,0.02)] transition-colors hover:bg-neutral-50/70 active:bg-neutral-100/70 disabled:opacity-60 dark:border-border dark:bg-card dark:hover:bg-accent/50"
+          >
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-[#EEF9CE] text-[#4D7C0F] dark:bg-lime-500/20 dark:text-lime-300">
+                {isCheckingUpdate ? (
+                  <RefreshCwIcon className="size-[19px] animate-spin stroke-[2]" />
+                ) : (
+                  <DownloadCloudIcon className="size-[19px] stroke-[2]" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-bold tracking-tight text-neutral-950 dark:text-foreground">
+                  {isCheckingUpdate
+                    ? t("Memeriksa Pembaruan...", "Checking for Updates...")
+                    : t("Cek Pembaruan", "Check for Updates")}
+                </p>
+                <p className="truncate text-[12px] font-medium text-neutral-500 dark:text-muted-foreground">
+                  {t(
+                    `Versi terpasang: v${appVersion}`,
+                    `Installed version: v${appVersion}`
+                  )}
+                </p>
+              </div>
+            </div>
+            <ChevronRightIcon className="size-4.5 shrink-0 text-neutral-300 dark:text-muted-foreground" />
+          </button>
+        </section>
+      )}
+
       {/* Tombol Keluar Aplikasi */}
       <div className="space-y-4 pt-1 pb-2">
         <button
@@ -504,7 +552,7 @@ export function PosMenuView({
         </button>
 
         <p className="text-center text-[12px] font-bold tracking-tight text-neutral-900 dark:text-muted-foreground">
-          ZelloPOS &bull; {t("Versi", "Version")} 0.1.0
+          ZelloPOS &bull; {t("Versi", "Version")} {appVersion}
         </p>
       </div>
     </div>

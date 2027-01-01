@@ -1,6 +1,6 @@
 [package]
 name = "tauri-pos"
-version = "0.1.0"
+version = "2.0.0"
 description = "ZelloPOS - Offline-first Point of Sale"
 authors = ["ZelloPOS"]
 edition = "2024"
@@ -27,6 +27,10 @@ sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runti
 tokio = { version = "1", features = ["fs", "io-util"] }
 sha2 = "0.11"
 hex = "0.4"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 [profile.release]
 codegen-units = 1

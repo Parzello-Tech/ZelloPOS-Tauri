@@ -2,6 +2,10 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ThemeProvider } from "next-themes";
 import "./App.css";
 import { AppSidebar } from "@/components/app-sidebar";
+import {
+  AppUpdateDialog,
+  useDesktopUpdater,
+} from "@/components/app-update-dialog";
 import { PosLoginView } from "@/components/pos-login-view";
 import { PosRegisterView } from "@/components/pos-register-view";
 import { PosForgotPasswordView } from "@/components/pos-forgot-password-view";
@@ -1133,6 +1137,18 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
     (item) => item.status !== "Tersinkron"
   ).length;
 
+  const desktopUpdater = useDesktopUpdater();
+  const autoUpdateCheckedRef = useRef(false);
+
+  useEffect(() => {
+    if (!desktopUpdater.isSupported || autoUpdateCheckedRef.current) return;
+    autoUpdateCheckedRef.current = true;
+    const timer = window.setTimeout(() => {
+      void desktopUpdater.checkForUpdate({ silent: true });
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [desktopUpdater.isSupported, desktopUpdater.checkForUpdate]);
+
   useStoreHoursReminder({
     storeId: selectedStoreId,
     storeName: storeSettings.storeName,
@@ -1217,6 +1233,10 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
           onOpenSelectStore={handleOpenSelectStore}
           onSwitchStore={handleSelectStore}
           onLogout={handleLogout}
+          appVersion={desktopUpdater.currentVersion}
+          isDesktopUpdaterAvailable={desktopUpdater.isSupported}
+          isCheckingUpdate={desktopUpdater.checking}
+          onCheckForUpdate={() => void desktopUpdater.checkForUpdate()}
         />
         <SidebarInset>
           {(activeMenu === "dashboard" ||
@@ -1364,6 +1384,10 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                       onNavigate={navigateTo}
                       onSwitchStore={handleSelectStore}
                       onLogout={handleLogout}
+                      appVersion={desktopUpdater.currentVersion}
+                      isDesktopUpdaterAvailable={desktopUpdater.isSupported}
+                      isCheckingUpdate={desktopUpdater.checking}
+                      onCheckForUpdate={() => void desktopUpdater.checkForUpdate()}
                     />
                   </div>
                 )}
@@ -1580,6 +1604,8 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
           </DrawerFooter>
         </DrawerContent>
       </Drawer>
+
+      <AppUpdateDialog controller={desktopUpdater} />
     </ThemeProvider>
   );
 }

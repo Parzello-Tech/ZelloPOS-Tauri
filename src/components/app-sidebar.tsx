@@ -40,6 +40,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CrownIcon,
+  DownloadCloudIcon,
   HistoryIcon,
   HomeIcon,
   LanguagesIcon,
@@ -310,6 +311,10 @@ export function AppSidebar({
   onOpenSelectStore,
   onSwitchStore,
   onLogout,
+  appVersion = "2.0.0",
+  isDesktopUpdaterAvailable = false,
+  isCheckingUpdate = false,
+  onCheckForUpdate,
   ...props
 }: Omit<React.ComponentProps<typeof Sidebar>, "onSelect"> & {
   activeId: PosMenuId
@@ -324,6 +329,10 @@ export function AppSidebar({
   onOpenSelectStore?: () => void
   onSwitchStore?: (outlet: PosOutletItem) => void
   onLogout?: () => void
+  appVersion?: string
+  isDesktopUpdaterAvailable?: boolean
+  isCheckingUpdate?: boolean
+  onCheckForUpdate?: () => void
 }) {
   const allowMenu = React.useCallback(
     (id: PosMenuId) => (canAccess ? canAccess(id) : true),
@@ -821,6 +830,34 @@ export function AppSidebar({
                 </button>
               </div>
             </div>
+
+            {isDesktopUpdaterAvailable && onCheckForUpdate && (
+              <div className="mt-3 border-t border-neutral-200/70 pt-3 dark:border-border">
+                <button
+                  type="button"
+                  disabled={isCheckingUpdate}
+                  onClick={() => {
+                    onCheckForUpdate()
+                    if (isMobile) setOpenMobile(false)
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[12px] bg-white px-3 py-2 text-left text-[13px] font-bold text-neutral-800 shadow-xs ring-1 ring-black/[0.04] transition-all hover:bg-neutral-50 active:scale-[0.98] disabled:opacity-60 dark:bg-card dark:text-foreground dark:ring-white/10 dark:hover:bg-accent"
+                >
+                  {isCheckingUpdate ? (
+                    <RefreshCwIcon className="size-4 shrink-0 animate-spin text-[#7BC100]" />
+                  ) : (
+                    <DownloadCloudIcon className="size-4 shrink-0 text-[#7BC100]" />
+                  )}
+                  <span className="min-w-0 flex-1 truncate">
+                    {isCheckingUpdate
+                      ? t("Memeriksa...", "Checking...")
+                      : t("Cek Pembaruan", "Check for Updates")}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-bold text-neutral-500 dark:bg-muted dark:text-muted-foreground">
+                    v{appVersion}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Subscription Promo Banner */}
