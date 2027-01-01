@@ -169,12 +169,14 @@ function RealtimeFooter({ label }: { label: string }) {
 export function PosDashboardView({
   products,
   storeId = "default",
+  canAccess,
   onNavigate,
   onOpenProducts,
   onOpenCategories,
 }: {
   products: PosProduct[]
   storeId?: string
+  canAccess?: (id: PosMenuId) => boolean
   onNavigate: (id: PosMenuId) => void
   onOpenProducts?: () => void
   onOpenCategories?: () => void
@@ -324,7 +326,9 @@ export function PosDashboardView({
           {t("Akses Cepat", "Quick Access")}
         </h2>
         <div className="grid grid-cols-4 gap-x-2 gap-y-5 sm:grid-cols-7 sm:gap-3">
-          {QUICK_ACCESS_ITEMS.map((item) => {
+          {QUICK_ACCESS_ITEMS.filter((item) =>
+            canAccess ? canAccess(item.target) : true
+          ).map((item) => {
             const Icon = item.icon
             return (
               <button

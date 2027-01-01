@@ -41,6 +41,7 @@ import {
 
 interface MenuListItem {
   id: string
+  target: PosMenuId
   label: string
   icon: React.ComponentType<{ className?: string }>
   onClick: () => void
@@ -80,17 +81,23 @@ function getInitials(name: string) {
 export function PosMenuView({
   storeName,
   storeLogoUrl,
+  canAccess,
   onNavigate,
   onSwitchStore,
   onLogout,
 }: {
   storeName: string
   storeLogoUrl?: string | null
+  canAccess?: (id: PosMenuId) => boolean
   onNavigate: (id: PosMenuId) => void
   onSwitchStore?: (outlet: PosOutletItem) => void
   onLogout?: () => void
 }) {
   const { lang, setLang, t } = useI18n()
+  const allowMenu = React.useCallback(
+    (id: PosMenuId) => (canAccess ? canAccess(id) : true),
+    [canAccess]
+  )
   const primaryOutlet = storeName?.trim() || "ZelloPOS"
   const [storedOutlets, setStoredOutlets] = React.useState<PosOutletItem[]>(() => {
     try {
@@ -188,30 +195,34 @@ export function PosMenuView({
     )
   }
 
-  const sections: MenuGroupSection[] = [
+  const allSections: MenuGroupSection[] = [
     {
       title: t("Pengaturan Sistem & Akun", "System & Account Settings"),
       items: [
         {
           id: "profil-saya",
+          target: "profil",
           label: t("Profil Saya", "My Profile"),
           icon: CircleUserRoundIcon,
           onClick: () => onNavigate("profil"),
         },
         {
           id: "pengaturan-akun",
+          target: "akun",
           label: t("Pengaturan Akun", "Account Settings"),
           icon: ShieldCheckIcon,
           onClick: () => onNavigate("akun"),
         },
         {
           id: "pengaturan-aplikasi",
+          target: "pengaturan",
           label: t("Pengaturan Aplikasi", "App Settings"),
           icon: SlidersHorizontalIcon,
           onClick: () => onNavigate("pengaturan"),
         },
         {
           id: "sinkronisasi-data",
+          target: "sync",
           label: t("Sinkronisasi Data", "Data Sync"),
           icon: RefreshCwIcon,
           onClick: () => onNavigate("sync"),
@@ -223,30 +234,35 @@ export function PosMenuView({
       items: [
         {
           id: "informasi-toko",
+          target: "pengaturan",
           label: t("Informasi Toko", "Store Information"),
           icon: StoreIcon,
           onClick: () => onNavigate("pengaturan"),
         },
         {
           id: "manajemen-karyawan",
+          target: "pengguna",
           label: t("Manajemen Karyawan", "Staff Management"),
           icon: UsersIcon,
           onClick: () => onNavigate("pengguna"),
         },
         {
           id: "kinerja-staf",
+          target: "kinerja-staf",
           label: t("Kinerja & Aktivitas Staf", "Staff Performance & Activity"),
           icon: BarChart3Icon,
           onClick: () => onNavigate("kinerja-staf"),
         },
         {
           id: "laba-hpp",
+          target: "laporan",
           label: t("Laba & HPP Toko", "Profit & COGS"),
           icon: CalculatorIcon,
           onClick: () => onNavigate("laporan"),
         },
         {
           id: "kelola-langganan",
+          target: "langganan",
           label: t("Kelola Langganan", "Manage Subscription"),
           icon: CrownIcon,
           onClick: () => onNavigate("langganan"),
@@ -258,24 +274,28 @@ export function PosMenuView({
       items: [
         {
           id: "koneksi-printer",
+          target: "perangkat",
           label: t("Koneksi Printer", "Printer Connection"),
           icon: PrinterIcon,
           onClick: () => onNavigate("perangkat"),
         },
         {
           id: "kustomisasi-struk",
+          target: "struk",
           label: t("Kustomisasi Struk", "Receipt Customization"),
           icon: ReceiptTextIcon,
           onClick: () => onNavigate("struk"),
         },
         {
           id: "notifikasi-pengingat",
+          target: "pengingat",
           label: t("Notifikasi & Pengingat", "Notifications & Reminders"),
           icon: BellRingIcon,
           onClick: () => onNavigate("pengingat"),
         },
         {
           id: "broadcast-notifikasi",
+          target: "broadcast",
           label: t("Broadcast Notifikasi", "Broadcast Notification"),
           icon: MegaphoneIcon,
           onClick: () => onNavigate("broadcast"),
@@ -283,6 +303,12 @@ export function PosMenuView({
       ],
     },
   ]
+  const sections: MenuGroupSection[] = allSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => allowMenu(item.target)),
+    }))
+    .filter((section) => section.items.length > 0)
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 lg:px-6">

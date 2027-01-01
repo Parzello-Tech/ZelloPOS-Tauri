@@ -255,6 +255,7 @@ export function AppSidebar({
   storeId,
   storeName,
   catalogSubPage = "list",
+  canAccess,
   onOpenProducts,
   onOpenCategories,
   onOpenSelectStore,
@@ -267,12 +268,17 @@ export function AppSidebar({
   storeId?: string | null
   storeName?: string
   catalogSubPage?: "list" | "product-form" | "categories"
+  canAccess?: (id: PosMenuId) => boolean
   onOpenProducts?: () => void
   onOpenCategories?: () => void
   onOpenSelectStore?: () => void
   onSwitchStore?: (outlet: PosOutletItem) => void
   onLogout?: () => void
 }) {
+  const allowMenu = React.useCallback(
+    (id: PosMenuId) => (canAccess ? canAccess(id) : true),
+    [canAccess]
+  )
   const { isMobile, setOpenMobile } = useSidebar()
   const { lang, setLang, t } = useI18n()
   const { resolvedTheme, setTheme } = useTheme()
@@ -556,6 +562,7 @@ export function AppSidebar({
       {/* Content */}
       <SidebarContent className="bg-white px-4 py-4 dark:bg-sidebar">
         {/* Special CTA: Buka Kasir (POS) */}
+        {allowMenu("kasir") && (
         <button
           type="button"
           onClick={() => handleSelect("kasir")}
@@ -582,16 +589,22 @@ export function AppSidebar({
           </div>
           <ArrowRightIcon className="size-4 shrink-0 text-[#6FA800] stroke-[2.1] transition-transform group-hover:translate-x-0.5 dark:text-lime-400" />
         </button>
+        )}
 
         {/* Grouped Navigation */}
         <div className="flex flex-col gap-6 pb-4">
-          {DRAWER_GROUPS.map((group) => (
+          {DRAWER_GROUPS.map((group) => {
+            const visibleItems = group.items.filter((item) =>
+              allowMenu(item.target)
+            )
+            if (visibleItems.length === 0) return null
+            return (
             <div key={group.titleId} className="space-y-1.5">
               <h3 className="px-2 pb-1 text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase dark:text-muted-foreground">
                 {t(group.titleId, group.titleEn)}
               </h3>
               <ul className="flex flex-col gap-0.5">
-                {group.items.map((item) => {
+                {visibleItems.map((item) => {
                   const Icon = item.icon
                   const isActive =
                     item.id === "kategori"
@@ -644,7 +657,8 @@ export function AppSidebar({
                 })}
               </ul>
             </div>
-          ))}
+            )
+          })}
 
           {/* Theme Mode Toggle (Terang / Gelap) & Language Toggle */}
           <div className="space-y-4 border-t border-neutral-100 pt-4 dark:border-border">
@@ -751,6 +765,7 @@ export function AppSidebar({
           </div>
 
           {/* Subscription Promo Banner */}
+          {allowMenu("langganan") && (
           <button
             type="button"
             onClick={() => handleSelect("langganan")}
@@ -781,6 +796,7 @@ export function AppSidebar({
               <ChevronRightIcon className="size-4 stroke-[2.2]" />
             </span>
           </button>
+          )}
         </div>
       </SidebarContent>
 

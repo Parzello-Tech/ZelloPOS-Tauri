@@ -22,12 +22,17 @@ const MAIN_NAV_ITEMS: {
 export function MobileBottomNav({
   activeId,
   onSelect,
+  canAccess,
 }: {
   activeId: PosMenuId
   onSelect: (id: PosMenuId) => void
+  canAccess?: (id: PosMenuId) => boolean
 }) {
   const { t } = useI18n()
   const isMenuActive = activeId === "menu"
+  const visibleItems = MAIN_NAV_ITEMS.filter((item) =>
+    canAccess ? canAccess(item.id) : true
+  )
 
   return (
     <nav
@@ -35,7 +40,7 @@ export function MobileBottomNav({
       className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-5 pb-[calc(1.125rem+env(safe-area-inset-bottom))] md:hidden"
     >
       <div className="pointer-events-auto flex h-[68px] w-full max-w-[400px] items-center justify-between rounded-full bg-[#0E1011] px-3 shadow-[0_14px_34px_rgba(0,0,0,0.28)] ring-1 ring-white/[0.06]">
-        {MAIN_NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const Icon = item.icon
           const isActive = activeId === item.id
           const label = t(item.labelId, item.labelEn)

@@ -21,10 +21,14 @@ import {
   updateStaffMemberInSupabase,
 } from "@/lib/staff-service"
 import {
+  DEFAULT_ROLE_PERMISSIONS,
+  PERMISSION_LIST,
+  type PermissionKey,
   type PosUser,
   type RolePermissionsMap,
   type UserRole,
 } from "@/lib/pos-users"
+import { getPosMenuMeta } from "@/lib/pos-menu"
 import { useI18n } from "@/hooks/use-app-lang"
 import { cn } from "@/lib/utils"
 import {
@@ -102,6 +106,8 @@ export function PosUsersView({
   currentUserRole = "OWNER",
   users,
   setUsers,
+  permissions,
+  setPermissions,
   onOpenPerformance,
   onBack,
 }: {
@@ -118,8 +124,10 @@ export function PosUsersView({
   onOpenPerformance?: () => void
   onBack?: () => void
 }) {
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
   const [inviteCode, setInviteCode] = React.useState(propInviteCode ?? "")
+  const [rbacRole, setRbacRole] = React.useState<"Karyawan" | "Owner">("Karyawan")
+  const isCurrentUserOwner = currentUserRole === "OWNER"
   const [showInviteCode, setShowInviteCode] = React.useState(false)
   const [confirmRegenOpen, setConfirmRegenOpen] = React.useState(false)
   const [isMutating, setIsMutating] = React.useState(false)
@@ -666,6 +674,164 @@ export function PosUsersView({
           })}
         </div>
       )}
+
+      {/* Pengaturan Hak Akses per Level (RBAC) */}
+      <section className="space-y-3 rounded-[22px] border border-neutral-100 bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.02)] dark:border-border dark:bg-card">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex items-start gap-2.5">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#F2FBE0] text-[#5C8F00] dark:bg-lime-500/15 dark:text-lime-400">
+              <ShieldCheckIcon className="size-4.5 stroke-[2]" />
+            </div>
+            <div>
+              <h3 className="text-[15px] font-extrabold tracking-tight text-neutral-950 dark:text-foreground">
+                {t("Pembatasan Akses per Level", "Role-Based Access Control")}
+              </h3>
+              <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-muted-foreground">
+                {t(
+                  "Atur halaman dan fitur yang dapat diakses oleh setiap level pengguna di toko ini.",
+                  "Configure which pages and features each user role can access in this store."
+                )}
+              </p>
+            </div>
+          </div>
+
+          {isCurrentUserOwner && rbacRole === "Karyawan" && (
+            <button
+              type="button"
+              onClick={() => {
+                setPermissions((prev) => ({
+                  ...prev,
+                  Karyawan: { ...DEFAULT_ROLE_PERMISSIONS.Karyawan },
+                }))
+                toast.success(
+                  t(
+                    "Hak akses Karyawan dikembalikan ke default",
+                    "Staff permissions reset to default"
+                  )
+                )
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200/80 bg-white px-2.5 text-[11.5px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-95 dark:border-border dark:bg-muted/40 dark:text-foreground dark:hover:bg-accent"
+            >
+              <RefreshCwIcon className="size-3.5" />
+              <span>{t("Reset Default", "Reset Default")}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 rounded-[14px] bg-neutral-100 p-1 dark:bg-muted">
+          <button
+            type="button"
+            onClick={() => setRbacRole("Karyawan")}
+            className={cn(
+              "flex items-center justify-center gap-1.5 rounded-[10px] py-2 text-[12.5px] font-bold transition-all",
+              rbacRole === "Karyawan"
+                ? "bg-white text-neutral-950 shadow-xs dark:bg-card dark:text-foreground"
+                : "text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground"
+            )}
+          >
+            <MonitorIcon className="size-3.5 stroke-[2]" />
+            <span>{t("Karyawan", "Staff")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setRbacRole("Owner")}
+            className={cn(
+              "flex items-center justify-center gap-1.5 rounded-[10px] py-2 text-[12.5px] font-bold transition-all",
+              rbacRole === "Owner"
+                ? "bg-white text-neutral-950 shadow-xs dark:bg-card dark:text-foreground"
+                : "text-neutral-500 hover:text-neutral-900 dark:text-muted-foreground"
+            )}
+          >
+            <CrownIcon className="size-3.5 stroke-[2]" />
+            <span>Owner</span>
+          </button>
+        </div>
+
+        {rbacRole === "Owner" && (
+          <div className="flex items-center gap-2 rounded-[14px] border border-[#D7F09A] bg-[#F6FDEA] px-3 py-2 text-[12px] font-medium text-[#3F6212] dark:border-lime-500/30 dark:bg-lime-500/10 dark:text-lime-300">
+            <ShieldIcon className="size-4 shrink-0" />
+            <span>
+              {t(
+                "Owner selalu memiliki akses penuh ke seluruh halaman dan fitur agar toko tidak terkunci.",
+                "Owners always have full access to all pages and features so the store cannot be locked out."
+              )}
+            </span>
+          </div>
+        )}
+
+        <div className="divide-y divide-neutral-100 rounded-[16px] border border-neutral-100 dark:divide-border dark:border-border">
+          {PERMISSION_LIST.map((item) => {
+            const enabled =
+              rbacRole === "Owner"
+                ? true
+                : Boolean(permissions[rbacRole]?.[item.key])
+            const canToggle = isCurrentUserOwner && rbacRole === "Karyawan"
+            const togglePermission = (key: PermissionKey) => {
+              if (!canToggle) return
+              setPermissions((prev) => {
+                const nextValue = !prev[rbacRole]?.[key]
+                return {
+                  ...prev,
+                  [rbacRole]: {
+                    ...prev[rbacRole],
+                    [key]: nextValue,
+                  },
+                }
+              })
+            }
+
+            return (
+              <div
+                key={item.key}
+                className="flex items-start justify-between gap-3 px-3.5 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-bold text-neutral-950 dark:text-foreground">
+                    {lang === "EN" ? item.labelEn : item.label}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] leading-snug text-neutral-500 dark:text-muted-foreground">
+                    {lang === "EN" ? item.descriptionEn : item.description}
+                  </p>
+                  {item.menus && item.menus.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {item.menus.map((menuId) => (
+                        <span
+                          key={menuId}
+                          className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-600 dark:bg-muted dark:text-muted-foreground"
+                        >
+                          {getPosMenuMeta(menuId, lang).title}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={enabled}
+                  disabled={!canToggle}
+                  onClick={() => togglePermission(item.key)}
+                  className={cn(
+                    "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
+                    enabled
+                      ? "bg-[#8BD100]"
+                      : "bg-neutral-200 dark:bg-neutral-700",
+                    canToggle ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "inline-block size-4.5 rounded-full bg-white shadow-xs transition-transform",
+                      enabled ? "translate-x-5.5" : "translate-x-1"
+                    )}
+                  />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </section>
 
       {/* Drawer Tambah / Edit Staf */}
       <Drawer open={formOpen} onOpenChange={setFormOpen}>

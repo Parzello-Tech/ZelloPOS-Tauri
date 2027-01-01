@@ -333,3 +333,39 @@ npx tauri android build --apk
 - **Windows NSIS Installer**: `src-tauri/target/release/bundle/nsis/ZelloPOS_0.1.0_x64-setup.exe` (`2.94 MB`)
 - **Windows MSI Installer**: `src-tauri/target/release/bundle/msi/ZelloPOS_0.1.0_x64_en-US.msi` (`3.86 MB`)
 - **Windows Portable EXE**: `src-tauri/target/release/tauri-pos.exe` (`7.38 MB`)
+
+---
+
+## 10. Pembatasan Akses Berbasis Level User (RBAC)
+
+Aplikasi membatasi halaman dan fitur yang dapat diakses user berdasarkan **level / role** (`Owner`, `Karyawan`, `Pelanggan`) per toko.
+
+### Sumber Aturan & Helper (`src/lib/pos-users.ts`)
+- `MENU_REQUIRED_PERMISSION`: peta izin minimum untuk setiap `PosMenuId`.
+- `normalizeUserRole(role)`: menormalisasi role toko (`OWNER` → `Owner`, `KARYAWAN` → `Karyawan`, `PELANGGAN` → `Pelanggan`).
+- `hasPermission(role, permissions, key)` & `canAccessMenu(role, permissions, menuId)`: pengecekan terpusat untuk semua guard dan navigasi.
+- `mergeRolePermissions(saved)`: menggabungkan pengaturan tersimpan dengan `DEFAULT_ROLE_PERMISSIONS` agar penambahan key baru tidak menghilangkan nilai default.
+- **`Owner` selalu memiliki akses penuh** (terkunci `true`) agar tidak pernah terkunci dari pengaturan toko.
+
+### Matriks Izin & Halaman Default
+
+| Permission Key | Fitur / Izin | Halaman yang Dibatasi | `Owner` | `Karyawan` (default) | `Pelanggan` (default) |
+| --- | --- | --- | :---: | :---: | :---: |
+| `pos_checkout` | Layar Kasir & Pembayaran | `kasir`, `transaksi` | ✅ | ✅ | ❌ |
+| `hold_bill` | Hold Bill | *(aksi di Kasir)* | ✅ | ✅ | ❌ |
+| `large_discount` | Diskon Besar (> 10%) | *(aksi di Kasir)* | ✅ | ❌ | ❌ |
+| `void_transaction` | Batalkan Transaksi (Void) | *(aksi di Riwayat)* | ✅ | ❌ | ❌ |
+| `refund_transaction` | Pengembalian (Refund) | *(aksi di Riwayat)* | ✅ | ❌ | ❌ |
+| `manage_catalog_stock` | Kelola Katalog & Stok | `katalog`, `stok`, `mutasi` | ✅ | ✅ | ❌ |
+| `view_profit_reports` | Laporan Laba & Ekspor | `laporan`, `kinerja-staf` | ✅ | ❌ | ❌ |
+| `manage_system` | Perangkat, Sync & Pengaturan | `perangkat`, `struk`, `sync`, `pengaturan`, `pengguna`, `pengingat`, `broadcast`, `langganan` | ✅ | ❌ | ❌ |
+
+> Halaman dasar (`dashboard`, `menu`, `profil`, `akun`, `notifikasi`) selalu dapat diakses oleh semua level user yang tergabung di toko.
+
+### Penerapan di UI & Navigasi
+- **Navigasi tersembunyi otomatis**: menu, grup kosong, tombol CTA *Kasir (POS)*, banner *Langganan*, tab *Mobile Bottom Nav*, item *Menu Hub*, dan tile *Akses Cepat* di Dashboard yang tidak diizinkan otomatis disembunyikan.
+- **Guard halaman (`src/App.tsx` & `src/components/pos-access-denied.tsx`)**: `navigateTo()` menolak perpindahan ke halaman terlarang dengan `toast.error`, dan tampilan fallback **Akses Dibatasi** muncul jika state mengarah ke halaman tanpa izin (termasuk saat ganti toko atau perubahan izin).
+- **Konfigurasi oleh Owner (`src/components/pos-users-view.tsx`)**: bagian **Pembatasan Akses per Level** memungkinkan Owner mengaktifkan/menonaktifkan setiap izin untuk `Karyawan` serta mengembalikannya ke default (**Reset Default**). Perubahan disimpan per toko melalui `localDb.writeStoreScopedJson("ui_role_permissions", storeId, rolePermissions)`.
+
+### Catatan
+- Pengaturan `ui_role_permissions` saat ini tersimpan **lokal per toko** (`localDb` / `localStorage`). Pembatasan aksi granular di dalam transaksi (diskon > 10%, void, refund, hold bill) dapat langsung memakai helper `hasPermission(currentUserRole, rolePermissions, key)` dan disinkronkan ke backend/Supabase RLS bila dibutuhkan.

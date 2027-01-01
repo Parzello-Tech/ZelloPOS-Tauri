@@ -204,11 +204,15 @@ import {
   mapUiStockTypeToDb,
 } from "@/lib/supabase-mappers";
 import {
+  canAccessMenu,
   DEFAULT_ROLE_PERMISSIONS,
   INITIAL_POS_USERS,
+  mergeRolePermissions,
+  normalizeUserRole,
   type PosUser,
   type RolePermissionsMap,
 } from "@/lib/pos-users";
+import { PosAccessDenied } from "@/components/pos-access-denied";
 import { CheckCircle2Icon } from "lucide-react";
 
 function PosModulePlaceholder({ menuId }: { menuId: PosMenuId }) {
@@ -560,6 +564,15 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
   };
 
   const navigateTo = (nextId: PosMenuId) => {
+    if (!canAccessMenu(normalizeUserRole(activeStoreRole), rolePermissions, nextId)) {
+      toast.error(
+        t(
+          "Akses ditolak. Level akun Anda tidak memiliki izin membuka halaman ini.",
+          "Access denied. Your account role does not have permission to open this page."
+        )
+      );
+      return;
+    }
     if (nextId === activeMenu) return;
 
     // Pola Flutter BottomNavigationBar:
@@ -859,7 +872,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
         "ui_role_permissions",
         activeStoreKey
       );
-      setRolePermissions(savedPerms ?? DEFAULT_ROLE_PERMISSIONS);
+      setRolePermissions(mergeRolePermissions(savedPerms));
 
       const loadedStoreSettings =
         await loadStoreSettingsFromLocal(activeStoreKey);
@@ -1094,6 +1107,10 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
     });
   };
 
+  const currentUserRole = normalizeUserRole(activeStoreRole);
+  const canAccess = (menuId: PosMenuId) =>
+    canAccessMenu(currentUserRole, rolePermissions, menuId);
+
   const lowStockCount = products.filter(
     (product) =>
       !product.archived &&
@@ -1181,6 +1198,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
           storeId={selectedStoreId}
           storeName={storeSettings.storeName}
           catalogSubPage={catalogSubPage}
+          canAccess={canAccess}
           onOpenProducts={openCatalogList}
           onOpenCategories={() => openCatalogCategories(false)}
           onOpenSelectStore={handleOpenSelectStore}
@@ -1225,13 +1243,14 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                       key={`dash-${activeStoreKey}-${syncRevision}`}
                       products={products}
                       storeId={activeStoreKey}
+                      canAccess={canAccess}
                       onNavigate={navigateTo}
                       onOpenProducts={openCatalogList}
                       onOpenCategories={() => openCatalogCategories(true)}
                     />
                   </div>
                 )}
-                {visitedRootTabs.includes("kasir") && (
+                {visitedRootTabs.includes("kasir") && canAccess("kasir") && (
                   <div className={activeMenu === "kasir" ? "block" : "hidden"}>
                     <PosCashierView
                       isActive={activeMenu === "kasir"}
@@ -1287,7 +1306,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                     />
                   </div>
                 )}
-                {visitedRootTabs.includes("transaksi") && (
+                {visitedRootTabs.includes("transaksi") && canAccess("transaksi") && (
                   <div className={activeMenu === "transaksi" ? "block" : "hidden"}>
                     <PosHistoryView
                       key={`hist-${activeStoreKey}-${syncRevision}`}
@@ -1321,6 +1340,7 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                     <PosMenuView
                       storeName={storeSettings.storeName}
                       storeLogoUrl={activeStoreLogoUrl}
+                      canAccess={canAccess}
                       onNavigate={navigateTo}
                       onSwitchStore={handleSelectStore}
                       onLogout={handleLogout}
@@ -1328,7 +1348,13 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
                   </div>
                 )}
 
-                {activeMenu === "katalog" ? (
+                {!canAccess(activeMenu) ? (
+                  <PosAccessDenied
+                    menuId={activeMenu}
+                    role={currentUserRole}
+                    onGoHome={() => navigateTo("dashboard")}
+                  />
+                ) : activeMenu === "katalog" ? (
                   <PosCatalogView
                     storeId={selectedStoreId}
                     products={products}
@@ -1477,7 +1503,11 @@ const ROOT_TAB_IDS = new Set<PosMenuId>([
           </PullToRefresh>
         </SidebarInset>
         {showFloatingBottomNav && (
-          <MobileBottomNav activeId={activeMenu} onSelect={navigateTo} />
+          <MobileBottomNav
+            activeId={activeMenu}
+            onSelect={navigateTo}
+            canAccess={canAccess}
+          />
         )}
       </SidebarProvider>
       <Toaster />
